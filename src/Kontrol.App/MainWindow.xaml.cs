@@ -164,6 +164,15 @@ namespace Kontrol.App
             Click(PdfCertificates, () => ExportResultsPdf("شهادات", Pdf.Certificates));
             Click(PdfStatistics, () => ExportResultsPdf("إحصاء", Pdf.Statistics));
             Click(PdfTop, () => ExportResultsPdf("أوائل", Pdf.TopTen));
+            Click(PdfSecondRound, () =>
+            {
+                if (!CurrentResults().Any(r => r.Result.Outcome == Outcome.SecondRound))
+                {
+                    Ui.Info("لا يوجد تلاميذ دور ثان (اختر آخر العام)");
+                    return;
+                }
+                ExportResultsPdf("الدور الثاني", Pdf.SecondRoundList);
+            });
             Click(ExcelResults, () =>
             {
                 var grade = ResultGrade.SelectedIndex + 1;
@@ -351,7 +360,8 @@ namespace Kontrol.App
                     Header = column.Caption,
                     Binding = new Binding("[" + column.ColumnName + "]") { UpdateSourceTrigger = UpdateSourceTrigger.LostFocus },
                     IsReadOnly = column.ColumnName == "name" || column.ColumnName == "seat",
-                    Width = column.ColumnName == "name" ? 280 : column.ColumnName == "seat" ? 90 : 130
+                    Width = column.ColumnName == "name" ? 280 : column.ColumnName == "seat" ? 90 : DataGridLength.Auto,
+                    MinWidth = 90
                 });
             }
             MarksGrid.ItemsSource = _marks.DefaultView;

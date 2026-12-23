@@ -61,12 +61,10 @@
             <Setter Property="CanUserDeleteRows" Value="False"/>
         </Style>
         <Style TargetType="TabItem">
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="FontSize" Value="15"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TabItem">
-                        <Border x:Name="b" Background="Transparent" Padding="18,12" CornerRadius="6" Margin="6,2" Cursor="Hand">
+                        <Border x:Name="b" Background="Transparent" Padding="18,12" CornerRadius="6" Margin="6,2" Cursor="Hand" TextElement.Foreground="White" TextElement.FontSize="15">
                             <ContentPresenter ContentSource="Header"/>
                         </Border>
                         <ControlTemplate.Triggers>

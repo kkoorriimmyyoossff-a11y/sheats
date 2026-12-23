@@ -58,6 +58,7 @@ namespace Kontrol.Tests
                     ("seats", Pdf.SeatLabels(school, 4, students)),
                     ("committees", Pdf.CommitteeList(school, 4, students)),
                     ("top", Pdf.TopTen(school, 4, Period.Annual, rows)),
+                    ("second-round", Pdf.SecondRoundList(school, 4, Period.Annual, rows)),
                     ("statistics", Pdf.Statistics(school, 4, Period.Annual, rows))
                 };
                 foreach (var (name, document) in documents)

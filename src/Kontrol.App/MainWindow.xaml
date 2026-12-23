@@ -5,7 +5,7 @@
     <DockPanel>
         <Border DockPanel.Dock="Bottom" Background="#0A343F" Padding="12,4">
             <DockPanel>
-                <TextBlock x:Name="LicenseText" DockPanel.Dock="Left" Foreground="#FFD9A0"/>
+                <TextBlock x:Name="LicenseText" DockPanel.Dock="Left" Margin="0,0,24,0" Foreground="#FFD9A0"/>
                 <TextBlock x:Name="CreditText" Foreground="White"/>
             </DockPanel>
         </Border>
@@ -70,6 +70,7 @@
                         <Button x:Name="PdfCertificates" Content="PDF الشهادات"/>
                         <Button x:Name="PdfStatistics" Content="PDF الإحصاء"/>
                         <Button x:Name="PdfTop" Content="PDF الأوائل"/>
+                        <Button x:Name="PdfSecondRound" Content="PDF الدور الثاني"/>
                         <Button x:Name="ExcelResults" Content="تصدير Excel" Background="#2E7D32"/>
                     </WrapPanel>
                     <TextBlock x:Name="ResultSummary" DockPanel.Dock="Bottom" Margin="4" FontWeight="Bold"/>

@@ -43,7 +43,7 @@ namespace Kontrol.Core
                         c.Item().Text("إدارة " + school.Administration);
                         c.Item().Text("مدرسة " + school.School);
                     });
-                    row.RelativeItem(2).AlignCenter().AlignMiddle().Text(title).FontSize(15).Bold().FontColor(Primary);
+                    row.RelativeItem(3).AlignCenter().AlignMiddle().Text(title).FontSize(15).Bold().FontColor(Primary);
                     row.RelativeItem().AlignMiddle().Text("العام الدراسي " + school.Year);
                 });
                 page.Content().Column(content);
@@ -80,7 +80,7 @@ namespace Kontrol.Core
                 foreach (var row in rows)
                 {
                     var shade = i++ % 2 == 1;
-                    foreach (var value in row) table.Cell().Element(c => Cell(c, shade)).Text(value);
+                    foreach (var value in row) table.Cell().ShowEntire().Element(c => Cell(c, shade)).Text(value);
                 }
             });
 
@@ -141,7 +141,7 @@ namespace Kontrol.Core
                     if (r.Outcome == Outcome.SecondRound || r.Outcome == Outcome.Remedial)
                         column.Item().PaddingTop(8).Text(r.AttendanceFailed
                             ? "السبب: عدم تحقيق نسبة الحضور"
-                            : "المواد: " + string.Join("، ", r.FailedSubjects));
+                            : (r.Outcome == Outcome.SecondRound ? "مواد الدور الثاني: " : "مواد البرنامج العلاجي: ") + string.Join("، ", r.FailedSubjects));
                     Signatures(column, school);
                 }
             });
@@ -184,6 +184,21 @@ namespace Kontrol.Core
                     rows.Where(r => r.Result.Rank >= 1 && r.Result.Rank <= 10).OrderBy(r => r.Result.Rank).Select(r => new[]
                     {
                         r.Result.Rank.ToString(), r.Student.Name, r.Student.SeatNumber.ToString(), r.Result.Total.ToString()
+                    })));
+                Signatures(column, school);
+            });
+
+        public static IDocument SecondRoundList(SchoolInfo school, int grade, Period period, IReadOnlyList<ResultRow> rows) =>
+            Document(school, "كشف الدور الثاني - " + Grades.Name(grade), PageSizes.A4.Landscape(), column =>
+            {
+                var list = rows.Where(r => r.Result.Outcome == Outcome.SecondRound).ToList();
+                column.Item().PaddingTop(10).Element(c => Table(c,
+                    new[] { ("م", 0.5f), ("رقم الجلوس", 1f), ("الاسم", 3f), ("حالة القيد", 1f), ("مواد الدور الثاني", 4f), ("نتيجة الدور الثاني", 1.6f) },
+                    list.Select((r, i) => new[]
+                    {
+                        (i + 1).ToString(), r.Student.SeatNumber.ToString(), r.Student.Name, r.Student.Status,
+                        r.Result.AttendanceFailed ? "كل المواد (نسبة الحضور)" : string.Join("، ", r.Result.FailedSubjects),
+                        r.SecondRound == "غير مكتمل" ? "لم ترصد بعد" : r.SecondRound
                     })));
                 Signatures(column, school);
             });
