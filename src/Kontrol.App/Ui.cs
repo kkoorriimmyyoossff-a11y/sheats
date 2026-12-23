@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Kontrol.Core;
 using Microsoft.Win32;
 
@@ -48,15 +49,29 @@ namespace Kontrol.App
             };
         }
 
+        public static SolidColorBrush Brush(string color) => new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
+
+        /// <summary>توحيد الهمزات والتاء المربوطة والياء حتى يجد البحث الاسم بأي كتابة.</summary>
+        public static string SearchKey(string text) => Mark.NormalizeDigits((text ?? "").Trim())
+            .Replace('أ', 'ا').Replace('إ', 'ا').Replace('آ', 'ا').Replace('ة', 'ه').Replace('ى', 'ي');
+
+        public static Style CellText(bool alignStart)
+        {
+            var style = new Style(typeof(TextBlock));
+            style.Setters.Add(new Setter(TextBlock.TextAlignmentProperty, alignStart ? TextAlignment.Left : TextAlignment.Center));
+            return style;
+        }
+
         public static TextBlock Text(string text, double size = 14, bool bold = false) => new TextBlock
         {
             Text = text, FontSize = size, Margin = new Thickness(4), TextWrapping = TextWrapping.Wrap,
             FontWeight = bold ? FontWeights.Bold : FontWeights.Normal
         };
 
-        public static Button Button(string text, Action click)
+        public static Button Button(string text, Action click, string style = null)
         {
             var b = new Button { Content = text };
+            if (style != null) b.Style = (Style)Application.Current.FindResource(style);
             b.Click += (s, e) =>
             {
                 try { click(); }
@@ -69,7 +84,7 @@ namespace Kontrol.App
         {
             var w = Dialog("كلمة السر", out var p);
             var box = new PasswordBox();
-            var ok = Button("موافق", () => w.DialogResult = true);
+            var ok = Button("موافق", () => w.DialogResult = true, "PrimaryButton");
             ok.IsDefault = true;
             p.Children.Add(Text(message));
             p.Children.Add(box);
@@ -87,14 +102,17 @@ namespace Kontrol.App
             Style = (Style)Application.Current.FindResource("AppWindow");
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Title = Branding.AppName;
-            Width = 420;
+            Width = 440;
             SizeToContent = SizeToContent.Height;
             ResizeMode = ResizeMode.NoResize;
 
             var panel = new StackPanel { Margin = new Thickness(28) };
             var password = new PasswordBox();
             var confirm = new PasswordBox();
-            panel.Children.Add(Ui.Text(Branding.AppName, 24, true));
+            var title = Ui.Text(Branding.AppName, 26, true);
+            title.Foreground = Ui.Brush("#0F4C5C");
+            title.TextAlignment = TextAlignment.Center;
+            panel.Children.Add(title);
             panel.Children.Add(Ui.Text(firstRun ? "أول تشغيل: اختر كلمة سر (4 حروف على الأقل). احفظها جيداً." : "أدخل كلمة السر"));
             panel.Children.Add(password);
             if (firstRun)
@@ -117,11 +135,11 @@ namespace Kontrol.App
                     return;
                 }
                 DialogResult = true;
-            });
+            }, "PrimaryButton");
             enter.IsDefault = true;
             panel.Children.Add(enter);
             panel.Children.Add(Ui.Text(Branding.Credit, 11));
-            Content = panel;
+            Content = new Border { Style = (Style)Application.Current.FindResource("Card"), Margin = new Thickness(18), Padding = new Thickness(0), Child = panel };
             Loaded += (s, e) => password.Focus();
         }
     }
@@ -133,16 +151,16 @@ namespace Kontrol.App
             Style = (Style)Application.Current.FindResource("AppWindow");
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Title = "تفعيل البرنامج";
-            Width = 560;
+            Width = 660;
             SizeToContent = SizeToContent.Height;
             ResizeMode = ResizeMode.NoResize;
             Content = Panel(license, db, () => Close());
         }
 
-        public static StackPanel Panel(LicenseManager license, Database db, Action activated)
+        public static FrameworkElement Panel(LicenseManager license, Database db, Action activated)
         {
             var status = license.Check(DateTime.UtcNow);
-            var panel = new StackPanel { Margin = new Thickness(24), MaxWidth = 560 };
+            var panel = new StackPanel { Margin = new Thickness(24, 16, 24, 16) };
             panel.Children.Add(Ui.Text("تفعيل " + Branding.AppName, 22, true));
             var state = status.State == LicenseState.Licensed
                 ? "البرنامج مفعل" + (status.Expires == null ? " تفعيلاً دائماً" : $" حتى {status.Expires:yyyy/MM/dd}")
@@ -169,7 +187,7 @@ namespace Kontrol.App
                 if (!license.Activate(key.Text, DateTime.UtcNow)) { Ui.Error("مفتاح التفعيل غير صحيح أو منتهي، أو يخص جهازاً آخر"); return; }
                 Ui.Info("تم التفعيل، شكراً لك");
                 activated();
-            });
+            }, "AccentButton");
             activate.IsEnabled = license.ActivationAvailable;
             panel.Children.Add(activate);
             if (!license.ActivationAvailable) panel.Children.Add(Ui.Text("هذه نسخة تجريبية لم يضف إليها مفتاح المطور بعد.", 12));
@@ -180,7 +198,20 @@ namespace Kontrol.App
                     if (path != null) db.BackupTo(path);
                 }));
             panel.Children.Add(Ui.Text(Branding.Credit, 11));
-            return panel;
+            return new Border
+            {
+                Style = (Style)Application.Current.FindResource("Card"), Child = panel, Width = 600, Margin = new Thickness(8),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Padding = new Thickness(0)
+            };
         }
+    }
+
+    public sealed class OutcomeColor : System.Windows.Data.IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) =>
+            Ui.Brush(value as string == "ناجح" ? "#1F7A57" : value as string == "غير مكتمل" ? "#8A99A1" : "#C2600C");
+
+        public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) =>
+            throw new NotSupportedException();
     }
 }

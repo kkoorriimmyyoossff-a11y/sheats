@@ -85,20 +85,30 @@ namespace Kontrol.Tests
                     using (var db = Demo())
                     {
                         var license = new LicenseManager(new RegistryLicenseStore(), "", LicenseCodec.MachineCode("demo", "demo"));
-                        var main = new Kontrol.App.MainWindow(db, license) { Width = 1280, Height = 760 };
+                        var main = new Kontrol.App.MainWindow(db, license) { Width = 1366, Height = 730 };
                         main.Show();
                         var tabs = (System.Windows.Controls.TabControl)main.FindName("Tabs");
-                        ((System.Windows.Controls.ComboBox)main.FindName("StudentGrade")).SelectedIndex = 3;
-                        ((System.Windows.Controls.ComboBox)main.FindName("MarkGrade")).SelectedIndex = 3;
-                        ((System.Windows.Controls.ComboBox)main.FindName("ResultGrade")).SelectedIndex = 3;
-                        ((System.Windows.Controls.ComboBox)main.FindName("ResultPeriod")).SelectedIndex = 1;
-                        ((System.Windows.Controls.ComboBox)main.FindName("SeatGrade")).SelectedIndex = 3;
+                        ((System.Windows.Controls.ListBox)main.FindName("GradeBar")).SelectedIndex = 3;
+                        ((System.Windows.Controls.ListBox)main.FindName("ResultPeriod")).SelectedIndex = 1;
                         var names = new[] { "home", "students", "marks", "results", "seats", "data", "settings", "activation" };
                         for (var i = 0; i < names.Length; i++)
                         {
                             tabs.SelectedIndex = i;
                             Capture(main, names[i]);
                         }
+                        // الإدخال التفصيلي، مع درجة خاطئة وغياب لإظهار التلوين
+                        tabs.SelectedIndex = 2;
+                        ((System.Windows.Controls.ListBox)main.FindName("EntryMode")).SelectedIndex = 1;
+                        var grid = (System.Windows.Controls.DataGrid)main.FindName("MarksGrid");
+                        var view = (System.Data.DataView)grid.ItemsSource;
+                        foreach (var key in new[] { "hw", "cw" }) view[0][key] = "4";
+                        view[0]["weekly"] = "9";
+                        view[0]["monthly"] = "13.5";
+                        view[0]["behavior"] = "5";
+                        view[1]["hw"] = "7";
+                        view[2]["exam"] = "غ";
+                        Capture(main, "marks-detailed");
+                        view.Table.RejectChanges();
                         var login = new Kontrol.App.LoginWindow(db);
                         login.Show();
                         Capture(login, "login");
