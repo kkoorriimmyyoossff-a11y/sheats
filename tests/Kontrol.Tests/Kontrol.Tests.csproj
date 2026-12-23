@@ -10,5 +10,6 @@
     <ProjectReference Include="..\..\src\Kontrol.Core\Kontrol.Core.csproj" />
     <ProjectReference Include="..\..\src\Kontrol.App\Kontrol.App.csproj" />
     <ProjectReference Include="..\..\tools\Kontrol.KeyGen\Kontrol.KeyGen.csproj" />
+    <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -37,6 +37,8 @@ jobs:
         run: |
           dotnet build src/Kontrol.App -c Release -o dist/Kontrol
           dotnet build tools/Kontrol.KeyGen -c Release -o dist/KeyGen
+          if (-not (Get-ChildItem dist/Kontrol -Recurse -Filter e_sqlite3.dll)) { Write-Host "::error::e_sqlite3.dll missing from release"; exit 1 }
+          Get-ChildItem dist/Kontrol -Recurse -File | ForEach-Object { $_.FullName.Substring($pwd.Path.Length) }
       - uses: actions/upload-artifact@v4
         with:
           name: Kontrol-program
