@@ -123,6 +123,29 @@ namespace Kontrol.Tests
                         tabs.SelectedIndex = 0;
                         Capture(main, content, "home-small");
                         view.Table.RejectChanges();
+
+                        // السلوك: البحث بلا همزة، ثم تعديل درجة وحفظها بزر الحفظ
+                        tabs.SelectedIndex = 2;
+                        var search = (System.Windows.Controls.TextBox)main.FindName("MarkSearch");
+                        view = (System.Data.DataView)grid.ItemsSource;
+                        search.Text = "احمد";
+                        Assert.InRange(view.Count, 1, 23);
+                        search.Text = "";
+                        Assert.Equal(24, view.Count);
+                        var id = long.Parse((string)view[0]["id"]);
+                        view[0].BeginEdit();
+                        view[0]["exam"] = "55.5";
+                        view[0].EndEdit();
+                        ((System.Windows.Controls.Button)main.FindName("SaveMarks"))
+                            .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                        Assert.Equal(Mark.Of(55.5m), db.Scores(4)[id]["arabic", 1, Components.Exam]);
+
+                        // تبديل الصف من الشريط العلوي يبدل الجدول
+                        var grades = (System.Windows.Controls.ListBox)main.FindName("GradeBar");
+                        grades.SelectedIndex = 0;
+                        Assert.Empty((System.Data.DataView)grid.ItemsSource);
+                        grades.SelectedIndex = 3;
+                        Assert.Equal(24, ((System.Data.DataView)grid.ItemsSource).Count);
                         var login = new Kontrol.App.LoginWindow(db);
                         login.Show();
                         Capture(login, (FrameworkElement)login.Content, "login");
@@ -151,7 +174,7 @@ namespace Kontrol.Tests
                 dc.DrawRectangle(window.Background, null, new Rect(size));
                 // المحتوى من اليمين لليسار: الفرشاة تعكسه فنعيده
                 dc.PushTransform(new ScaleTransform(-1, 1, size.Width / 2, 0));
-                dc.DrawRectangle(new VisualBrush(root), null, new Rect(size));
+                dc.DrawRectangle(new VisualBrush(root) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(size) }, null, new Rect(size));
             }
             var bitmap = new RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(visual);
