@@ -12,6 +12,7 @@ using System.Windows.Input;
 using Kontrol.Core;
 using QuestPDF.Fluent;
 using QuestPDF.Infrastructure;
+using LicenseManager = Kontrol.Core.LicenseManager;
 
 namespace Kontrol.App
 {
