@@ -350,10 +350,10 @@ namespace Kontrol.App
                 var scores = _db.Scores(g);
                 var panel = new StackPanel();
                 var head = new DockPanel();
-                var count = new TextBlock { Text = students.Count + " تلميذ", Foreground = Ui.Brush("#687A84"), VerticalAlignment = System.Windows.VerticalAlignment.Center };
+                var count = new TextBlock { Text = students.Count + " تلميذ", FontSize = 12, Margin = new Thickness(8, 0, 0, 0), Foreground = Ui.Brush("#687A84"), VerticalAlignment = System.Windows.VerticalAlignment.Center };
                 DockPanel.SetDock(count, Dock.Right);
                 head.Children.Add(count);
-                head.Children.Add(new TextBlock { Text = Grades.Name(g), FontSize = 17, FontWeight = FontWeights.Bold });
+                head.Children.Add(new TextBlock { Text = Grades.Name(g), FontSize = 15, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = FontWeights.Bold });
                 panel.Children.Add(head);
                 for (var term = 1; term <= 2; term++)
                 {
@@ -362,7 +362,7 @@ namespace Kontrol.App
                     var done = students.Sum(x => scores.TryGetValue(x.Id, out var set) ? subjects.Count(y => GradeEngine.Term(y, set, term).Complete) : 0);
                     var percent = total == 0 ? 0 : done * 100.0 / total;
                     var line = new DockPanel { Margin = new Thickness(0, 10, 0, 3) };
-                    var value = new TextBlock { Text = Math.Floor(percent) + "%", FontSize = 12, FontWeight = FontWeights.Bold };
+                    var value = new TextBlock { Text = Math.Floor(percent) + "%", FlowDirection = FlowDirection.LeftToRight, FontSize = 12, FontWeight = FontWeights.Bold };
                     DockPanel.SetDock(value, Dock.Right);
                     line.Children.Add(value);
                     line.Children.Add(new TextBlock { Text = term == 1 ? "رصد الترم الأول" : "رصد الترم الثاني", FontSize = 12, Foreground = Ui.Brush("#687A84") });

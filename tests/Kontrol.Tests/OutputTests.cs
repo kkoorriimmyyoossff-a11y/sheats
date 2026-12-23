@@ -89,6 +89,10 @@ namespace Kontrol.Tests
                         main.Show();
                         // شاشة خادم البناء 1024 فقط، فنرسم المحتوى بمقاس شاشة لابتوب شائعة 1366×768
                         var content = (System.Windows.FrameworkElement)main.Content;
+                        // Canvas لا يقص المحتوى الأكبر من النافذة
+                        var canvas = new System.Windows.Controls.Canvas();
+                        main.Content = canvas;
+                        canvas.Children.Add(content);
                         content.Width = 1350;
                         content.Height = 690;
                         var tabs = (System.Windows.Controls.TabControl)main.FindName("Tabs");
@@ -98,7 +102,7 @@ namespace Kontrol.Tests
                         for (var i = 0; i < names.Length; i++)
                         {
                             tabs.SelectedIndex = i;
-                            Capture(main, names[i]);
+                            Capture(main, content, names[i]);
                         }
                         // الإدخال التفصيلي، مع درجة خاطئة وغياب لإظهار التلوين
                         tabs.SelectedIndex = 2;
@@ -111,17 +115,17 @@ namespace Kontrol.Tests
                         view[0]["behavior"] = "5";
                         view[1]["hw"] = "7";
                         view[2]["exam"] = "غ";
-                        Capture(main, "marks-detailed");
+                        Capture(main, content, "marks-detailed");
                         // وأصغر شاشة مدعومة
                         content.Width = 1008;
                         content.Height = 690;
-                        Capture(main, "marks-small");
+                        Capture(main, content, "marks-small");
                         tabs.SelectedIndex = 0;
-                        Capture(main, "home-small");
+                        Capture(main, content, "home-small");
                         view.Table.RejectChanges();
                         var login = new Kontrol.App.LoginWindow(db);
                         login.Show();
-                        Capture(login, "login");
+                        Capture(login, (FrameworkElement)login.Content, "login");
                         login.Close();
                         main.Close();
                     }
@@ -136,11 +140,10 @@ namespace Kontrol.Tests
             failure?.Throw();
         }
 
-        private static void Capture(Window window, string name)
+        private static void Capture(Window window, FrameworkElement root, string name)
         {
             window.UpdateLayout();
             Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-            var root = (FrameworkElement)window.Content;
             var visual = new DrawingVisual();
             var size = new Size(root.ActualWidth, root.ActualHeight);
             using (var dc = visual.RenderOpen())
