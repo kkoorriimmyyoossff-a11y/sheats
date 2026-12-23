@@ -11,6 +11,7 @@ using Kontrol.Core;
 using QuestPDF.Fluent;
 using QuestPDF.Infrastructure;
 using Xunit;
+using Size = System.Windows.Size;
 
 namespace Kontrol.Tests
 {
