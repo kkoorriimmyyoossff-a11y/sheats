@@ -333,10 +333,10 @@ namespace Kontrol.App
                     Child = new TextBlock
                     {
                         Text = done ? "✓" : number, FontWeight = FontWeights.Bold, Foreground = Ui.Brush(done ? "#FFFFFF" : "#0F4C5C"),
-                        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+                        HorizontalAlignment = System.Windows.HorizontalAlignment.Center, VerticalAlignment = System.Windows.VerticalAlignment.Center
                     }
                 });
-                row.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.Bold });
+                row.Children.Add(new TextBlock { Text = title, VerticalAlignment = System.Windows.VerticalAlignment.Center, FontWeight = FontWeights.Bold });
                 var button = new Button { Content = row, Margin = new Thickness(6), Padding = new Thickness(8, 10, 8, 10) };
                 button.Click += (s, e) => Tabs.SelectedIndex = tab;
                 Steps.Children.Add(button);
@@ -350,7 +350,7 @@ namespace Kontrol.App
                 var scores = _db.Scores(g);
                 var panel = new StackPanel { Width = 300 };
                 var head = new DockPanel();
-                var count = new TextBlock { Text = students.Count + " تلميذ", Foreground = Ui.Brush("#687A84"), VerticalAlignment = VerticalAlignment.Center };
+                var count = new TextBlock { Text = students.Count + " تلميذ", Foreground = Ui.Brush("#687A84"), VerticalAlignment = System.Windows.VerticalAlignment.Center };
                 DockPanel.SetDock(count, Dock.Right);
                 head.Children.Add(count);
                 head.Children.Add(new TextBlock { Text = Grades.Name(g), FontSize = 17, FontWeight = FontWeights.Bold });
@@ -442,7 +442,7 @@ namespace Kontrol.App
             {
                 var panel = new StackPanel { Orientation = Orientation.Horizontal };
                 panel.Children.Add(new TextBlock { Text = value.ToString(), FontSize = 26, FontWeight = FontWeights.Bold, Foreground = Ui.Brush(color), Margin = new Thickness(0, 0, 10, 0) });
-                panel.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.Brush("#687A84") });
+                panel.Children.Add(new TextBlock { Text = title, VerticalAlignment = System.Windows.VerticalAlignment.Center, Foreground = Ui.Brush("#687A84") });
                 Stats.Children.Add(new Border { Style = (Style)FindResource("Card"), Padding = new Thickness(16, 6, 16, 6), Margin = new Thickness(6, 0, 6, 0), Child = panel });
             }
             Stat("المقيدون", rows.Count, "#0F4C5C");
