@@ -54,6 +54,14 @@
 - الأوائل من الناجحين فقط.
 - أعمدة المواد الاختيارية غير منفذة.
 
+## الفتح في Visual Studio
+
+1. ثبّت Visual Studio 2022 مع حزمة **.NET desktop development** ومكوّن **.NET Framework 4.8 targeting pack**.
+2. اعمل Clone للمستودع ثم انتقل إلى الفرع `arena/d4842225-sheats` (الكود ليس على `main` بعد).
+3. افتح `Kontrol.sln`، واجعل `Kontrol.App` مشروع البدء، ثم اضغط F5.
+
+لتجربة البرنامج دون قيود أثناء التطوير أضف المفتاح العام وفعّل جهازك كأي عميل. التجربة 3 أيام تبدأ من أول تشغيل على جهازك أيضاً.
+
 ## البناء
 
 يُبنى ويُختبر تلقائياً على GitHub Actions (`.github/workflows/build.yml`). للبناء محلياً على Windows: `dotnet test tests/Kontrol.Tests`.
