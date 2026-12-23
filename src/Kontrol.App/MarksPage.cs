@@ -193,7 +193,7 @@ namespace Kontrol.App
                 {
                     Header = new TextBlock { Text = header, TextAlignment = TextAlignment.Center },
                     Binding = new Binding("[" + key + "]") { UpdateSourceTrigger = UpdateSourceTrigger.LostFocus },
-                    IsReadOnly = readOnly, Width = width, MinWidth = 66, CanUserSort = key == "name" || key == "seat",
+                    IsReadOnly = readOnly, Width = width, MinWidth = key == "name" ? 180 : key == "seat" ? 62 : 74, CanUserSort = key == "name" || key == "seat",
                     ElementStyle = Ui.CellText(start)
                 };
                 var style = new Style(typeof(DataGridCell), (Style)Application.Current.FindResource(typeof(DataGridCell)));

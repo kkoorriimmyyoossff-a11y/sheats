@@ -87,6 +87,10 @@ namespace Kontrol.Tests
                         var license = new LicenseManager(new RegistryLicenseStore(), "", LicenseCodec.MachineCode("demo", "demo"));
                         var main = new Kontrol.App.MainWindow(db, license) { Width = 1366, Height = 730 };
                         main.Show();
+                        // شاشة خادم البناء 1024 فقط، فنرسم المحتوى بمقاس شاشة لابتوب شائعة 1366×768
+                        var content = (System.Windows.FrameworkElement)main.Content;
+                        content.Width = 1350;
+                        content.Height = 690;
                         var tabs = (System.Windows.Controls.TabControl)main.FindName("Tabs");
                         ((System.Windows.Controls.ListBox)main.FindName("GradeBar")).SelectedIndex = 3;
                         ((System.Windows.Controls.ListBox)main.FindName("ResultPeriod")).SelectedIndex = 1;
@@ -108,6 +112,12 @@ namespace Kontrol.Tests
                         view[1]["hw"] = "7";
                         view[2]["exam"] = "غ";
                         Capture(main, "marks-detailed");
+                        // وأصغر شاشة مدعومة
+                        content.Width = 1008;
+                        content.Height = 690;
+                        Capture(main, "marks-small");
+                        tabs.SelectedIndex = 0;
+                        Capture(main, "home-small");
                         view.Table.RejectChanges();
                         var login = new Kontrol.App.LoginWindow(db);
                         login.Show();

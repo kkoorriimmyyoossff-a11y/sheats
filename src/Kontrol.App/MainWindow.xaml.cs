@@ -325,10 +325,10 @@ namespace Kontrol.App
             Steps.Children.Clear();
             foreach (var (number, title, done, tab) in steps)
             {
-                var row = new StackPanel { Orientation = Orientation.Horizontal };
+                var row = new StackPanel();
                 row.Children.Add(new Border
                 {
-                    Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Margin = new Thickness(0, 0, 10, 0),
+                    Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Margin = new Thickness(0, 0, 0, 6),
                     Background = Ui.Brush(done ? "#2E8B6A" : "#E6F1F3"),
                     Child = new TextBlock
                     {
@@ -336,7 +336,7 @@ namespace Kontrol.App
                         HorizontalAlignment = System.Windows.HorizontalAlignment.Center, VerticalAlignment = System.Windows.VerticalAlignment.Center
                     }
                 });
-                row.Children.Add(new TextBlock { Text = title, VerticalAlignment = System.Windows.VerticalAlignment.Center, FontWeight = FontWeights.Bold });
+                row.Children.Add(new TextBlock { Text = title, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.Bold });
                 var button = new Button { Content = row, Margin = new Thickness(6), Padding = new Thickness(8, 10, 8, 10) };
                 button.Click += (s, e) => Tabs.SelectedIndex = tab;
                 Steps.Children.Add(button);
@@ -348,7 +348,7 @@ namespace Kontrol.App
                 var grade = g;
                 var students = counts[g - 1];
                 var scores = _db.Scores(g);
-                var panel = new StackPanel { Width = 300 };
+                var panel = new StackPanel();
                 var head = new DockPanel();
                 var count = new TextBlock { Text = students.Count + " تلميذ", Foreground = Ui.Brush("#687A84"), VerticalAlignment = System.Windows.VerticalAlignment.Center };
                 DockPanel.SetDock(count, Dock.Right);
@@ -369,7 +369,7 @@ namespace Kontrol.App
                     panel.Children.Add(line);
                     panel.Children.Add(new ProgressBar { Value = percent });
                 }
-                var card = new Button { Content = panel, Margin = new Thickness(6), Padding = new Thickness(16), Foreground = Ui.Brush("#1C2B33") };
+                var card = new Button { Content = panel, Margin = new Thickness(6), Padding = new Thickness(16), Foreground = Ui.Brush("#1C2B33"), HorizontalContentAlignment = HorizontalAlignment.Stretch };
                 card.Click += (s, e) =>
                 {
                     GradeBar.SelectedIndex = grade - 1;
@@ -460,8 +460,8 @@ namespace Kontrol.App
                 {
                     Header = c.Caption, Binding = new Binding("[" + c.ColumnName + "]"),
                     ElementStyle = Ui.CellText(c.ColumnName == "name" || c.ColumnName == "notes" || c.ColumnName == "action"),
-                    Width = c.ColumnName == "name" ? new DataGridLength(230)
-                        : c.ColumnName == "action" ? new DataGridLength(1, DataGridLengthUnitType.Star) : DataGridLength.Auto,
+                    Width = c.ColumnName == "name" && !table.Columns.Contains("committee") ? new DataGridLength(230)
+                        : c.ColumnName == "action" || c.ColumnName == "name" ? new DataGridLength(1, DataGridLengthUnitType.Star) : DataGridLength.Auto,
                     MinWidth = 76
                 };
                 if (c.ColumnName == "outcome")

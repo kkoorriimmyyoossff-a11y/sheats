@@ -42,7 +42,7 @@
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="208"/>
+            <ColumnDefinition Width="196"/>
             <ColumnDefinition/>
         </Grid.ColumnDefinitions>
 
@@ -110,7 +110,7 @@
                                     <Button x:Name="AddStudent" Content="+ تلميذ جديد" Style="{StaticResource AccentButton}"/>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal">
-                                    <Grid Width="270">
+                                    <Grid Width="230">
                                         <TextBox x:Name="StudentSearch"/>
                                         <TextBlock x:Name="StudentSearchHint" Text="ابحث بالاسم أو رقم الجلوس…" Foreground="{DynamicResource Muted}" Margin="14,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
                                     </Grid>
@@ -132,7 +132,7 @@
                     <TabItem>
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="212"/>
+                                <ColumnDefinition Width="200"/>
                                 <ColumnDefinition/>
                             </Grid.ColumnDefinitions>
                             <Border Style="{StaticResource Card}" Padding="6" Margin="0,0,12,0">
