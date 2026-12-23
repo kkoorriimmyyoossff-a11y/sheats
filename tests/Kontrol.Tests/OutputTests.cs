@@ -78,6 +78,7 @@ namespace Kontrol.Tests
             {
                 try
                 {
+                    Kontrol.App.App.ResourcesOnly = true;
                     var app = new Kontrol.App.App();
                     app.InitializeComponent();
                     using (var db = Demo())
@@ -108,8 +109,9 @@ namespace Kontrol.Tests
                 finally { Dispatcher.CurrentDispatcher.InvokeShutdown(); }
             });
             thread.SetApartmentState(ApartmentState.STA);
+            thread.IsBackground = true;
             thread.Start();
-            thread.Join();
+            Assert.True(thread.Join(TimeSpan.FromMinutes(2)), "تعليق أثناء رسم الشاشات");
             failure?.Throw();
         }
 

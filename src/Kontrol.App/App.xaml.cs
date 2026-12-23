@@ -11,9 +11,13 @@ namespace Kontrol.App
     {
         private Mutex _single;
 
+        /// <summary>للاختبارات الآلية فقط: يحمل الأنماط دون تشغيل البرنامج ولا يعرض أي نافذة.</summary>
+        public static bool ResourcesOnly { get; set; }
+
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
+            if (ResourcesOnly) return;
             DispatcherUnhandledException += (s, a) => { Ui.Error(a.Exception.Message); a.Handled = true; };
             _single = new Mutex(true, "MahmoudYoussef.Kontrol", out var isNew);
             if (!isNew) { Ui.Info("البرنامج مفتوح بالفعل"); Shutdown(); return; }
