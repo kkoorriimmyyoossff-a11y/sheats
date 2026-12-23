@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>Kontrol</AssemblyName>
+    <Product>كنترول الامتحانات</Product>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Kontrol.Core\Kontrol.Core.csproj" />
+    <Resource Include="..\Kontrol.Core\Fonts\*.ttf" Link="Fonts\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

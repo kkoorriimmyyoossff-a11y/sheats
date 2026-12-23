@@ -1,0 +1,121 @@
+<Window x:Class="Kontrol.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="1280" Height="760" MinWidth="980" MinHeight="600">
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Background="#0A343F" Padding="12,4">
+            <DockPanel>
+                <TextBlock x:Name="LicenseText" DockPanel.Dock="Left" Foreground="#FFD9A0"/>
+                <TextBlock x:Name="CreditText" Foreground="White"/>
+            </DockPanel>
+        </Border>
+        <TabControl x:Name="Tabs" TabStripPlacement="Left" BorderThickness="0" Background="{DynamicResource Back}">
+            <TabControl.Template>
+                <ControlTemplate TargetType="TabControl">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Left" Background="#0F4C5C" Width="190">
+                            <StackPanel>
+                                <TextBlock Text="كنترول الامتحانات" Foreground="White" FontSize="19" FontWeight="Bold" Margin="14,18"/>
+                                <TabPanel IsItemsHost="True"/>
+                            </StackPanel>
+                        </Border>
+                        <ContentPresenter ContentSource="SelectedContent" Margin="12"/>
+                    </DockPanel>
+                </ControlTemplate>
+            </TabControl.Template>
+
+            <TabItem Header="الرئيسية">
+                <StackPanel>
+                    <TextBlock x:Name="SchoolTitle" FontSize="24" FontWeight="Bold" Margin="4,4,4,16" Foreground="#0F4C5C"/>
+                    <WrapPanel x:Name="Cards"/>
+                    <TextBlock Margin="4,24" TextWrapping="Wrap" FontSize="15"
+                               Text="خطوات العمل: ١) بيانات المدرسة من الإعدادات  ٢) استيراد أو إضافة التلاميذ  ٣) أرقام الجلوس واللجان  ٤) الرصد  ٥) النتائج والطباعة"/>
+                </StackPanel>
+            </TabItem>
+
+            <TabItem Header="التلاميذ">
+                <DockPanel>
+                    <WrapPanel DockPanel.Dock="Top">
+                        <ComboBox x:Name="StudentGrade"/>
+                        <Button x:Name="AddStudent" Content="تلميذ جديد"/>
+                        <Button x:Name="DeleteStudent" Content="حذف المحدد" Background="#B23A48"/>
+                        <Button x:Name="ImportStudents" Content="استيراد أسماء من Excel"/>
+                        <Button x:Name="ExportStudents" Content="تصدير إلى Excel"/>
+                    </WrapPanel>
+                    <DataGrid x:Name="StudentsGrid"/>
+                </DockPanel>
+            </TabItem>
+
+            <TabItem Header="الرصد">
+                <DockPanel>
+                    <WrapPanel DockPanel.Dock="Top">
+                        <ComboBox x:Name="MarkGrade"/>
+                        <ComboBox x:Name="MarkTerm"/>
+                        <ComboBox x:Name="MarkSubject" MinWidth="200"/>
+                        <Button x:Name="SaveMarks" Content="حفظ الدرجات (Ctrl+S)" Background="#E36414"/>
+                        <Button x:Name="ExportTemplate" Content="تصدير قالب Excel"/>
+                        <Button x:Name="ImportMarks" Content="استيراد رصد من Excel"/>
+                    </WrapPanel>
+                    <TextBlock DockPanel.Dock="Bottom" Margin="4" Text="اكتب (غ) للغائب. الخانة الفارغة تعني لم يرصد، ولا تحسب صفراً. اترك خانات أعمال السنة فارغة إذا أدخلت المجموع مباشرة."/>
+                    <DataGrid x:Name="MarksGrid" SelectionUnit="Cell"/>
+                </DockPanel>
+            </TabItem>
+
+            <TabItem Header="النتائج والطباعة">
+                <DockPanel>
+                    <WrapPanel DockPanel.Dock="Top">
+                        <ComboBox x:Name="ResultGrade"/>
+                        <ComboBox x:Name="ResultPeriod"/>
+                        <Button x:Name="PdfSheet" Content="PDF الشيت"/>
+                        <Button x:Name="PdfCertificates" Content="PDF الشهادات"/>
+                        <Button x:Name="PdfStatistics" Content="PDF الإحصاء"/>
+                        <Button x:Name="PdfTop" Content="PDF الأوائل"/>
+                        <Button x:Name="ExcelResults" Content="تصدير Excel" Background="#2E7D32"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="ResultSummary" DockPanel.Dock="Bottom" Margin="4" FontWeight="Bold"/>
+                    <DataGrid x:Name="ResultsGrid" IsReadOnly="True" FrozenColumnCount="2"/>
+                </DockPanel>
+            </TabItem>
+
+            <TabItem Header="أرقام الجلوس واللجان">
+                <DockPanel>
+                    <WrapPanel DockPanel.Dock="Top">
+                        <ComboBox x:Name="SeatGrade"/>
+                        <TextBlock Text="أول رقم جلوس" VerticalAlignment="Center" Margin="6"/>
+                        <TextBox x:Name="SeatStart" Width="80" Text="1001"/>
+                        <TextBlock Text="تلاميذ اللجنة" VerticalAlignment="Center" Margin="6"/>
+                        <TextBox x:Name="SeatSize" Width="50" Text="20"/>
+                        <ComboBox x:Name="SeatOrder"/>
+                        <Button x:Name="AssignSeats" Content="توزيع" Background="#E36414"/>
+                        <Button x:Name="PdfLabels" Content="PDF أرقام الجلوس"/>
+                        <Button x:Name="PdfCommittees" Content="PDF كشوف المناداة"/>
+                    </WrapPanel>
+                    <DataGrid x:Name="SeatsGrid" IsReadOnly="True"/>
+                </DockPanel>
+            </TabItem>
+
+            <TabItem Header="النسخ والبيانات">
+                <DockPanel>
+                    <WrapPanel DockPanel.Dock="Top">
+                        <Button x:Name="Backup" Content="حفظ نسخة احتياطية"/>
+                        <Button x:Name="Restore" Content="استرجاع نسخة"/>
+                        <Button x:Name="OpenBackups" Content="مجلد النسخ التلقائية"/>
+                        <Button x:Name="Wipe" Content="مسح كل البيانات" Background="#B23A48"/>
+                    </WrapPanel>
+                    <TextBlock DockPanel.Dock="Top" Margin="4" Text="سجل العمليات" FontWeight="Bold"/>
+                    <DataGrid x:Name="AuditGrid" IsReadOnly="True"/>
+                </DockPanel>
+            </TabItem>
+
+            <TabItem Header="الإعدادات">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="SettingsPanel" Width="460" HorizontalAlignment="Left"/>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="التفعيل وعن البرنامج">
+                <ScrollViewer x:Name="About" VerticalScrollBarVisibility="Auto"/>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <!-- 2026.5.0 هو آخر إصدار يعمل على Windows 7 -->
+    <PackageReference Include="QuestPDF" Version="[2026.5.0]" />
+    <PackageReference Include="ClosedXML" Version="0.105.0" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.11" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="System.Security" />
+    <EmbeddedResource Include="Fonts\*.ttf" />
+    <EmbeddedResource Include="public_key.txt" LogicalName="public_key.txt" />
+  </ItemGroup>
+</Project>
