@@ -369,7 +369,7 @@ namespace Kontrol.App
                     panel.Children.Add(line);
                     panel.Children.Add(new ProgressBar { Value = percent });
                 }
-                var card = new Button { Content = panel, Margin = new Thickness(6), Padding = new Thickness(16), Foreground = Ui.Brush("#1C2B33"), HorizontalContentAlignment = HorizontalAlignment.Stretch };
+                var card = new Button { Content = panel, Margin = new Thickness(6), Padding = new Thickness(16), Foreground = Ui.Brush("#1C2B33"), HorizontalContentAlignment = System.Windows.HorizontalAlignment.Stretch };
                 card.Click += (s, e) =>
                 {
                     GradeBar.SelectedIndex = grade - 1;
