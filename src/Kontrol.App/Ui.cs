@@ -44,7 +44,7 @@ namespace Kontrol.App
             return new Window
             {
                 Title = title, Content = panel, Width = width, SizeToContent = SizeToContent.Height,
-                ResizeMode = ResizeMode.NoResize, Style = (Style)Application.Current.FindResource("AppWindow")
+                ResizeMode = ResizeMode.NoResize, Style = (Style)Application.Current.FindResource("AppWindow"), WindowStartupLocation = WindowStartupLocation.CenterScreen
             };
         }
 
@@ -85,6 +85,7 @@ namespace Kontrol.App
         {
             var firstRun = db.Get("password") == "";
             Style = (Style)Application.Current.FindResource("AppWindow");
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Title = Branding.AppName;
             Width = 420;
             SizeToContent = SizeToContent.Height;
@@ -130,6 +131,7 @@ namespace Kontrol.App
         public ActivationWindow(LicenseManager license, Database db)
         {
             Style = (Style)Application.Current.FindResource("AppWindow");
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Title = "تفعيل البرنامج";
             Width = 560;
             SizeToContent = SizeToContent.Height;

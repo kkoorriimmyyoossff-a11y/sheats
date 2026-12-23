@@ -33,6 +33,7 @@ namespace Kontrol.App
             _license = license;
             InitializeComponent();
             Style = (Style)Application.Current.FindResource("AppWindow");
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Title = Branding.AppName + " - " + Branding.Credit;
             CreditText.Text = Branding.Credit;
 

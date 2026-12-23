@@ -12,7 +12,6 @@
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="FlowDirection" Value="RightToLeft"/>
             <Setter Property="Background" Value="{StaticResource Back}"/>
-            <Setter Property="WindowStartupLocation" Value="CenterScreen"/>
             <Setter Property="UseLayoutRounding" Value="True"/>
         </Style>
         <Style TargetType="Button">
