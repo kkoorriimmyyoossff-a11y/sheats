@@ -123,8 +123,10 @@ namespace Kontrol.Core
                 values.Add(row.FinalDecision);
                 values.Add(r.Rank == 0 ? "" : r.Rank.ToString());
                 var notes = r.Outcome == Outcome.Incomplete ? "ناقص: " + string.Join("، ", r.MissingSubjects)
-                    : r.AttendanceFailed ? "دور ثان بسبب الغياب"
                     : string.Join("، ", r.FailedSubjects);
+                // الحضور: في آخر العام يسبب دوراً ثانياً، وفي نصف العام ملاحظة فقط كما في CN بـ"شيت نصف"
+                if (r.AttendanceFailed)
+                    notes += (notes == "" ? "" : " | ") + (r.Outcome == Outcome.SecondRound ? "دور ثان بسبب الغياب" : "عدم تحقيق نسبة الحضور");
                 if (row.SecondRound != "") notes += " | الدور الثاني: " + row.SecondRound;
                 values.Add(notes);
                 table.Rows.Add(values.ToArray());

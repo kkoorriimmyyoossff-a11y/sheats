@@ -178,8 +178,11 @@ namespace Kontrol.Core
         {
             if (term == 3) return new[] { (Components.Total, "درجة الدور الثاني") };
             if (!subject.HasExam) return new[] { (Components.Total, "الدرجة") };
-            return Components.Coursework.Select(c => (c.Key, c.Name))
-                .Concat(new[] { (Components.Total, "أو مجموع أعمال السنة"), (Components.Exam, "الامتحان") });
+            var columns = Components.Coursework.Select(c => (c.Key, c.Name))
+                .Concat(new[] { (Components.Total, "أو مجموع أعمال السنة"), (Components.Exam, "الامتحان") }).ToList();
+            // عملى العلوم بنصف العام (4–6) من 6 درجات، كما في "شيت نصف"
+            if (subject.Key == "science" && term == 1) columns.Add((Components.Practical, "عملى العلوم"));
+            return columns;
         }
 
         /// <summary>يستورد قالب الرصد كله أو لا شيء. أي خطأ يوقف العملية ويذكر مكانه.</summary>

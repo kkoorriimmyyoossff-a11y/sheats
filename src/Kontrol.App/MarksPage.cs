@@ -231,7 +231,7 @@ namespace Kontrol.App
                     continue;
                 }
                 var header = !split ? (term == 3 ? "درجة الدور الثاني" : "الدرجة")
-                    : key == Components.Exam ? "الامتحان" : detailed ? "أو المجموع\nمباشرة" : "أعمال السنة";
+                    : key == Components.Practical ? "عملى" : key == Components.Exam ? "الامتحان" : detailed ? "أو المجموع\nمباشرة" : "أعمال السنة";
                 Add(key, $"{header}\nمن {max:0}", Share(), false, max);
             }
             if (split) Add(SumColumn, "الإجمالي\nمن 100", Share(), true, null);

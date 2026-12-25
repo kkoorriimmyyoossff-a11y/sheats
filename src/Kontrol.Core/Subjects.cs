@@ -131,6 +131,8 @@ namespace Kontrol.Core
     {
         public const string Total = "total";
         public const string Exam = "exam";
+        /// <summary>درجة عملى العلوم بنصف العام (4–6) من 6، كما في خانة AE بـ"شيت نصف".</summary>
+        public const string Practical = "practical";
 
         public static readonly (string Key, string Name, decimal Max)[] Coursework =
         {
@@ -144,6 +146,7 @@ namespace Kontrol.Core
         /// <summary>النهاية العظمى لخانة رصد. term = 3 تعني الدور الثاني.</summary>
         public static decimal Max(Subject subject, int term, string component)
         {
+            if (component == Practical) return subject.Key == "science" && term == 1 ? 6m : 0m;
             if (term == 3 || !subject.HasExam) return 100m;
             if (component == Exam) return 60m;
             if (component == Total) return 40m;

@@ -183,6 +183,9 @@ namespace Kontrol.Core
                             ? "السبب: عدم تحقيق نسبة الحضور"
                             : (r.Outcome == Outcome.SecondRound ? "مواد الدور الثاني: " : "مواد البرنامج العلاجي: ") + string.Join("، ", r.FailedSubjects) +
                               (r.AttendanceFailed ? " (بالإضافة إلى عدم تحقيق نسبة الحضور)" : ""));
+                    else if (r.AttendanceFailed)
+                        // كما في CN بـ"شيت نصف": الحضور أقل من 70% ملاحظة مع النجاح لا تغير النتيجة
+                        column.Item().PaddingTop(8).Text("ملاحظة: عدم تحقيق نسبة الحضور");
                     NamedSignatures(column, school);
                 }
             });
@@ -228,7 +231,8 @@ namespace Kontrol.Core
                             x.Item().PaddingTop(6).Text("المجموع بالحروف: " + ArabicWords.TotalWords(r.Total.Value));
                             x.Item().Text($"النسبة المئوية: {Percent(r.Total.Value * 100m / r.TotalMax)}");
                         }
-                        x.Item().PaddingTop(4).Text("النتيجة: " + (row.FinalDecision != "" ? row.FinalDecision : r.OutcomeText)).Bold();
+                        x.Item().PaddingTop(4).Text("النتيجة: " + (row.FinalDecision != "" ? row.FinalDecision : r.OutcomeText) +
+                            (period == Period.MidYear && r.AttendanceFailed ? " (عدم تحقيق نسبة الحضور)" : "")).Bold();
                     });
                     column.Item().PaddingTop(10).Text("وقد استُخرج هذا البيان بناءً على طلب ولي الأمر");
                     NamedSignatures(column, school);

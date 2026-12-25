@@ -112,15 +112,58 @@ namespace Kontrol.Tests
         }
 
         [Fact]
-        public void MidYearAttendanceBelow70BecomesRemedial()
+        public void MidYearAttendanceIsOnlyANoteLikeSheetHalf()
         {
+            // في "شيت نصف" عمود M يعتمد على المواد فقط (CP)؛ الحضور يظهر ملاحظة في CN ولا يغير النتيجة
             var set = new ScoreSet();
             FillAll(set, 3, 40, 60);
             var ok = GradeEngine.MidYear(3, set, null, "مسلم", 70m);
             Assert.Equal(Outcome.Passed, ok.Outcome);
             var low = GradeEngine.MidYear(3, set, null, "مسلم", 69.5m);
             Assert.True(low.AttendanceFailed);
-            Assert.Equal(Outcome.Remedial, low.Outcome);
+            Assert.Equal(Outcome.Passed, low.Outcome);
+        }
+
+        [Fact]
+        public void SciencePracticalCountsInMidYearOnly()
+        {
+            // عملى العلوم (6) داخل في مجموع العلوم بنصف العام (SUM(AD:AF)) ولا يدخل في متوسط آخر العام
+            var set = new ScoreSet();
+            FillAll(set, 4, 30, 45);
+            var science = Grades.Find(4, "science");
+            Assert.Equal(75m, GradeEngine.Term(science, set, 1).Total.Value);
+            set["science", 1, Components.Practical] = Mark.Of(6);
+            Assert.Equal(81m, GradeEngine.Term(science, set, 1).Total.Value);
+            var annual = GradeEngine.Annual(4, set, null, "مسلم", null);
+            Assert.Equal(75m, Of(annual, "science").Score.Value); // المتوسط (75+75)/2 يتجاهل العملى
+        }
+
+        [Fact]
+        public void SocialAbsenceGuardsTotalLevelInUpperGrades()
+        {
+            // حارسا BX بـ"شيت اخر" (4–6): متوسط الدراسات غ ⇒ التقدير العام غ؛ امتحانها الثاني غ ⇒ دون المستوى
+            var set = new ScoreSet();
+            FillAll(set, 4, 40, 60);
+            var ok = GradeEngine.Annual(4, set, null, "مسلم", null);
+            Assert.Equal(Levels.Excellent, ok.TotalLevel);
+
+            set["social", 2, Components.Exam] = Mark.Absent;
+            var examAbsent = GradeEngine.Annual(4, set, null, "مسلم", null);
+            Assert.Equal(Levels.Fail, examAbsent.TotalLevel);
+
+            set["social", 1, Components.Total] = Mark.Absent;
+            set["social", 1, Components.Exam] = Mark.Absent;
+            set["social", 2, Components.Total] = Mark.Absent;
+            var avgAbsent = GradeEngine.Annual(4, set, null, "مسلم", null);
+            Assert.Equal(Levels.Absent, avgAbsent.TotalLevel);
+            Assert.Equal(400m, avgAbsent.Total.Value); // الرقم يبقى، والتقدير غ كما في الشيت
+
+            // لا ينطبق على الصفوف 1–3 (AY بلا حارس الدراسات أصلاً)
+            var lower = new ScoreSet();
+            FillAll(lower, 3, 40, 60);
+            lower["arabic", 2, Components.Exam] = Mark.Absent;
+            var lowerResult = GradeEngine.Annual(3, lower, null, "مسلم", null);
+            Assert.NotEqual(Levels.Fail, lowerResult.TotalLevel);
         }
 
         [Fact]

@@ -156,6 +156,14 @@ namespace Kontrol.Core
 
             t.Exam = scores[subject.Key, term, Components.Exam];
             t.Total = Sum(t.Coursework, t.Exam);
+            // عملى العلوم في نصف العام (4–6): خانة AE في "شيت نصف" داخلة في SUM(AD:AF)، من 6 درجات.
+            // في "شيت اخر" أعمدة العملى بلا معادلات ولا تدخل في المتوسط، لذا لا عملى إلا ترم 1.
+            if (subject.Key == "science" && term == 1)
+            {
+                var practical = scores[subject.Key, term, Components.Practical];
+                t.Total = t.Coursework.IsAbsent && t.Exam.IsAbsent ? Mark.Absent
+                    : Mark.Of(t.Coursework.Value + t.Exam.Value + practical.Value);
+            }
             t.Complete = !t.Coursework.IsEmpty && !t.Exam.IsEmpty;
             return t;
         }
@@ -178,8 +186,9 @@ namespace Kontrol.Core
                 result.Subjects.Add(r);
             }
             Finish(result, Outcome.Remedial);
-            // نسبة الحضور أقل من 70% تكسر نص "ناجح فى جميع مواد الترم الأول" في الشيت (CO) فتصير النتيجة برنامجاً علاجياً
-            if (result.AttendanceFailed && result.Outcome == Outcome.Passed) result.Outcome = Outcome.Remedial;
+            // في "شيت نصف" نسبة الحضور لا تغير النتيجة (M): العمود CP يعتمد على المواد فقط،
+            // والحضور أقل من 70% يظهر ملاحظة فقط في CN ("( عدم تحقيق نسبة الحضور )"). لذا لا انتقال هنا؛
+            // يظهر التنبيه في الملاحظات والشهادات عبر AttendanceFailed.
             return result;
         }
 
@@ -221,6 +230,18 @@ namespace Kontrol.Core
                 result.Subjects.Add(r);
             }
             Finish(result, Outcome.SecondRound);
+            // حارسا التقدير العام في BX بـ"شيت اخر" (4–6): متوسط الدراسات "غ" ⇒ التقدير العام "غ"،
+            // وامتحان آخر العام للدراسات "غ" ⇒ التقدير العام "دون المستوى" مهما كان المجموع.
+            if (grade >= 4)
+            {
+                var social = result.Subjects.FirstOrDefault(s => s.Subject.Key == "social");
+                if (social != null && social.Complete)
+                {
+                    if (social.Score.IsAbsent) result.TotalLevel = Levels.Absent;
+                    else if (social.Second.Exam.IsAbsent) result.TotalLevel = Levels.Fail;
+                    result.GeneralProcedure = result.TotalLevel == "" ? "" : Levels.ProcedureOf(result.TotalLevel, false);
+                }
+            }
             if (result.AttendanceFailed && result.Outcome == Outcome.Passed) result.Outcome = Outcome.SecondRound;
             return result;
         }
