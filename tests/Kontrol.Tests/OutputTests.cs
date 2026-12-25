@@ -128,6 +128,16 @@ namespace Kontrol.Tests
                         Capture(main, content, "home-small");
                         view.Table.RejectChanges();
 
+                        // القائمة الجانبية مطوية: كبسولة Dynamic Island تطفو فوق المحتوى المتمدد
+                        content.Width = 1350;
+                        content.Height = 690;
+                        tabs.SelectedIndex = 0;
+                        var applySidebar = main.GetType().GetMethod("ApplySidebar",
+                            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                        applySidebar.Invoke(main, new object[] { false, false });
+                        Capture(main, content, "home-collapsed");
+                        applySidebar.Invoke(main, new object[] { true, false });
+
                         // السلوك: البحث بلا همزة، ثم تعديل درجة وحفظها بزر الحفظ
                         tabs.SelectedIndex = 2;
                         var search = (System.Windows.Controls.TextBox)main.FindName("MarkSearch");
