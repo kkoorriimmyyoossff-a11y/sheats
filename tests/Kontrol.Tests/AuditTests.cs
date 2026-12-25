@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Kontrol.Tests
 {
-    /// <summary>اختبارات نتائج مراجعة الشيتات الأصلية: الدين المفصول، المواد الاختيارية، الحضور، قرار الدور الثاني، المجموع بالحروف.</summary>
+    /// <summary>اختبارات نتائج مراجعة الشيتات الأصلية: التربية الدينية الموحدة، المواد الاختيارية، الحضور، قرار الدور الثاني، المجموع بالحروف.</summary>
     public class AuditTests
     {
         private static SubjectResult Of(StudentResult r, string key) => r.Subjects.Single(s => s.Subject.Key == key);
@@ -28,28 +28,27 @@ namespace Kontrol.Tests
         }
 
         [Fact]
-        public void ReligionIsChosenByStudentReligion()
+        public void ReligionIsOneSubjectForAllStudents()
         {
             var set = new ScoreSet();
-            FillAll(set, 2, 30, 39); // الدين 69: لم يجتز
+            FillAll(set, 2, 30, 39); // التربية الدينية 69: لم يجتز (النجاح من 70)
             var muslim = GradeEngine.Annual(2, set, null, "مسلم", null);
-            Assert.Equal(Levels.NotPassed, Of(muslim, "religion-islam").Level);
-            Assert.DoesNotContain(muslim.Subjects, s => s.Subject.Key == "religion-christian");
+            Assert.Equal(Levels.NotPassed, Of(muslim, "religion").Level);
+            Assert.DoesNotContain(muslim.Subjects, s => s.Subject.Key.StartsWith("religion-"));
 
-            // امسح درجات المسيحي: درجات الإسلامي وحدها لا تكفيه
+            // بلا درجات التربية الدينية: النتيجة غير مكتملة مهما كانت ديانة التلميذ
             for (var term = 1; term <= 2; term++)
             {
-                set["religion-christian", term, Components.Total] = Mark.Empty;
-                set["religion-christian", term, Components.Exam] = Mark.Empty;
+                set["religion", term, Components.Total] = Mark.Empty;
+                set["religion", term, Components.Exam] = Mark.Empty;
             }
             var christian = GradeEngine.Annual(2, set, null, "مسيحي", null);
-            Assert.DoesNotContain(christian.Subjects, s => s.Subject.Key == "religion-islam");
-            Assert.False(Of(christian, "religion-christian").Complete);
+            Assert.False(Of(christian, "religion").Complete);
             Assert.Equal(Outcome.Incomplete, christian.Outcome);
         }
 
         [Fact]
-        public void LegacyReligionKeyIsMigratedByReligion()
+        public void LegacySplitReligionKeysMigrateToUnified()
         {
             using (var db = new Database(Path.Combine(Temp.Folder(), "k.db")))
             {
@@ -65,19 +64,18 @@ namespace Kontrol.Tests
                         }
                         else db.SetMark(s.Id, subject.Key, term, Components.Total, Mark.Of(80));
                     }
-                // مفتاح الدين القديم الواحد
-                db.SetMark(s.Id, "religion", 1, Components.Total, Mark.Of(30));
-                db.SetMark(s.Id, "religion", 1, Components.Exam, Mark.Of(45));
-                db.SetMark(s.Id, "religion", 2, Components.Total, Mark.Of(30));
-                db.SetMark(s.Id, "religion", 2, Components.Exam, Mark.Of(45));
-                // احذف درجات المسيحي المباشرة لنتأكد أن القديمة هي التي انتقلت
-                db.SetMark(s.Id, "religion-christian", 1, Components.Total, Mark.Empty);
-                db.SetMark(s.Id, "religion-christian", 1, Components.Exam, Mark.Empty);
-                db.SetMark(s.Id, "religion-christian", 2, Components.Total, Mark.Empty);
-                db.SetMark(s.Id, "religion-christian", 2, Components.Exam, Mark.Empty);
+                // احذف درجات الدين الموحدة المباشرة، وازرع درجات بالمفتاح القديم المفصول
+                db.SetMark(s.Id, "religion", 1, Components.Total, Mark.Empty);
+                db.SetMark(s.Id, "religion", 1, Components.Exam, Mark.Empty);
+                db.SetMark(s.Id, "religion", 2, Components.Total, Mark.Empty);
+                db.SetMark(s.Id, "religion", 2, Components.Exam, Mark.Empty);
+                db.SetMark(s.Id, "religion-christian", 1, Components.Total, Mark.Of(30));
+                db.SetMark(s.Id, "religion-christian", 1, Components.Exam, Mark.Of(45));
+                db.SetMark(s.Id, "religion-christian", 2, Components.Total, Mark.Of(30));
+                db.SetMark(s.Id, "religion-christian", 2, Components.Exam, Mark.Of(45));
 
                 var row = Results.Build(db, 5, Period.Annual).Single();
-                Assert.Equal(Levels.Passed, Of(row.Result, "religion-christian").Level);
+                Assert.Equal(Levels.Passed, Of(row.Result, "religion").Level);
                 Assert.Equal(Outcome.Passed, row.Result.Outcome);
             }
         }
@@ -176,7 +174,7 @@ namespace Kontrol.Tests
             var subjects = GradeEngine.SecondRoundSubjects(r).Select(s => s.Key).ToList();
             Assert.Contains("arabic", subjects);
             Assert.Contains("ict", subjects);
-            Assert.Contains("religion-islam", subjects);
+            Assert.Contains("religion", subjects);
             Assert.DoesNotContain("art", subjects);
             Assert.DoesNotContain("pe", subjects);
             Assert.DoesNotContain("music", subjects);
@@ -216,7 +214,7 @@ namespace Kontrol.Tests
             Assert.Equal("أنشطة علاجية", Of(r, "arabic").Procedure);
             Assert.Equal("أنشطة علاجية", Of(r, "art").Procedure);
             Assert.Equal("أنشطة إثرائية", Of(r, "science").Procedure);
-            Assert.Equal("أنشطة إثرائية", Of(r, "religion-islam").Procedure);
+            Assert.Equal("أنشطة إثرائية", Of(r, "religion").Procedure);
             Assert.Equal("رعاية و تحفيز", r.GeneralProcedure); // المجموع 420/500 = 84% أي جيد جداً
         }
 
@@ -301,5 +299,37 @@ namespace Kontrol.Tests
                 }
             }
         }
+        [Fact]
+        public void BothReligionsFeedTheUnifiedSubject()
+        {
+            using (var db = new Database(Path.Combine(Temp.Folder(), "rels.db")))
+            {
+                var school = new SchoolInfo { Year = "2026/2027", SchoolDaysTerm1 = 100, SchoolDaysTerm2 = 100 };
+                db.School = school;
+                var muslim = new Student { Grade = 5, Name = "أحمد", Class = "أ", Religion = "مسلم", Status = "منقول", Gender = "ذكر" };
+                db.Save(muslim);
+                var christian = new Student { Grade = 5, Name = "مينا", Class = "أ", Religion = "مسيحي", Status = "منقول", Gender = "ذكر" };
+                db.Save(christian);
+                foreach (var (stu, key) in new[] { (muslim, "religion-islam"), (christian, "religion-christian") })
+                    for (var term = 1; term <= 2; term++)
+                    {
+                        db.SetMark(stu.Id, key, term, Components.Total, Mark.Of(35));
+                        db.SetMark(stu.Id, key, term, Components.Exam, Mark.Of(50));
+                    }
+
+                // الدرجات القديمة بالمفتاحين المفصولين تظهر تحت المفتاح الموحد «religion»
+                var scores = db.Scores(5);
+                Assert.Equal("35", scores[muslim.Id]["religion", 1, Components.Total].ToString());
+                Assert.Equal("35", scores[christian.Id]["religion", 1, Components.Total].ToString());
+
+                foreach (var row in Results.Build(db, 5, Period.Annual))
+                {
+                    Assert.Equal(Levels.Passed, Of(row.Result, "religion").Level); // 85 من 100 ≥ 70
+                    Assert.DoesNotContain(row.Result.Subjects, s => s.Subject.Key.StartsWith("religion-"));
+                    Assert.Single(row.Result.Subjects, s => s.Subject.Kind == SubjectKind.Religion);
+                }
+            }
+        }
+
     }
 }

@@ -140,6 +140,13 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);");
                     MaxTotal = decimal.TryParse(f[3], NumberStyles.Number, CultureInfo.InvariantCulture, out var m) ? m : 100m
                 });
             }
+            // ضبط قديم بمفتاحي الدين المفصولين يُقرأ على المادة الموحدة «religion»
+            if (!result.Any(c => c.Key == "religion"))
+            {
+                var legacyCfg = result.FirstOrDefault(c => c.Key == "religion-islam") ?? result.FirstOrDefault(c => c.Key == "religion-christian");
+                if (legacyCfg != null)
+                    result.Add(new SubjectConfig { Key = "religion", ShowEntry = legacyCfg.ShowEntry, ShowSheet = legacyCfg.ShowSheet, MaxTotal = legacyCfg.MaxTotal });
+            }
             return result;
         }
 
@@ -202,6 +209,12 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);");
             {
                 if (!result.TryGetValue(x.Id, out var set)) result[x.Id] = set = new ScoreSet();
                 set[x.Subject, x.Term, x.Component] = Mark.FromStorage(x.Value);
+            }
+            // ترحيل درجات الدين بالمفتاحين القديمين (إسلامي/مسيحي) إلى مفتاح المادة الموحدة عند غيابه
+            foreach (var set in result.Values)
+            {
+                set.CopyMarks("religion-islam", "religion");
+                set.CopyMarks("religion-christian", "religion");
             }
             return result;
         }

@@ -48,9 +48,6 @@ namespace Kontrol.Core
             var rows = db.Students(grade).Select(s =>
             {
                 if (!scores.TryGetValue(s.Id, out var set)) set = new ScoreSet();
-                // قواعد بيانات قديمة: مفتاح الدين كان "religion" واحداً قبل فصله إلى إسلامي/مسيحي
-                set.CopyMarks("religion", Grades.IsChristian(s.Religion) ? "religion-christian" : "religion-islam");
-
                 decimal? attendance = null;
                 if (period == Period.MidYear)
                 {

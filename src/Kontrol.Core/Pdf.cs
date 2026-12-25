@@ -282,6 +282,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
         {
             "arabic" => "عربى", "math" => "رياضيات", "english" => "لغة انجليزية",
             "science" => "علوم", "social" => "دراسات اجتماعية", "ict" => "ICT",
+            "religion" => "التربية الدينية",
             "pe" => "تربية بدنية", "art" => "تربية فنية", "fields" => "مجالات",
             "music" => "تربية موسيقية", "tokkatsu" => "توكاتسو",
             _ => null

@@ -74,7 +74,7 @@ namespace Kontrol.Core
             set => _marks[(subject, term, component)] = value;
         }
 
-        /// <summary>نسخ درجات مادة إلى أخرى عند غيابها (ترحيل مفتاح الدين القديم "religion").</summary>
+        /// <summary>نسخ درجات مادة إلى أخرى عند غيابها (ترحيل درجات الدين القديمة إسلامي/مسيحي إلى المفتاح الموحد "religion").</summary>
         public void CopyMarks(string fromKey, string toKey)
         {
             foreach (var pair in _marks.ToList())
