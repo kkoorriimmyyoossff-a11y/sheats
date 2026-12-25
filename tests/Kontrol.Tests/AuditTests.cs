@@ -167,7 +167,8 @@ namespace Kontrol.Tests
             set["arabic", 1, Components.Exam] = Mark.Of(10);
             set["arabic", 2, Components.Total] = Mark.Of(10);
             set["arabic", 2, Components.Exam] = Mark.Of(10);
-            set["art", 2, Components.Total] = Mark.Of(30); // لم يجتز
+            set["art", 1, Components.Total] = Mark.Of(30); // لم يجتز في الترمين: المتوسط 30
+            set["art", 2, Components.Total] = Mark.Of(30);
             var r = GradeEngine.Annual(4, set, null, "مسلم", null);
             Assert.Equal("أنشطة علاجية", Of(r, "arabic").Procedure);
             Assert.Equal("أنشطة علاجية", Of(r, "art").Procedure);
@@ -183,10 +184,10 @@ namespace Kontrol.Tests
             Assert.Equal("صفر", ArabicWords.Amount(0));
             Assert.Equal("فقط خمسمائة درجة", ArabicWords.Amount(500));
             Assert.Equal("فقط خمسمائة درجة لا غير", ArabicWords.TotalWords(500));
-            Assert.Equal("فقط أربعمائة و خمسة و ثلاثون درجة", ArabicWords.Amount(435));
+            Assert.Equal("فقط أربعمائة وخمسة وثلاثون درجة", ArabicWords.Amount(435));
             Assert.Equal("فقط إحدى عشر درجة", ArabicWords.Amount(11));
-            Assert.Equal("فقط خمسة و سبعون درجة", ArabicWords.Amount(75));
-            Assert.Equal("فقط ستون درجة و خمسون من مائة", ArabicWords.Amount(60.5m));
+            Assert.Equal("فقط خمسة وسبعون درجة", ArabicWords.Amount(75));
+            Assert.Equal("فقط ستون درجة وخمسون من مائة", ArabicWords.Amount(60.5m));
         }
 
         [Fact]
