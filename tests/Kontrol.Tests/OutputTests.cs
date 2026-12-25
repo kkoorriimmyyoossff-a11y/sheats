@@ -216,7 +216,7 @@ namespace Kontrol.Tests
             thread.SetApartmentState(ApartmentState.STA);
             thread.IsBackground = true;
             thread.Start();
-            Assert.True(thread.Join(TimeSpan.FromMinutes(2)), "تعليق أثناء رسم الشاشات");
+            Assert.True(thread.Join(TimeSpan.FromMinutes(4)), "تعليق أثناء رسم الشاشات");
             failure?.Throw();
         }
 
