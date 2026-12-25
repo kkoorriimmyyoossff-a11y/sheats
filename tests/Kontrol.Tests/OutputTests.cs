@@ -169,6 +169,32 @@ namespace Kontrol.Tests
                         Assert.Empty((System.Data.DataView)grid.ItemsSource);
                         grades.SelectedIndex = 3;
                         Assert.Equal(24, ((System.Data.DataView)grid.ItemsSource).Count);
+                        // التلاميذ من الواجهة: إضافة تلميذ تظهر في الجدول وقاعدة البيانات، والبحث يصفّي القائمة
+                        tabs.SelectedIndex = 1;
+                        var studentsGrid = (System.Windows.Controls.DataGrid)main.FindName("StudentsGrid");
+                        var beforeAdd = ((System.Collections.Generic.List<Student>)studentsGrid.ItemsSource).Count;
+                        ((System.Windows.Controls.Button)main.FindName("AddStudent"))
+                            .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                        var afterAdd = (System.Collections.Generic.List<Student>)studentsGrid.ItemsSource;
+                        Assert.Equal(beforeAdd + 1, afterAdd.Count);
+                        Assert.Contains(afterAdd, s => s.Name == "تلميذ جديد");
+                        Assert.Equal(beforeAdd + 1, db.Students(4).Count);
+                        var studentSearch = (System.Windows.Controls.TextBox)main.FindName("StudentSearch");
+                        studentSearch.Text = "تلميذ جديد";
+                        Assert.Single((System.Collections.Generic.List<Student>)studentsGrid.ItemsSource);
+                        studentSearch.Text = "";
+
+                        // الإعدادات من الواجهة: تعديل اسم المدرسة وحفظه بالزر يصل إلى قاعدة البيانات
+                        tabs.SelectedIndex = 6;
+                        var settingsRoot = (System.Windows.DependencyObject)main.FindName("SettingsPanel");
+                        var schoolBox = SettingsBox(settingsRoot, "اسم المدرسة");
+                        Assert.NotNull(schoolBox);
+                        schoolBox.Text = "مدرسة الاختبار المضافة";
+                        FindButtonByContent(settingsRoot, "حفظ بيانات المدرسة")
+                            .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                        Assert.Equal("مدرسة الاختبار المضافة", db.School.School);
+                        tabs.SelectedIndex = 2;
+
                         var login = new Kontrol.App.LoginWindow(db);
                         login.Show();
                         Capture(login, (FrameworkElement)login.Content, "login");
@@ -184,6 +210,31 @@ namespace Kontrol.Tests
             thread.Start();
             Assert.True(thread.Join(TimeSpan.FromMinutes(2)), "تعليق أثناء رسم الشاشات");
             failure?.Throw();
+        }
+
+        private static System.Collections.Generic.IEnumerable<System.Windows.DependencyObject> Tree(System.Windows.DependencyObject root)
+        {
+            yield return root;
+            for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+                foreach (var child in Tree(System.Windows.Media.VisualTreeHelper.GetChild(root, i)))
+                    yield return child;
+        }
+
+        private static System.Windows.Controls.TextBox SettingsBox(System.Windows.DependencyObject root, string label)
+        {
+            foreach (var d in Tree(root))
+                if (d is System.Windows.Controls.TextBlock block && block.Text == label &&
+                    block.Parent is System.Windows.Controls.StackPanel holder)
+                    foreach (var child in holder.Children)
+                        if (child is System.Windows.Controls.TextBox box) return box;
+            return null;
+        }
+
+        private static System.Windows.Controls.Button FindButtonByContent(System.Windows.DependencyObject root, string content)
+        {
+            foreach (var d in Tree(root))
+                if (d is System.Windows.Controls.Button button && Equals(button.Content, content)) return button;
+            return null;
         }
 
         private static void Capture(Window window, FrameworkElement root, string name)

@@ -1,0 +1,202 @@
+using System;
+using System.Collections.Generic;
+using System.Data;
+using System.IO;
+using System.Linq;
+using Kontrol.Core;
+using Xunit;
+
+namespace Kontrol.Tests
+{
+    /// <summary>
+    /// تغطية إضافية: صفوف النتائج للفترات الثلاث (نصف/آخر/دور ثانٍ)، وجدول العرض،
+    /// ومحتوى ملف Excel المُصدَّر فعلاً، وسلوك حذف التلميذ من قاعدة البيانات.
+    /// </summary>
+    public class CoverageTests
+    {
+        private const int Grade = 4;
+
+        private static Database Setup(out SchoolInfo school)
+        {
+            var db = new Database(Path.Combine(Temp.Folder(), "k.db"));
+            school = new SchoolInfo
+            {
+                Governorate = "مطروح", School = "التجريبية", Year = "2026/2027",
+                SchoolDaysTerm1 = 100, SchoolDaysTerm2 = 100
+            };
+            db.School = school;
+            AddStudent(db, school, "ناجح كامل", "منقول", s => { });
+            // امتحان علوم آخر العام 5 (< 18) فيرسب فيها، ثم ينجح في الدور الثاني بـ 64
+            AddStudent(db, school, "يحتاج دور ثان", "منقول", s =>
+            {
+                db.SetMark(s.Id, "science", 2, Components.Exam, Mark.Of(5));
+                db.SetMark(s.Id, "science", 3, Components.Total, Mark.Of(64));
+            });
+            // غائب كلي منقطع: كل المواد الممتحنة غ في الفصلين، والأنشطة صفر
+            AddStudent(db, school, "غائب منقطع", "منقطع", s =>
+            {
+                foreach (var subject in Grades.SubjectsFor(Grade, school, s.Religion))
+                    for (var term = 1; term <= 2; term++)
+                    {
+                        if (subject.HasExam)
+                        {
+                            db.SetMark(s.Id, subject.Key, term, Components.Total, Mark.Absent);
+                            db.SetMark(s.Id, subject.Key, term, Components.Exam, Mark.Absent);
+                        }
+                        else db.SetMark(s.Id, subject.Key, term, Components.Total, Mark.Of(0));
+                    }
+            });
+            // ناقص: امتحان الدراسات في آخر العام غير مرصود أصلاً
+            AddStudent(db, school, "ناقص الدرجات", "منقول", s =>
+                db.SetMark(s.Id, "social", 2, Components.Exam, Mark.Empty));
+            // ناجح في الدرجات راسب في الحضور (40 + 40 غياب من 200 يوم = 60%)
+            AddStudent(db, school, "حضور ضعيف", "منقول", s =>
+            {
+                db.SetAbsence(s.Id, 1, 40);
+                db.SetAbsence(s.Id, 2, 40);
+            });
+            return db;
+        }
+
+        private static Student AddStudent(Database db, SchoolInfo school, string name, string status, Action<Student> customize)
+        {
+            var s = new Student { Grade = Grade, Name = name, Class = "أ", Religion = "مسلم", Status = status, Gender = "ذكر" };
+            db.Save(s);
+            foreach (var subject in Grades.SubjectsFor(Grade, school, s.Religion))
+                for (var term = 1; term <= 2; term++)
+                    if (subject.HasExam)
+                    {
+                        db.SetMark(s.Id, subject.Key, term, Components.Total, Mark.Of(40));
+                        db.SetMark(s.Id, subject.Key, term, Components.Exam, Mark.Of(60));
+                    }
+                    else db.SetMark(s.Id, subject.Key, term, Components.Total, Mark.Of(80));
+            customize(s);
+            return s;
+        }
+
+        private static ResultRow Row(List<ResultRow> rows, string name) =>
+            rows.Single(r => r.Student.Name == name);
+
+        [Fact]
+        public void EveryPeriodBuildsCorrectRows()
+        {
+            using (var db = Setup(out var school))
+            {
+                // نصف العام
+                var mid = Results.Build(db, Grade, Period.MidYear);
+                var ok = Row(mid, "ناجح كامل");
+                Assert.Equal(Outcome.Passed, ok.Result.Outcome);
+                Assert.Equal(500m, ok.Result.Total.Value);
+                Assert.Equal(Levels.Excellent, ok.Result.TotalLevel);
+                Assert.Equal(1, ok.Result.Rank);
+                Assert.Equal(Outcome.Passed, Row(mid, "يحتاج دور ثان").Result.Outcome);
+                Assert.Equal(Outcome.Remedial, Row(mid, "غائب منقطع").Result.Outcome);
+                Assert.Contains("العلوم", Row(mid, "غائب منقطع").Result.FailedSubjects);
+                // الحضور الضعيف في نصف العام ملاحظة فقط، لا يغيّر النتيجة (عمودا CN وM في "شيت نصف")
+                var weakMid = Row(mid, "حضور ضعيف");
+                Assert.Equal(Outcome.Passed, weakMid.Result.Outcome);
+                Assert.True(weakMid.Result.AttendanceFailed);
+                Assert.Equal(Outcome.Passed, Row(mid, "ناقص الدرجات").Result.Outcome);
+
+                // آخر العام
+                var annual = Results.Build(db, Grade, Period.Annual);
+                Assert.Equal(Outcome.Passed, Row(annual, "ناجح كامل").Result.Outcome);
+                Assert.StartsWith("ناجح و منقول", Row(annual, "ناجح كامل").FinalDecision);
+                var retry = Row(annual, "يحتاج دور ثان");
+                Assert.Equal(Outcome.SecondRound, retry.Result.Outcome);
+                Assert.Contains(retry.Result.Subjects, s => s.Subject.Key == "science" && s.Failed);
+                Assert.False(string.IsNullOrEmpty(retry.SecondRound));
+                Assert.Equal("موقوف قيده", Row(annual, "غائب منقطع").FinalDecision);
+                var incomplete = Row(annual, "ناقص الدرجات");
+                Assert.Equal(Outcome.Incomplete, incomplete.Result.Outcome);
+                Assert.Equal("", incomplete.FinalDecision);
+                var att = Row(annual, "حضور ضعيف");
+                Assert.Equal(Outcome.SecondRound, att.Result.Outcome);
+                Assert.Empty(att.Result.FailedSubjects);
+                Assert.True(att.Result.AttendanceFailed);
+
+                // الدور الثاني: درجة 64 تحل محل متوسط العلوم فينجح التلميذ
+                var second = Results.Build(db, Grade, Period.SecondRound);
+                var passedRetry = Row(second, "يحتاج دور ثان");
+                Assert.Equal(Outcome.Passed, passedRetry.Result.Outcome);
+                Assert.Equal(64m, passedRetry.Result.Subjects.Single(s => s.Subject.Key == "science").Score.Value);
+                Assert.StartsWith("ناجح و منقول", passedRetry.FinalDecision);
+                Assert.Equal("موقوف قيده", Row(second, "غائب منقطع").FinalDecision);
+                Assert.Equal(Outcome.Incomplete, Row(second, "ناقص الدرجات").Result.Outcome);
+
+                // جدول العرض نفسه (ما يظهر في شاشة النتائج ويُصدَّر)
+                string Cell(DataTable t, string name, string column) =>
+                    t.AsEnumerable().Single(r => (string)r["name"] == name)[column].ToString();
+
+                var midTable = Results.ToTable(Grade, mid, school);
+                Assert.Contains(midTable.Columns.Cast<DataColumn>(), c => c.Caption == "المجموع (500)");
+                Assert.Equal("500", Cell(midTable, "ناجح كامل", "total"));
+                Assert.Contains("عدم تحقيق نسبة الحضور", Cell(midTable, "حضور ضعيف", "notes"));
+                Assert.Contains("علاج", Cell(midTable, "غائب منقطع", "outcome"));
+
+                var annualTable = Results.ToTable(Grade, annual, school);
+                Assert.Contains("الدور الثاني:", Cell(annualTable, "يحتاج دور ثان", "notes"));
+                Assert.Contains("دور ثان بسبب الغياب", Cell(annualTable, "حضور ضعيف", "notes"));
+                Assert.StartsWith("ناقص:", Cell(annualTable, "ناقص الدرجات", "notes"));
+
+                var secondTable = Results.ToTable(Grade, second, school);
+                Assert.StartsWith("ناجح و منقول", Cell(secondTable, "يحتاج دور ثان", "final"));
+                Assert.Contains("64", Cell(secondTable, "يحتاج دور ثان", "science"));
+            }
+        }
+
+        [Fact]
+        public void ExportedResultsExcelContainsOurTable()
+        {
+            using (var db = Setup(out var school))
+            {
+                var annual = Results.Build(db, Grade, Period.Annual);
+                var table = Results.ToTable(Grade, annual, school);
+                var path = Path.Combine(Temp.Folder(), "results.xlsx");
+                ExcelIO.WriteTable(table, "نتيجة آخر العام", path);
+
+                using (var book = new ClosedXML.Excel.XLWorkbook(path))
+                {
+                    var sheet = book.Worksheet("البيانات");
+                    Assert.Equal("نتيجة آخر العام", sheet.Cell(1, 1).GetString());
+                    var headers = Enumerable.Range(1, table.Columns.Count).Select(c => sheet.Cell(3, c).GetString()).ToList();
+                    Assert.Contains("رقم الجلوس", headers);
+                    Assert.Contains("المجموع (500)", headers);
+                    Assert.Contains("القرار النهائي", headers);
+                    Assert.Contains("ملاحظات", headers);
+
+                    int RowOf(string name)
+                    {
+                        for (var r = 4; r < 4 + table.Rows.Count; r++)
+                            if (sheet.Cell(r, 2).GetString() == name) return r;
+                        return -1;
+                    }
+
+                    var row = RowOf("ناجح كامل");
+                    Assert.True(row > 0);
+                    Assert.Equal("500", sheet.Cell(row, headers.IndexOf("المجموع (500)") + 1).GetString());
+                    Assert.Equal("ناجح", sheet.Cell(row, headers.IndexOf("النتيجة") + 1).GetString());
+                    Assert.Equal("موقوف قيده",
+                        sheet.Cell(RowOf("غائب منقطع"), headers.IndexOf("القرار النهائي") + 1).GetString());
+                    Assert.Contains("الدور الثاني:",
+                        sheet.Cell(RowOf("يحتاج دور ثان"), headers.IndexOf("ملاحظات") + 1).GetString());
+                }
+            }
+        }
+
+        [Fact]
+        public void DeletingAStudentRemovesItsMarksAndAbsence()
+        {
+            using (var db = Setup(out _))
+            {
+                var student = db.Students(Grade).First();
+                Assert.True(db.Scores(Grade).ContainsKey(student.Id));
+                db.SetAbsence(student.Id, 1, 3);
+                db.Delete(student);
+                Assert.DoesNotContain(db.Students(Grade), s => s.Id == student.Id);
+                Assert.False(db.Scores(Grade).ContainsKey(student.Id));
+                Assert.False(db.Absences(Grade).ContainsKey((student.Id, 1)));
+            }
+        }
+    }
+}
