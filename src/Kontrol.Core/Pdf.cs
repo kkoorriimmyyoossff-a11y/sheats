@@ -782,7 +782,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 }
             });
 
-        /// <summary>بيان نجاح (أو رسوب في الدور الثاني) لكل تلميذ، كما في صفحات "بيان نجاح 1/2/3".</summary>
+        /// <summary>بيان نجاح (أو رسوب في الدور الثاني) لكل تلميذ، كما في صفحات "بيان نجاح 1/2/3". الشهادات نفسها (Certificates) نصف ورقة لكل تلميذ.</summary>
         public static IDocument SuccessStatement(SchoolInfo school, int grade, Period period, IReadOnlyList<ResultRow> rows) =>
             Document(school, "بيان نجاح", PageSizes.A4, column =>
             {
