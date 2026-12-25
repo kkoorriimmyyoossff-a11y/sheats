@@ -197,7 +197,7 @@ namespace Kontrol.Tests
                     int RowOf(string name)
                     {
                         for (var r = 4; r < 4 + table.Rows.Count; r++)
-                            if (sheet.Cell(r, 3).GetString() == name) return r;
+                            if (sheet.Cell(r, 2).GetString() == name) return r; // العمود الثاني: «الاسم» بعد «م» مباشرة
                         return -1;
                     }
 
@@ -316,6 +316,30 @@ namespace Kontrol.Tests
                 // الفيض يكمل في اللجنة التالية: تلميذ الصف الأول الثالث في اللجنة الثانية وحده على درجه
                 var leftover = all.Single(s => s.Grade == 1 && s.SeatNumber == 104);
                 Assert.Equal((2, 1), (leftover.Committee, leftover.Desk));
+            }
+        }
+
+        [Fact]
+        public void CommitteesAreDedicatedPerPair()
+        {
+            using (var db = new Database(Path.Combine(Temp.Folder(), "k.db")))
+            {
+                db.School = new SchoolInfo { Year = "2026/2027" };
+                foreach (var grade in new[] { 1, 2, 3, 4 })
+                    db.Save(new Student { Grade = grade, Name = "تلميذ صف " + grade, Religion = "مسلم", Status = "منقول" });
+                // الصفوف الأربعة في الجلسة نفسها: زوجان (1،2) و(3،4) — لكل زوج لجانه الخاصة وحده
+                db.AssignCommittees(100, new[] { 2, 2, 2, 2 }, new[] { 1, 1, 1, 1, 1, 1 });
+                var all = Enumerable.Range(1, 4).SelectMany(g => db.Students(g)).ToList();
+                var committeeOf = all.ToDictionary(s => s.Grade, s => s.Committee);
+                Assert.Equal(committeeOf[1], committeeOf[2]);
+                Assert.Equal(committeeOf[3], committeeOf[4]);
+                Assert.NotEqual(committeeOf[1], committeeOf[3]);
+                // كل لجنة لا تضم أكثر من صفّي زوجٍ واحد
+                Assert.All(all.GroupBy(s => s.Committee), grp => Assert.True(grp.Select(s => s.Grade).Distinct().Count() <= 2));
+                // ترتيب أعمدة التلاميذ في جدول النتائج: م ثم الاسم ثم رقم الجلوس
+                var table = Results.ToTable(1, Results.Build(db, 1, Period.Annual));
+                Assert.Equal("الاسم", table.Columns[1].Caption);
+                Assert.Equal("رقم الجلوس", table.Columns[2].Caption);
             }
         }
 

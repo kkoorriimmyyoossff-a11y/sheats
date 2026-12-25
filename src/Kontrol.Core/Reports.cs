@@ -160,8 +160,8 @@ namespace Kontrol.Core
             var secondRound = period == Period.SecondRound;
 
             Add("seq", "م");
-            Add("seat", "رقم الجلوس");
             Add("name", "الاسم");
+            Add("seat", "رقم الجلوس");
             var subjectCols = new List<int>();
             foreach (var s in display)
             {
@@ -169,37 +169,46 @@ namespace Kontrol.Core
                 var cw = Mx(s.MaxTotal * 0.4m);
                 var ex = Mx(s.MaxTotal * 0.6m);
                 var tot = Mx(s.MaxTotal);
+                // اسم المادة مرة واحدة فوق أول عمود فرعي لها فقط، وبقية الأعمدة الفرعية بسطر أول فارغ
+                // لتظهر رؤوسها (ملف التقييم/الامتحان/المجموع/التقدير...) تحت اسم المادة دون تكراره
+                var firstSub = true;
+                void Sub(string key, string sub, string max = "")
+                {
+                    var head1 = firstSub ? s.Name : "";
+                    firstSub = false;
+                    Add(key, max == "" ? $"{head1}\n{sub}" : $"{head1}\n{sub}\n{max}");
+                }
                 if (!s.HasExam)
                 {
-                    if (mid) Add(s.Key + "_total", $"{s.Name}\nالدرجة\n{tot}");
+                    if (mid) Sub(s.Key + "_total", "الدرجة", tot);
                     else
                     {
-                        Add(s.Key + "_total1", $"{s.Name}\nنصف العام\n{tot}");
-                        Add(s.Key + "_total2", $"{s.Name}\nآخر العام\n{tot}");
-                        Add(s.Key + "_sum", $"{s.Name}\nمجموع الفصلين");
-                        Add(s.Key + "_final", $"{s.Name}\n{(secondRound ? "الدرجة النهائية" : "متوسط الفصلين")}\n{tot}");
+                        Sub(s.Key + "_total1", "نصف العام", tot);
+                        Sub(s.Key + "_total2", "آخر العام", tot);
+                        Sub(s.Key + "_sum", "مجموع الفصلين");
+                        Sub(s.Key + "_final", secondRound ? "الدرجة النهائية" : "متوسط الفصلين", tot);
                     }
                 }
                 else if (mid)
                 {
-                    Add(s.Key + "_file", $"{s.Name}\nملف التقييم\n{cw}");
-                    if (s.Key == "science" && grade >= 4) Add(s.Key + "_practical", $"{s.Name}\nعملى\n{Mx(Components.Max(s, 1, Components.Practical))}");
-                    Add(s.Key + "_exam", $"{s.Name}\nامتحان\n{ex}");
-                    Add(s.Key + "_total", $"{s.Name}\nالمجموع\n{tot}");
+                    Sub(s.Key + "_file", "ملف التقييم", cw);
+                    if (s.Key == "science" && grade >= 4) Sub(s.Key + "_practical", "عملى", Mx(Components.Max(s, 1, Components.Practical)));
+                    Sub(s.Key + "_exam", "امتحان", ex);
+                    Sub(s.Key + "_total", "المجموع", tot);
                 }
                 else
                 {
-                    Add(s.Key + "_file1", $"{s.Name}\nملف نصف العام\n{cw}");
-                    Add(s.Key + "_exam1", $"{s.Name}\nامتحان نصف العام\n{ex}");
-                    Add(s.Key + "_total1", $"{s.Name}\nمجموع نصف العام\n{tot}");
-                    Add(s.Key + "_file2", $"{s.Name}\nملف آخر العام\n{cw}");
-                    Add(s.Key + "_exam2", $"{s.Name}\nامتحان آخر العام\n{ex}");
-                    Add(s.Key + "_total2", $"{s.Name}\nمجموع آخر العام\n{tot}");
-                    Add(s.Key + "_sum", $"{s.Name}\nمجموع الفصلين\n{Mx(s.MaxTotal * 2m)}");
-                    Add(s.Key + "_final", $"{s.Name}\n{(secondRound ? "الدرجة النهائية" : "متوسط الفصلين")}\n{tot}");
+                    Sub(s.Key + "_file1", "ملف نصف العام", cw);
+                    Sub(s.Key + "_exam1", "امتحان نصف العام", ex);
+                    Sub(s.Key + "_total1", "مجموع نصف العام", tot);
+                    Sub(s.Key + "_file2", "ملف آخر العام", cw);
+                    Sub(s.Key + "_exam2", "امتحان آخر العام", ex);
+                    Sub(s.Key + "_total2", "مجموع آخر العام", tot);
+                    Sub(s.Key + "_sum", "مجموع الفصلين", Mx(s.MaxTotal * 2m));
+                    Sub(s.Key + "_final", secondRound ? "الدرجة النهائية" : "متوسط الفصلين", tot);
                 }
-                Add(s.Key + "_level", $"{s.Name}\nالتقدير");
-                Add(s.Key + "_proc", $"{s.Name}\nالإجراء");
+                Sub(s.Key + "_level", "التقدير");
+                Sub(s.Key + "_proc", "الإجراء");
                 subjectCols.Add(table.Columns.Count - before);
             }
             Add("total", $"المجموع\n{(list.Count > 0 ? list[0].Result.TotalMax : Grades.TotalMax(grade)):0}");
@@ -241,7 +250,7 @@ namespace Kontrol.Core
             {
                 var row = list[idx];
                 var r = row.Result;
-                var values = new List<object> { (idx + 1).ToString(), row.Student.SeatNumber == 0 ? "" : row.Student.SeatNumber.ToString(), row.Student.Name };
+                var values = new List<object> { (idx + 1).ToString(), row.Student.Name, row.Student.SeatNumber == 0 ? "" : row.Student.SeatNumber.ToString() };
                 for (var di = 0; di < display.Count; di++)
                 {
                     var d = display[di];

@@ -525,7 +525,6 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 cols.Add(new SheetCol { Group = group, Subject = subject, Title = title, Max = max, Min = min, Width = widths[col - 1], Value = get });
 
             Add("م", 1, (r, i) => i.ToString());
-            Add("", 2, (r, i) => r.Student.SeatNumber == 0 ? "" : r.Student.SeatNumber.ToString());
             Add("اسم التلميذ", 3, (r, i) => r.Student.Name);
             Add("رقم الجلوس", 4, (r, i) => r.Student.SeatNumber == 0 ? "" : r.Student.SeatNumber.ToString());
             Add("الفصل", 5, (r, i) => r.Student.Class);
@@ -921,23 +920,29 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                     var gradesHere = presentGrades.Where(g => byGrade[g].Any(s => s.Committee == committee)).ToList();
                     column.Item().PaddingVertical(6).Text($"لجنة رقم {committee}" +
                         (severalSessions ? $"    —    {sessionWords[SessionOf(gradesHere[0])]}" : "")).FontSize(14).Bold().FontColor(Primary);
-                    column.Item().Row(row =>
+                    // جدولان جنباً إلى جنب في كل صف (لا يزيد عدد الجداول في الصف الواحد عن اثنين)
+                    for (var gi = 0; gi < gradesHere.Count; gi += 2)
                     {
-                        foreach (var g in gradesHere)
+                        var rowGrades = gradesHere.Skip(gi).Take(2).ToList();
+                        column.Item().Row(row =>
                         {
-                            var members = byGrade[g].Where(s => s.Committee == committee)
-                                .OrderBy(s => s.SeatNumber).ToList();
-                            var cell = row.RelativeItem();
-                            if (gradesHere.Count > 1) cell = cell.PaddingRight(10);
-                            cell.Column(c =>
+                            for (var k = 0; k < rowGrades.Count; k++)
                             {
-                                c.Item().PaddingBottom(3).Text($"{Grades.Name(g)}    ({members.Count} تلميذ)").Bold();
-                                c.Item().Element(t => Table(t,
-                                    new[] { ("م", 0.5f), ("رقم الجلوس", 1f), ("الاسم", 3f), ("الديانة", 0.9f), ("التوقيع", 1.3f) },
-                                    members.Select((s, i) => new[] { (i + 1).ToString(), s.SeatNumber.ToString(), s.Name, s.Religion, " " })));
-                            });
-                        }
-                    });
+                                var g = rowGrades[k];
+                                var members = byGrade[g].Where(s => s.Committee == committee)
+                                    .OrderBy(s => s.SeatNumber).ToList();
+                                var cell = row.RelativeItem();
+                                if (k < rowGrades.Count - 1) cell = cell.PaddingRight(10);
+                                cell.Column(c =>
+                                {
+                                    c.Item().PaddingBottom(3).Text($"{Grades.Name(g)}    ({members.Count} تلميذ)").Bold();
+                                    c.Item().Element(t => Table(t,
+                                        new[] { ("م", 0.5f), ("الاسم", 3f), ("رقم الجلوس", 1f), ("الديانة", 0.9f), ("التوقيع", 1.3f) },
+                                        members.Select((s, i) => new[] { (i + 1).ToString(), s.Name, s.SeatNumber.ToString(), s.Religion, " " })));
+                                });
+                            }
+                        });
+                    }
                 }
             });
         }

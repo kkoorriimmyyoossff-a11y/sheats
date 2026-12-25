@@ -396,6 +396,10 @@
                                 <Button x:Name="PdfSecondPack" Content="الدور الثاني: أرقام وكشوف"/>
                                 <TextBlock Text="الكشوف تُبنى على توزيع اللجان والجلسات من زر الإعدادات أعلاه." Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0"/>
                             </StackPanel>
+                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10">
+                                <TextBlock Text="عرض لجان الصف:" VerticalAlignment="Center" Margin="0,0,8,0" FontWeight="Bold"/>
+                                <ComboBox x:Name="DistributionGrade" Width="240"/>
+                            </StackPanel>
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
                                 <StackPanel x:Name="DistributionPanel"/>
                             </ScrollViewer>

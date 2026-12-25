@@ -82,6 +82,12 @@ namespace Kontrol.App
             Fill(ResultPeriod, new[] { "نصف العام", "آخر العام", "الدور الثاني" });
             Fill(ReportsPeriod, new[] { "نصف العام", "آخر العام", "الدور الثاني" });
             Fill(SecretCodeModeBox, new[] { "تصاعدي", "معكوس", "بصفر بادئ" });
+            DistributionGrade.SelectionChanged += (s, e) =>
+            {
+                if (_loadingDistribution || DistributionGrade.SelectedIndex < 0) return;
+                _distributionGrade = _distributionGrades[DistributionGrade.SelectedIndex];
+                RenderDistribution();
+            };
             FillSubjects();
             _loading = false;
 
@@ -639,6 +645,9 @@ namespace Kontrol.App
         }
 
         private List<ResultRow> _lastResults = new List<ResultRow>();
+        private readonly List<int> _distributionGrades = new List<int>();
+        private int _distributionGrade;
+        private bool _loadingDistribution;
 
         /// <summary>الصفوف المحددة في جدول النتائج (تُستخدم لاستخراج الشهادات للتلاميذ المحددين فقط).</summary>
         private List<ResultRow> SelectedResultRows()
@@ -743,14 +752,32 @@ namespace Kontrol.App
 
         private void LoadDistributionDisplay()
         {
+            var byGrade = Enumerable.Range(1, 6).ToDictionary(g => g, g => _db.Students(g));
+            _distributionGrades.Clear();
+            _distributionGrades.AddRange(byGrade.Keys.Where(g => byGrade[g].Any(s => s.Committee > 0)).OrderBy(g => g));
+            _loadingDistribution = true;
+            DistributionGrade.ItemsSource = _distributionGrades.Select(Grades.Name).ToList();
+            DistributionGrade.SelectedIndex = _distributionGrades.Contains(_distributionGrade) ? _distributionGrades.IndexOf(_distributionGrade)
+                : _distributionGrades.Contains(Grade) ? _distributionGrades.IndexOf(Grade)
+                : _distributionGrades.Count > 0 ? 0 : -1;
+            if (DistributionGrade.SelectedIndex >= 0) _distributionGrade = _distributionGrades[DistributionGrade.SelectedIndex];
+            _loadingDistribution = false;
+            RenderDistribution();
+        }
+
+        private void RenderDistribution()
+        {
             DistributionPanel.Children.Clear();
             var byGrade = Enumerable.Range(1, 6).ToDictionary(g => g, g => _db.Students(g));
-            var committees = byGrade.Values.SelectMany(v => v).Where(s => s.Committee > 0).Select(s => s.Committee).Distinct().OrderBy(c => c).ToList();
+            var committees = _distributionGrade == 0 ? new List<int>()
+                : byGrade[_distributionGrade].Where(s => s.Committee > 0).Select(s => s.Committee).Distinct().OrderBy(c => c).ToList();
             if (committees.Count == 0)
             {
                 DistributionPanel.Children.Add(new TextBlock
                 {
-                    Text = "لا يوجد توزيع لجان بعد — افتح زر «إعدادات اللجان وتوزيعها» لضبط الجلسات وعدد اللجان والأدراج ثم نفّذ التوزيع.",
+                    Text = _distributionGrades.Count == 0
+                        ? "لا يوجد توزيع لجان بعد — افتح زر «إعدادات اللجان وتوزيعها» لضبط الجلسات وعدد اللجان والأدراج ثم نفّذ التوزيع."
+                        : "لا توجد لجان لهذا الصف بعد — نفّذ التوزيع من زر «إعدادات اللجان وتوزيعها».",
                     Margin = new Thickness(6),
                     Foreground = (Brush)FindResource("Muted"),
                     TextWrapping = TextWrapping.Wrap
@@ -762,38 +789,44 @@ namespace Kontrol.App
             foreach (var committee in committees)
             {
                 var gradesHere = byGrade.Keys.Where(g => byGrade[g].Any(s => s.Committee == committee)).OrderBy(g => g).ToList();
-                var card = new Border { Style = (Style)FindResource("Card"), Padding = new Thickness(10), Margin = new Thickness(0, 0, 0, 10) };
+                // الصف المختار من القائمة المنسدلة أولاً (يميناً) ثم باقي صفوف اللجنة مرتبة
+                gradesHere = gradesHere.OrderBy(g => g == _distributionGrade ? 0 : 1).ThenBy(g => g).ToList();
+                var card = new Border { Style = (Style)FindResource("Card"), Padding = new Thickness(12), Margin = new Thickness(0, 0, 0, 12) };
                 var stack = new StackPanel();
                 card.Child = stack;
                 stack.Children.Add(new TextBlock
                 {
                     Text = $"لجنة رقم {committee}" + (severalSessions ? $" — {SessionWord(sessions[gradesHere[0] - 1])}" : "") +
                            $"   ({gradesHere.Sum(g => byGrade[g].Count(s => s.Committee == committee))} تلميذ)",
-                    FontSize = 15, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 0, 8)
+                    FontSize = 15, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 0, 10)
                 });
-                var grid = new Grid();
-                for (var i = 0; i < gradesHere.Count; i++)
-                    grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                if (gradesHere.Count == 1) grid.ColumnDefinitions[0].Width = new GridLength(560);
-                stack.Children.Add(grid);
-                for (var i = 0; i < gradesHere.Count; i++)
+                for (var gi = 0; gi < gradesHere.Count; gi += 2)
                 {
-                    var g = gradesHere[i];
-                    var side = new StackPanel { Margin = new Thickness(i == 0 ? 0 : 10, 0, 0, 0) };
-                    Grid.SetColumn(side, i);
-                    var members = byGrade[g].Where(s => s.Committee == committee).OrderBy(s => s.SeatNumber).ToList();
-                    side.Children.Add(new TextBlock { Text = $"{Grades.Name(g)} ({members.Count} تلميذ)", FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 0, 4) });
-                    var table = new DataTable();
-                    table.Columns.Add("seq").Caption = "م";
-                    table.Columns.Add("seat").Caption = "رقم الجلوس";
-                    table.Columns.Add("name").Caption = "الاسم";
-                    table.Columns.Add("religion").Caption = "الديانة";
-                    for (var r = 0; r < members.Count; r++)
-                        table.Rows.Add((r + 1).ToString(), members[r].SeatNumber.ToString(), members[r].Name, members[r].Religion);
-                    var dataGrid = new DataGrid { IsReadOnly = true, MaxHeight = 330, BorderThickness = new Thickness(0) };
-                    Show(dataGrid, table);
-                    side.Children.Add(dataGrid);
-                    grid.Children.Add(side);
+                    var rowGrades = gradesHere.Skip(gi).Take(2).ToList();
+                    var grid = new Grid { Margin = new Thickness(0, 0, 0, gi + 2 < gradesHere.Count ? 14 : 0) };
+                    for (var i = 0; i < rowGrades.Count; i++)
+                        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    if (rowGrades.Count == 1) grid.ColumnDefinitions[0].Width = new GridLength(580);
+                    stack.Children.Add(grid);
+                    for (var i = 0; i < rowGrades.Count; i++)
+                    {
+                        var g = rowGrades[i];
+                        var side = new StackPanel { Margin = new Thickness(i == 0 ? 0 : 14, 0, 0, 0) };
+                        Grid.SetColumn(side, i);
+                        var members = byGrade[g].Where(s => s.Committee == committee).OrderBy(s => s.SeatNumber).ToList();
+                        side.Children.Add(new TextBlock { Text = $"{Grades.Name(g)} ({members.Count} تلميذ)", FontWeight = FontWeights.Bold, FontSize = 13, Margin = new Thickness(0, 0, 0, 5) });
+                        var table = new DataTable();
+                        table.Columns.Add("seq").Caption = "م";
+                        table.Columns.Add("name").Caption = "الاسم";
+                        table.Columns.Add("seat").Caption = "رقم الجلوس";
+                        table.Columns.Add("religion").Caption = "الديانة";
+                        for (var r = 0; r < members.Count; r++)
+                            table.Rows.Add((r + 1).ToString(), members[r].Name, members[r].SeatNumber.ToString(), members[r].Religion);
+                        var dataGrid = new DataGrid { IsReadOnly = true, MaxHeight = 420, BorderThickness = new Thickness(0) };
+                        Show(dataGrid, table);
+                        side.Children.Add(dataGrid);
+                        grid.Children.Add(side);
+                    }
                 }
                 DistributionPanel.Children.Add(card);
             }

@@ -334,20 +334,28 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
             var seat = seatStart;
             Transaction(() =>
             {
+                // لكل زوج صفوف لجانه الخاصة: فيضه يكمل في اللجنة التالية له وحده،
+                // ولا يشاركه زوجٌ آخر لجانه (جدولان فقط لكل لجنة دائماً: صفّا الزوج)
+                var firstCommittee = 1;
                 foreach (var (a, b) in groups)
                 {
                     var listA = rosters[a];
                     var listB = b == 0 ? new List<Student>() : rosters[b];
                     int ia = 0, ib = 0;
-                    for (var c = 1; c <= desksPerCommittee.Count; c++)
+                    var lastCommittee = firstCommittee - 1;
+                    for (var c = firstCommittee; c <= desksPerCommittee.Count && (ia < listA.Count || ib < listB.Count); c++)
+                    {
+                        lastCommittee = c;
                         for (var d = 1; d <= desksPerCommittee[c - 1]; d++)
                         {
                             if (ia < listA.Count) Place(listA[ia++], seat++, c, d);
                             if (b == 0) { if (ia < listA.Count) Place(listA[ia++], seat++, c, d); }
                             else if (ib < listB.Count) Place(listB[ib++], seat++, c, d);
                         }
+                    }
                     if (ia < listA.Count || ib < listB.Count)
                         throw new InvalidOperationException($"عدد الأدراج في اللجان لا يكفي لطلاب {(b == 0 ? Grades.Name(a) : Grades.Name(a) + " و" + Grades.Name(b))} — زوّد عدد اللجان أو الأدراج ثم أعد التوزيع");
+                    firstCommittee = lastCommittee + 1;
                 }
             });
             Log($"توزيع اللجان والأدراج من {seatStart}: " + string.Join("، ", groups.Select(p => p.B == 0 ? Grades.Name(p.A) : Grades.Name(p.A) + " + " + Grades.Name(p.B))));
