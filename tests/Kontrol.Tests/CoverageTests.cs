@@ -126,9 +126,12 @@ namespace Kontrol.Tests
                 Assert.Equal(Outcome.Incomplete, Row(second, "ناقص الدرجات").Result.Outcome);
 
                 // جدول العرض نفسه (ما يظهر في شاشة النتائج ويُصدَّر)
-                string Cell(DataTable t, string name, string column) =>
-                    System.Data.DataTableExtensions.AsEnumerable(t)
-                        .Single(r => (string)r["name"] == name)[column].ToString();
+                string Cell(DataTable t, string name, string column)
+                {
+                    foreach (DataRow r in t.Rows)
+                        if ((string)r["name"] == name) return r[column].ToString();
+                    return "";
+                }
 
                 var midTable = Results.ToTable(Grade, mid, school);
                 Assert.Contains(midTable.Columns.Cast<DataColumn>(), c => c.Caption == "المجموع (500)");
