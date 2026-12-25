@@ -122,6 +122,25 @@ namespace Kontrol.Tests
             }
         }
 
+        [Fact]
+        public void LicenseRoundTripAndMachineBinding()
+        {
+            using (var key = ECDsa.Create(ECCurve.NamedCurves.nistP256))
+            {
+                var q = key.ExportParameters(false).Q;
+                var pub = Convert.ToBase64String(q.X.Concat(q.Y).ToArray());
+                Assert.Equal(64, Convert.FromBase64String(pub).Length);
+                var machine = LicenseCodec.MachineCode("test-guid-1", "1234ABCD");
+                var permanent = LicenseCodec.Create(key, machine, null);
+                Assert.True(LicenseCodec.Verify(pub, machine, permanent, out var exp) && exp == null);
+                Assert.False(LicenseCodec.Verify(pub, LicenseCodec.MachineCode("other-guid", "XXXX0000"), permanent, out _));
+                var exp30 = LicenseCodec.Create(key, machine, DateTime.UtcNow.Date.AddDays(30));
+                Assert.True(LicenseCodec.Verify(pub, machine, exp30, out var exp2)
+                    && exp2 != null && (exp2.Value.Date - DateTime.UtcNow.Date).TotalDays == 30);
+                Assert.False(LicenseCodec.Verify(pub, machine, permanent + "X", out _));
+            }
+        }
+
         [Theory]
         [InlineData("كنترول.xlsx", new[] { 171, 193, 188, 198, 185, 154 })] // بلا عناوين الأقسام الوهمية (محولون/باقون)
         [InlineData("اسماء التلاميذ كنترول.xlsx", new[] { 171, 193, 188, 198, 185, 154 })]
