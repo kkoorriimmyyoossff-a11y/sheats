@@ -50,8 +50,20 @@ namespace Kontrol.Core
         public string School { get; set; } = "";
         public string Manager { get; set; } = "";
         public string ControlHead { get; set; } = "";
+        /// <summary>مسئول الحاسب الآلي (يوقع على الشهادات والبيانات والإحصاءات).</summary>
+        public string ComputerTeacher { get; set; } = "";
         public string Year { get; set; } = "2026/2027";
         public int SchoolDaysTerm1 { get; set; } = 106;
         public int SchoolDaysTerm2 { get; set; } = 65;
+        /// <summary>اسم المادة الاختيارية الأولى (البيانات I9). فارغ = غير مفعلة.</summary>
+        public string Optional1Name { get; set; } = "";
+        /// <summary>اسم المادة الاختيارية الثانية (البيانات K9). فارغ = غير مفعلة.</summary>
+        public string Optional2Name { get; set; } = "";
+        /// <summary>مقر اللجنة (يظهر على أرقام الجلوس وكشوف المناداة).</summary>
+        public string CommitteeLocation { get; set; } = "";
+        /// <summary>أول رقم جلوس للدور الثاني. صفر = يبدأ من 1.</summary>
+        public int SecondRoundSeatStart { get; set; }
+        /// <summary>تاريخ بداية امتحانات الدور الثاني (يظهر في إخطار ولي الأمر).</summary>
+        public DateTime SecondRoundDate { get; set; } = new DateTime(2026, 9, 1);
     }
 }

@@ -234,6 +234,8 @@
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
                                         <Button x:Name="PdfLabels" Content="طباعة أرقام الجلوس"/>
                                         <Button x:Name="PdfCommittees" Content="طباعة كشوف المناداة"/>
+                                        <Button x:Name="PdfSecondLabels" Content="جلوس الدور الثاني"/>
+                                        <Button x:Name="PdfSecondCommittees" Content="مناداة الدور الثاني"/>
                                     </StackPanel>
                                     <WrapPanel>
                                         <StackPanel Margin="0,0,8,0">

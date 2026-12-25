@@ -125,7 +125,8 @@ namespace Kontrol.Tests
             var c = GradeEngine.MidYear(6, Full(6));
             var failed = GradeEngine.MidYear(6, Full(6, 10, 10));
             GradeEngine.Rank(new[] { c, a, failed, b });
-            Assert.Equal(new[] { 1, 1, 3, 0 }, new[] { a.Rank, b.Rank, c.Rank, failed.Rank });
+            // الترتيب في الشيتات على كل مجموع رقمي، حتى الراسب (RANK على عمود المجموع)
+            Assert.Equal(new[] { 1, 1, 3, 4 }, new[] { a.Rank, b.Rank, c.Rank, failed.Rank });
             Assert.Equal(Outcome.Remedial, failed.Outcome);
         }
 

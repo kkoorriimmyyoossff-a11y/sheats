@@ -55,6 +55,9 @@ namespace Kontrol.Core
                         if (idCol == 0) idCol = Find("القومي", col + 1, Math.Min(to, col + 3));
                         var codeCol = Find("كود", Math.Max(from, col - 2), col - 1);
                         var classCol = Find("الفصل", from, to);
+                        var religionCol = Find("ديانة", from, to);
+                        if (religionCol == 0) religionCol = Find("الديانة", from, to);
+                        var statusCol = Find("القيد", from, to);
 
                         var last = sheet.Column(col).LastCellUsed()?.Address.RowNumber ?? row;
                         for (var r = row + 1; r <= last; r++)
@@ -63,11 +66,17 @@ namespace Kontrol.Core
                             if (name.Length < 3) continue;
                             string Text(int c) => c == 0 ? "" : sheet.Cell(r, c).Value.ToString().Trim();
                             var nationalId = Mark.NormalizeDigits(Text(idCol));
-                            result.Add(new Student
+                            var religionText = Text(religionCol);
+                            var student = new Student
                             {
                                 Grade = grade, Name = name, NationalId = nationalId, Code = Text(codeCol), Class = Text(classCol),
-                                Gender = Student.GenderFromNationalId(nationalId)
-                            });
+                                Gender = Student.GenderFromNationalId(nationalId),
+                                Religion = religionText.Contains("مسيح") || religionText.Contains("نصران") ? "مسيحي"
+                                    : religionText.Contains("مسلم") ? "مسلم" : "مسلم"
+                            };
+                            var statusText = Text(statusCol).Trim();
+                            if (statusText != "") student.Status = statusText.TrimEnd('*');
+                            result.Add(student);
                         }
                     }
                 }
@@ -182,7 +191,7 @@ namespace Kontrol.Core
                 var meta = sheet.Cell(1, 1).GetString().Split('|');
                 if (meta.Length != 3) throw new InvalidOperationException("الملف ليس قالب رصد صادراً من البرنامج");
                 var grade = int.Parse(meta[0]);
-                var subject = Grades.Find(grade, meta[1]);
+                var subject = Grades.Find(grade, meta[1], db.School);
                 var term = int.Parse(meta[2]);
                 var columns = MarkColumns(subject, term).ToList();
                 var students = db.Students(grade).ToDictionary(s => s.Id);

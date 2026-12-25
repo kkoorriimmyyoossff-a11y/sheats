@@ -40,6 +40,7 @@ namespace Kontrol.App
         private DataTable _marks;
         private (int Grade, int Term, Subject Subject) _markContext;
         private bool _loading;
+        private int _seatGrade;
 
         private int Grade => GradeBar.SelectedIndex + 1;
 
@@ -203,6 +204,15 @@ namespace Kontrol.App
             Click(PdfCertificates, () => ExportResultsPdf("شهادات", Pdf.Certificates));
             Click(PdfStatistics, () => ExportResultsPdf("إحصاء", Pdf.Statistics));
             Click(PdfTop, () => ExportResultsPdf("أوائل", Pdf.TopTen));
+            Click(PdfSuccess, () => ExportResultsPdf("بيان النجاح", Pdf.SuccessStatement));
+            Click(Pdf65, () => ExportResultsPdf("توزيع الامتحان", Pdf.ExamDistribution));
+            Click(PdfPrep, () =>
+            {
+                if (Grade != 6) { Ui.Info("كشف تنسيق الإعدادية خاص بالصف السادس فقط"); return; }
+                var rows = Results.Build(_db, 6, Period.Annual);
+                if (rows.Count == 0) { Ui.Error("لا يوجد تلاميذ"); return; }
+                ExportPdf("كشف تنسيق إعدادي", Pdf.PreparatoryList(_db.School, 6, rows));
+            });
             Click(PdfSecondRound, () =>
             {
                 if (!CurrentResults().Any(r => r.Result.Outcome == Outcome.SecondRound))
@@ -230,6 +240,15 @@ namespace Kontrol.App
             });
             Click(PdfLabels, () => ExportPdf("أرقام الجلوس", Pdf.SeatLabels(_db.School, Grade, SeatedStudents())));
             Click(PdfCommittees, () => ExportPdf("كشوف المناداة", Pdf.CommitteeList(_db.School, Grade, SeatedStudents())));
+            void SecondRoundSeatsExport(string name, Func<SchoolInfo, int, IReadOnlyList<ResultRow>, int, int, IDocument> create)
+            {
+                var rows = Results.Build(_db, Grade, Period.Annual);
+                if (!rows.Any(r => r.Result.Outcome == Outcome.SecondRound)) { Ui.Info("لا يوجد تلاميذ دور ثان"); return; }
+                var size = int.TryParse(Mark.NormalizeDigits(SeatSize.Text), out var n) && n > 0 ? n : 30;
+                ExportPdf(name, create(_db.School, Grade, rows, _db.School.SecondRoundSeatStart, size));
+            }
+            Click(PdfSecondLabels, () => SecondRoundSeatsExport("أرقام جلوس الدور الثاني", Pdf.SecondRoundLabels));
+            Click(PdfSecondCommittees, () => SecondRoundSeatsExport("كشوف مناداة الدور الثاني", Pdf.SecondRoundCommittees));
 
             Click(Backup, () =>
             {
@@ -357,7 +376,7 @@ namespace Kontrol.App
                 panel.Children.Add(head);
                 for (var term = 1; term <= 2; term++)
                 {
-                    var subjects = Grades.Subjects(g);
+                    var subjects = Grades.SubjectsFor(g, school, null);
                     var total = students.Count * subjects.Count;
                     var done = students.Sum(x => scores.TryGetValue(x.Id, out var set) ? subjects.Count(y => GradeEngine.Term(y, set, term).Complete) : 0);
                     var percent = total == 0 ? 0 : done * 100.0 / total;
@@ -551,8 +570,14 @@ namespace Kontrol.App
             var year = Field("العام الدراسي", school.Year);
             var manager = Field("مدير المدرسة", school.Manager);
             var head = Field("رئيس الكنترول", school.ControlHead);
+            var computer = Field("مسئول الحاسب الآلي", school.ComputerTeacher);
             var days1 = Field("عدد أيام الدراسة - الترم الأول", school.SchoolDaysTerm1.ToString());
             var days2 = Field("عدد أيام الدراسة - الترم الثاني", school.SchoolDaysTerm2.ToString());
+            var opt1 = Field("المادة الاختيارية الأولى (فارغ = لا توجد)", school.Optional1Name);
+            var opt2 = Field("المادة الاختيارية الثانية (فارغ = لا توجد)", school.Optional2Name);
+            var location = Field("مقر اللجنة", school.CommitteeLocation);
+            var srSeat = Field("أول رقم جلوس للدور الثاني (فارغ = 1)", school.SecondRoundSeatStart == 0 ? "" : school.SecondRoundSeatStart.ToString());
+            var srDate = Field("تاريخ بداية الدور الثاني (مثال: 2026-09-01)", school.SecondRoundDate.ToString("yyyy-MM-dd"));
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 10, 6, 0) };
             var form = new StackPanel();
             form.Children.Add(fields);
@@ -562,10 +587,19 @@ namespace Kontrol.App
             {
                 if (!int.TryParse(Mark.NormalizeDigits(days1.Text), out var d1) || !int.TryParse(Mark.NormalizeDigits(days2.Text), out var d2) || d1 < 1 || d2 < 1)
                 { Ui.Error("عدد أيام الدراسة غير صحيح"); return; }
+                var srSeatText = Mark.NormalizeDigits(srSeat.Text).Trim();
+                if (srSeatText != "" && (!int.TryParse(srSeatText, out var srSeatNo) || srSeatNo < 1))
+                { Ui.Error("أول رقم جلوس للدور الثاني غير صحيح"); return; }
+                if (!DateTime.TryParseExact(Mark.NormalizeDigits(srDate.Text).Trim(), "yyyy-MM-dd",
+                        System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var srDateValue))
+                { Ui.Error("تاريخ بداية الدور الثاني غير صحيح (اكتبه بصيغة 2026-09-01)"); return; }
                 _db.School = new SchoolInfo
                 {
                     Governorate = governorate.Text, Administration = administration.Text, School = name.Text, Manager = manager.Text,
-                    ControlHead = head.Text, Year = year.Text, SchoolDaysTerm1 = d1, SchoolDaysTerm2 = d2
+                    ControlHead = head.Text, ComputerTeacher = computer.Text, Year = year.Text,
+                    SchoolDaysTerm1 = d1, SchoolDaysTerm2 = d2,
+                    Optional1Name = opt1.Text.Trim(), Optional2Name = opt2.Text.Trim(), CommitteeLocation = location.Text.Trim(),
+                    SecondRoundSeatStart = srSeatText == "" ? 0 : int.Parse(srSeatText), SecondRoundDate = srDateValue
                 };
                 Notify("تم حفظ بيانات المدرسة");
                 SchoolName.Text = "مدرسة " + name.Text + " • " + year.Text;

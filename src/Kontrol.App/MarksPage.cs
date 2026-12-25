@@ -31,13 +31,13 @@ namespace Kontrol.App
 
         private string SelectedSubjectName => (MarkSubject.SelectedItem as SubjectItem)?.Name;
 
-        /// <summary>تلاميذ الدور الثاني لكل مادة.</summary>
+        /// <summary>تلاميذ الدور الثاني لكل مادة (نفس قواعد مواد الدور الثاني في المحرك).</summary>
         private Dictionary<string, HashSet<long>> SecondRoundStudents(int grade)
         {
-            var result = Grades.Subjects(grade).ToDictionary(s => s.Key, s => new HashSet<long>());
+            var result = Grades.SubjectsFor(grade, _db.School, null).ToDictionary(s => s.Key, s => new HashSet<long>());
             foreach (var row in Results.Build(_db, grade, Period.Annual).Where(r => r.Result.Outcome == Outcome.SecondRound))
-                foreach (var s in row.Result.Subjects)
-                    if (row.Result.AttendanceFailed || s.Failed) result[s.Subject.Key].Add(row.Student.Id);
+                foreach (var subject in GradeEngine.SecondRoundSubjects(row.Result))
+                    if (result.TryGetValue(subject.Key, out var set)) set.Add(row.Student.Id);
             return result;
         }
 
@@ -56,7 +56,8 @@ namespace Kontrol.App
                 Name = name, Progress = total == 0 ? "" : $"{done}/{total}", Percent = total == 0 ? 0 : done * 100.0 / total
             };
 
-            var items = Grades.Subjects(grade).Select(subject =>
+            var subjects = Grades.SubjectsFor(grade, _db.School, null);
+            var items = subjects.Select(subject =>
             {
                 var required = term == 3 ? students.Where(s => second[subject.Key].Contains(s.Id)).ToList() : students;
                 var done = required.Count(s => scores.TryGetValue(s.Id, out var set) && (term == 3
@@ -128,7 +129,7 @@ namespace Kontrol.App
             var grade = Grade;
             var term = MarkTerm.SelectedIndex + 1;
             var name = SelectedSubjectName;
-            var subject = Grades.Subjects(grade).FirstOrDefault(s => s.Name == name);
+            var subject = Grades.SubjectsFor(grade, _db.School, null).FirstOrDefault(s => s.Name == name);
             _markContext = (grade, term, subject);
             _secondRoundFilter = null;
 

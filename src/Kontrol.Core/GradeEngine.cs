@@ -26,6 +26,22 @@ namespace Kontrol.Core
         }
 
         public static bool IsFailure(string level) => level == Fail || level == NotPassed || level == Absent;
+
+        /// <summary>الإجراء المقابل للتقدير كما في الشيتات (EC1/EC2 في "شيت نصف").</summary>
+        public static string ProcedureOf(string level, bool passFail)
+        {
+            if (level == Absent) return Absent;
+            if (passFail) return level == Passed ? "أنشطة إثرائية" : "أنشطة علاجية";
+            switch (level)
+            {
+                case Fail: return "أنشطة علاجية";
+                case Acceptable: return "رفع مستوى";
+                case Good: return "رفع كفاءة";
+                case VeryGood: return "رعاية و تحفيز";
+                case Excellent: return "أنشطة إثرائية";
+                default: return "";
+            }
+        }
     }
 
     /// <summary>مصدر الدرجات المرصودة لتلميذ واحد.</summary>
@@ -37,6 +53,14 @@ namespace Kontrol.Core
         {
             get => _marks.TryGetValue((subject, term, component), out var m) ? m : Mark.Empty;
             set => _marks[(subject, term, component)] = value;
+        }
+
+        /// <summary>نسخ درجات مادة إلى أخرى عند غيابها (ترحيل مفتاح الدين القديم "religion").</summary>
+        public void CopyMarks(string fromKey, string toKey)
+        {
+            foreach (var pair in _marks.ToList())
+                if (pair.Key.Item1 == fromKey && !_marks.ContainsKey((toKey, pair.Key.Item2, pair.Key.Item3)))
+                    _marks[(toKey, pair.Key.Item2, pair.Key.Item3)] = pair.Value;
         }
     }
 
@@ -56,6 +80,8 @@ namespace Kontrol.Core
         /// <summary>درجة النصف أو متوسط الترمين.</summary>
         public Mark Score;
         public string Level = "";
+        /// <summary>الإجراء التربوي المقابل للتقدير.</summary>
+        public string Procedure = "";
         public bool Complete;
         public bool Failed => Complete && Levels.IsFailure(Level);
     }
@@ -70,10 +96,19 @@ namespace Kontrol.Core
         public string TotalLevel = "";
         public Outcome Outcome;
         public bool AttendanceFailed;
+        /// <summary>نسبة الحضور المحسوبة، أو null إن لم يرصد غياب.</summary>
+        public decimal? AttendancePercent;
+        /// <summary>غائب في جميع المواد الأساسية والدين (BZ في "نتيجة دور ثان").</summary>
+        public bool OverallAbsent;
+        /// <summary>الإجراء العام من التقدير العام للمجموع.</summary>
+        public string GeneralProcedure = "";
         public int Rank;
 
         public IEnumerable<string> FailedSubjects => Subjects.Where(s => s.Failed).Select(s => s.Subject.Name);
         public IEnumerable<string> MissingSubjects => Subjects.Where(s => !s.Complete).Select(s => s.Subject.Name);
+
+        /// <summary>مواد الدور الثاني للعرض (نص FV في "شيت اخر").</summary>
+        public string SecondRoundSubjectsText => string.Join("، ", GradeEngine.SecondRoundSubjects(this).Select(s => s.Name));
 
         public string OutcomeText
         {
@@ -129,10 +164,13 @@ namespace Kontrol.Core
             a.IsAbsent && b.IsAbsent ? Mark.Absent : Mark.Of(a.Value + b.Value);
 
         /// <summary>نتيجة الفصل الدراسي الأول.</summary>
-        public static StudentResult MidYear(int grade, ScoreSet scores)
+        public static StudentResult MidYear(int grade, ScoreSet scores) => MidYear(grade, scores, null, "مسلم", null);
+
+        /// <summary>نتيجة الفصل الدراسي الأول لتلميذ بعينه بديانته ومواد صفه الاختيارية ونسبة حضوره.</summary>
+        public static StudentResult MidYear(int grade, ScoreSet scores, SchoolInfo school, string religion, decimal? attendancePercent)
         {
-            var result = new StudentResult { TotalMax = Grades.TotalMax(grade) };
-            foreach (var subject in Grades.Subjects(grade))
+            var result = StudentResultShell(grade, attendancePercent);
+            foreach (var subject in Grades.SubjectsFor(grade, school, religion))
             {
                 var term = Term(subject, scores, 1);
                 var r = new SubjectResult { Subject = subject, First = term, Score = term.Total, Complete = term.Complete };
@@ -140,8 +178,17 @@ namespace Kontrol.Core
                 result.Subjects.Add(r);
             }
             Finish(result, Outcome.Remedial);
+            // نسبة الحضور أقل من 70% تكسر نص "ناجح فى جميع مواد الترم الأول" في الشيت (CO) فتصير النتيجة برنامجاً علاجياً
+            if (result.AttendanceFailed && result.Outcome == Outcome.Passed) result.Outcome = Outcome.Remedial;
             return result;
         }
+
+        private static StudentResult StudentResultShell(int grade, decimal? attendancePercent) => new StudentResult
+        {
+            TotalMax = Grades.TotalMax(grade),
+            AttendancePercent = attendancePercent,
+            AttendanceFailed = attendancePercent < AttendanceMinimum
+        };
 
         private static string TermLevel(Subject subject, Mark total)
         {
@@ -152,14 +199,14 @@ namespace Kontrol.Core
         }
 
         /// <summary>نتيجة آخر العام. attendancePercent = null يعني لا يوجد رصد غياب.</summary>
-        public static StudentResult Annual(int grade, ScoreSet scores, decimal? attendancePercent)
+        public static StudentResult Annual(int grade, ScoreSet scores, decimal? attendancePercent) =>
+            Annual(grade, scores, null, "مسلم", attendancePercent);
+
+        /// <summary>نتيجة آخر العام لتلميذ بعينه بديانته ومواد صفه الاختيارية ونسبة حضوره (متوسط الترمين).</summary>
+        public static StudentResult Annual(int grade, ScoreSet scores, SchoolInfo school, string religion, decimal? attendancePercent)
         {
-            var result = new StudentResult
-            {
-                TotalMax = Grades.TotalMax(grade),
-                AttendanceFailed = attendancePercent < AttendanceMinimum
-            };
-            foreach (var subject in Grades.Subjects(grade))
+            var result = StudentResultShell(grade, attendancePercent);
+            foreach (var subject in Grades.SubjectsFor(grade, school, religion))
             {
                 var first = Term(subject, scores, 1);
                 var second = Term(subject, scores, 2);
@@ -213,32 +260,76 @@ namespace Kontrol.Core
             result.Outcome = result.Subjects.Any(s => !s.Complete) ? Outcome.Incomplete
                 : result.Subjects.Any(s => s.Failed) ? failure
                 : Outcome.Passed;
+            foreach (var s in result.Subjects)
+                if (s.Level != "")
+                    s.Procedure = Levels.ProcedureOf(s.Level, s.Subject.Kind == SubjectKind.Religion || s.Subject.Kind == SubjectKind.Activity);
+            result.GeneralProcedure = result.TotalLevel == "" ? "" : Levels.ProcedureOf(result.TotalLevel, false);
+            var coreAndReligion = result.Subjects.Where(s => s.Subject.Counted || s.Subject.Kind == SubjectKind.Religion).ToList();
+            result.OverallAbsent = coreAndReligion.Count > 0 && coreAndReligion.All(s => s.Complete && s.Score.IsAbsent);
         }
 
-        /// <summary>ترتيب مثل RANK: المتساوون لهم نفس الترتيب. يرتب الناجحين فقط.</summary>
+        /// <summary>
+        /// ترتيب مثل RANK في الشيتات: على كل من له مجموع رقمي (ناجحاً كان أم لا)، والمتساوون لهم نفس الترتيب.
+        /// </summary>
         public static void Rank(IEnumerable<StudentResult> results)
         {
-            var list = results.Where(r => r.Outcome == Outcome.Passed && r.Total.IsNumber).ToList();
+            var list = results.Where(r => r.Total.IsNumber).ToList();
             foreach (var r in list) r.Rank = 1 + list.Count(o => o.Total.Value > r.Total.Value);
         }
 
-        /// <summary>نتيجة الدور الثاني: درجة من 100 لكل مادة رسب فيها التلميذ.</summary>
+        /// <summary>
+        /// مواد الدور الثاني كما في FW–GK: كل مادة راسب فيها، وإن كان سبب الدور الثاني الحضور فقط
+        /// فكل المواد عدا الأنشطة (لأن شروط الحضور غير موجودة في خانات الأنشطة).
+        /// </summary>
+        public static IReadOnlyList<Subject> SecondRoundSubjects(StudentResult annual)
+        {
+            if (annual.Outcome != Outcome.SecondRound) return new List<Subject>();
+            return annual.Subjects
+                .Where(s => s.Failed || (annual.AttendanceFailed && s.Subject.Kind != SubjectKind.Activity))
+                .Select(s => s.Subject).ToList();
+        }
+
+        private static string StatusKey(string status) => (status ?? "").Trim().TrimEnd('*');
+
+        /// <summary>
+        /// قرار ما بعد الدور الثاني (BK في "نتيجة دور ثان" وBI للنجاح/الرسوب).
+        /// يرجع "غير مكتمل" إن نقصت درجة دور ثانٍ مطلوبة.
+        /// </summary>
         public static string SecondRound(StudentResult annual, ScoreSet scores, int grade, string status)
         {
             if (annual.Outcome != Outcome.SecondRound) return "";
-            var required = annual.AttendanceFailed
-                ? annual.Subjects.Select(s => s.Subject).ToList()
-                : annual.Subjects.Where(s => s.Failed).Select(s => s.Subject).ToList();
+            var key = StatusKey(status);
+            if (annual.OverallAbsent)
+            {
+                if (key == "منقطع") return "موقوف قيده";
+                if (key == "منقول") return "راسب وباق للإعادة";
+                return grade == 6 ? "يحول إلى مهني" : "ناجح بحكم القانون";
+            }
             var failed = false;
-            foreach (var subject in required)
+            foreach (var subject in SecondRoundSubjects(annual))
             {
                 var m = scores[subject.Key, 3, Components.Total];
                 if (m.IsEmpty) return "غير مكتمل";
                 if (m.IsAbsent || m.Value < subject.PassMark) failed = true;
             }
             if (!failed) return "ناجح";
-            if (status == "منقول") return "راسب وباق للإعادة";
+            if (key == "منقول") return "راسب وباق للإعادة";
             return grade == 6 ? "يحول إلى مهني" : "ناجح بحكم القانون";
+        }
+
+        /// <summary>القرار النهائي الكامل كما في BK، بصيغة "ناجح و منقول للصف التالي" عند النجاح في الدور الثاني.</summary>
+        public static string FinalDecision(StudentResult annual, ScoreSet scores, int grade, string status)
+        {
+            var decision = SecondRound(annual, scores, grade, status);
+            if (decision != "ناجح") return decision;
+            return "ناجح و منقول للصف " + NextGradeName(grade);
+        }
+
+        /// <summary>اسم الصف التالي كما في البيانات Z3 (والأول الإعدادي بعد السادس).</summary>
+        public static string NextGradeName(int grade)
+        {
+            var names = new[] { "الأول", "الثاني الابتدائي", "الثالث الابتدائي", "الرابع الابتدائي", "الخامس الابتدائي", "السادس الابتدائي", "الأول الإعدادي" };
+            return names[grade];
         }
     }
 }

@@ -5,13 +5,16 @@ using System.Linq;
 
 namespace Kontrol.Core
 {
-    public enum Period { MidYear, Annual }
+    public enum Period { MidYear, Annual, SecondRound }
 
     public sealed class ResultRow
     {
         public Student Student;
         public StudentResult Result;
+        /// <summary>نتيجة الدور الثاني المختصرة (ناجح/راسب وباق للإعادة/.../غير مكتمل).</summary>
         public string SecondRound = "";
+        /// <summary>القرار النهائي الكامل (BK في "نتيجة دور ثان").</summary>
+        public string FinalDecision = "";
     }
 
     public static class Results
@@ -21,45 +24,101 @@ namespace Kontrol.Core
             var scores = db.Scores(grade);
             var absences = db.Absences(grade);
             var school = db.School;
-            var totalDays = school.SchoolDaysTerm1 + school.SchoolDaysTerm2;
+            var days1 = school.SchoolDaysTerm1;
+            var days2 = school.SchoolDaysTerm2;
+            var totalDays = days1 + days2;
             var rows = db.Students(grade).Select(s =>
             {
                 if (!scores.TryGetValue(s.Id, out var set)) set = new ScoreSet();
+                // قواعد بيانات قديمة: مفتاح الدين كان "religion" واحداً قبل فصله إلى إسلامي/مسيحي
+                set.CopyMarks("religion", Grades.IsChristian(s.Religion) ? "religion-christian" : "religion-islam");
+
                 decimal? attendance = null;
-                var has1 = absences.TryGetValue((s.Id, 1), out var a1);
-                var has2 = absences.TryGetValue((s.Id, 2), out var a2);
-                if ((has1 || has2) && totalDays > 0) attendance = (totalDays - a1 - a2) * 100m / totalDays;
-                var result = period == Period.MidYear ? GradeEngine.MidYear(grade, set) : GradeEngine.Annual(grade, set, attendance);
-                return new ResultRow
+                if (period == Period.MidYear)
                 {
-                    Student = s, Result = result,
-                    SecondRound = period == Period.Annual ? GradeEngine.SecondRound(result, set, grade, s.Status) : ""
-                };
+                    if (absences.TryGetValue((s.Id, 1), out var a1) && days1 > 0)
+                        attendance = (days1 - a1) * 100m / days1;
+                }
+                else
+                {
+                    var has1 = absences.TryGetValue((s.Id, 1), out var a1);
+                    var has2 = absences.TryGetValue((s.Id, 2), out var a2);
+                    if ((has1 || has2) && totalDays > 0) attendance = (totalDays - a1 - a2) * 100m / totalDays;
+                }
+
+                var result = period == Period.MidYear
+                    ? GradeEngine.MidYear(grade, set, school, s.Religion, attendance)
+                    : GradeEngine.Annual(grade, set, school, s.Religion, attendance);
+                var row = new ResultRow { Student = s, Result = result };
+                if (period != Period.MidYear)
+                {
+                    row.SecondRound = GradeEngine.SecondRound(result, set, grade, s.Status);
+                    row.FinalDecision = GradeEngine.FinalDecision(result, set, grade, s.Status);
+                    if (period == Period.SecondRound) ApplySecondRound(result, set);
+                }
+                return row;
             }).ToList();
             GradeEngine.Rank(rows.Select(r => r.Result));
             return rows;
         }
 
-        public static DataTable ToTable(int grade, IEnumerable<ResultRow> rows)
+        /// <summary>
+        /// نتيجة ما بعد الدور الثاني: درجة الدور الثاني تحل محل متوسط الفصلين في المادة الراسب فيها
+        /// (كما في "درجات دور ثان" و"شهادات ثانى")، والتقدير منها بحد النجاح نفسه.
+        /// </summary>
+        private static void ApplySecondRound(StudentResult result, ScoreSet set)
+        {
+            if (result.Outcome != Outcome.SecondRound) return;
+            foreach (var s in result.Subjects)
+            {
+                var m = set[s.Subject.Key, 3, Components.Total];
+                if (m.IsEmpty)
+                {
+                    if (s.Failed) s.Complete = false;
+                    continue;
+                }
+                s.Score = m;
+                s.Complete = true;
+                s.Level = m.IsAbsent ? Levels.Absent
+                    : s.Subject.Kind == SubjectKind.Core || s.Subject.Kind == SubjectKind.Language ? Levels.Of(m.Value, 100m)
+                    : m.Value < s.Subject.PassMark ? Levels.NotPassed : Levels.Passed;
+                s.Procedure = Levels.ProcedureOf(s.Level,
+                    s.Subject.Kind == SubjectKind.Religion || s.Subject.Kind == SubjectKind.Activity);
+            }
+            result.Outcome = result.Subjects.Any(s => !s.Complete) ? Outcome.Incomplete
+                : result.Subjects.Any(s => s.Failed) ? Outcome.SecondRound
+                : Outcome.Passed;
+        }
+
+        public static DataTable ToTable(int grade, IEnumerable<ResultRow> rows, SchoolInfo school = null)
         {
             var table = new DataTable();
             void Add(string name, string caption) => table.Columns.Add(name).Caption = caption;
             Add("seat", "رقم الجلوس");
             Add("name", "الاسم");
-            foreach (var s in Grades.Subjects(grade)) Add(s.Key, s.Name);
+            var display = Grades.DisplaySubjects(grade, school);
+            foreach (var s in display) Add(s.Key, s.Name);
             Add("total", $"المجموع ({Grades.TotalMax(grade):0})");
-            Add("level", "التقدير");
+            Add("level", "التقدير العام");
+            Add("procedure", "الإجراء العام");
             Add("outcome", "النتيجة");
+            Add("final", "القرار النهائي");
             Add("rank", "الترتيب");
             Add("notes", "ملاحظات");
             foreach (var row in rows)
             {
                 var r = row.Result;
                 var values = new List<object> { row.Student.SeatNumber == 0 ? "" : row.Student.SeatNumber.ToString(), row.Student.Name };
-                values.AddRange(r.Subjects.Select(s => (object)(!s.Complete ? "—" : s.Subject.Counted ? $"{s.Score} {s.Level}" : s.Level)));
+                values.AddRange(display.Select(d =>
+                {
+                    var s = Grades.FindResult(r, d);
+                    return (object)(s == null || !s.Complete ? "—" : d.Counted ? $"{s.Score} {s.Level}" : s.Level);
+                }));
                 values.Add(r.Total.ToString());
                 values.Add(r.TotalLevel);
+                values.Add(r.GeneralProcedure);
                 values.Add(r.OutcomeText);
+                values.Add(row.FinalDecision);
                 values.Add(r.Rank == 0 ? "" : r.Rank.ToString());
                 var notes = r.Outcome == Outcome.Incomplete ? "ناقص: " + string.Join("، ", r.MissingSubjects)
                     : r.AttendanceFailed ? "دور ثان بسبب الغياب"

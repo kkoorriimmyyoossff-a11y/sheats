@@ -33,22 +33,83 @@ namespace Kontrol.Core
 
         public static string Name(int grade) => Names[grade - 1];
 
-        /// <summary>المواد كما في شيتات كل صف.</summary>
+        /// <summary>المواد كما في شيتات كل صف (وتشمل الدينين معاً؛ انظر SubjectsFor).</summary>
         public static IReadOnlyList<Subject> Subjects(int grade) => grade <= 3 ? Lower : Upper;
 
-        public static Subject Find(int grade, string key) => Subjects(grade).First(s => s.Key == key);
+        public static Subject Find(int grade, string key) => Find(grade, key, null);
+
+        public static Subject Find(int grade, string key, SchoolInfo school) =>
+            SubjectsFor(grade, school, null).First(s => s.Key == key);
+
+        /// <summary>
+        /// مواد تلميذ بعينه: دين واحد حسب ديانته، بالإضافة إلى المادتين الاختياريتين
+        /// (المستوى الأول والثاني) إن سماهما المدرسة في الإعدادات. religion=null يعني القائمة الكاملة للعرض والإدخال.
+        /// </summary>
+        public static List<Subject> SubjectsFor(int grade, SchoolInfo school, string religion)
+        {
+            var result = new List<Subject>();
+            var religionPlaced = false;
+            foreach (var s in Subjects(grade))
+            {
+                if (s.Kind != SubjectKind.Religion) { result.Add(s); continue; }
+                if (religionPlaced) continue;
+                religionPlaced = true;
+                if (religion == null) result.AddRange(Subjects(grade).Where(x => x.Kind == SubjectKind.Religion));
+                else result.Add(IsChristian(religion) ? ChristianReligion : MuslimReligion);
+            }
+            if (school != null)
+            {
+                if (!string.IsNullOrWhiteSpace(school.Optional1Name))
+                    result.Add(new Subject("level1", school.Optional1Name.Trim(), SubjectKind.Language));
+                if (!string.IsNullOrWhiteSpace(school.Optional2Name))
+                    result.Add(new Subject("level2", school.Optional2Name.Trim(), SubjectKind.Language));
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// قائمة عرض موحدة للشيتات والجداول: الدينان في خانة واحدة "التربية الدينية"
+        /// (قيمة كل تلميذ من مادة دينه)، والمواد الاختيارية إن سماها المدرسة.
+        /// </summary>
+        public static List<Subject> DisplaySubjects(int grade, SchoolInfo school)
+        {
+            var result = new List<Subject>();
+            var religionAdded = false;
+            foreach (var s in SubjectsFor(grade, school, null))
+            {
+                if (s.Kind != SubjectKind.Religion) { result.Add(s); continue; }
+                if (religionAdded) continue;
+                religionAdded = true;
+                result.Add(new Subject("religion", "التربية الدينية", SubjectKind.Religion));
+            }
+            return result;
+        }
+
+        /// <summary>نتيجة مادة عرض معينة لتلميذ (الدين من مادته الفعلية).</summary>
+        public static SubjectResult FindResult(StudentResult result, Subject display)
+        {
+            var found = result.Subjects.FirstOrDefault(s => s.Subject.Key == display.Key);
+            if (found == null && display.Kind == SubjectKind.Religion)
+                found = result.Subjects.FirstOrDefault(s => s.Subject.Kind == SubjectKind.Religion);
+            return found;
+        }
+
+        public static bool IsChristian(string religion) =>
+            (religion ?? "").IndexOf("مسيح", System.StringComparison.Ordinal) >= 0 ||
+            (religion ?? "").IndexOf("نصران", System.StringComparison.Ordinal) >= 0;
 
         public static decimal TotalMax(int grade) => Subjects(grade).Count(s => s.Counted) * 100m;
 
         private static readonly Subject Arabic = new Subject("arabic", "اللغة العربية", SubjectKind.Core);
         private static readonly Subject Math = new Subject("math", "الرياضيات", SubjectKind.Core);
         private static readonly Subject English = new Subject("english", "اللغة الإنجليزية", SubjectKind.Core);
-        private static readonly Subject Religion = new Subject("religion", "التربية الدينية", SubjectKind.Religion);
+        private static readonly Subject MuslimReligion = new Subject("religion-islam", "الدين الإسلامي", SubjectKind.Religion);
+        private static readonly Subject ChristianReligion = new Subject("religion-christian", "الدين المسيحي", SubjectKind.Religion);
         private static readonly Subject Pe = new Subject("pe", "التربية البدنية", SubjectKind.Activity);
 
         private static readonly Subject[] Lower =
         {
-            Arabic, Math, English, Religion, Pe,
+            Arabic, Math, English, MuslimReligion, ChristianReligion, Pe,
             new Subject("tokkatsu", "توكاتسو", SubjectKind.Activity)
         };
 
@@ -58,7 +119,7 @@ namespace Kontrol.Core
             new Subject("science", "العلوم", SubjectKind.Core),
             new Subject("social", "الدراسات الاجتماعية", SubjectKind.Core),
             new Subject("ict", "تكنولوجيا المعلومات ICT", SubjectKind.Language),
-            Religion,
+            MuslimReligion, ChristianReligion,
             new Subject("art", "التربية الفنية", SubjectKind.Activity),
             Pe,
             new Subject("fields", "المجالات", SubjectKind.Activity),

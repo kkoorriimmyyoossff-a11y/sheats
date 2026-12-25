@@ -90,16 +90,27 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);");
                 return new SchoolInfo
                 {
                     Governorate = Get("governorate"), Administration = Get("administration"), School = Get("school"),
-                    Manager = Get("manager"), ControlHead = Get("controlHead"), Year = Get("year", d.Year),
+                    Manager = Get("manager"), ControlHead = Get("controlHead"), ComputerTeacher = Get("computerTeacher"),
+                    Year = Get("year", d.Year),
                     SchoolDaysTerm1 = int.Parse(Get("days1", d.SchoolDaysTerm1.ToString())),
-                    SchoolDaysTerm2 = int.Parse(Get("days2", d.SchoolDaysTerm2.ToString()))
+                    SchoolDaysTerm2 = int.Parse(Get("days2", d.SchoolDaysTerm2.ToString())),
+                    Optional1Name = Get("optional1"), Optional2Name = Get("optional2"),
+                    CommitteeLocation = Get("committeeLocation"),
+                    SecondRoundSeatStart = int.TryParse(Get("secondRoundSeatStart"), out var srSeat) ? srSeat : 0,
+                    SecondRoundDate = DateTime.TryParseExact(Get("secondRoundDate"), "yyyy-MM-dd",
+                        CultureInfo.InvariantCulture, DateTimeStyles.None, out var srDate) ? srDate : d.SecondRoundDate
                 };
             }
             set => Transaction(() =>
             {
                 Set("governorate", value.Governorate); Set("administration", value.Administration); Set("school", value.School);
-                Set("manager", value.Manager); Set("controlHead", value.ControlHead); Set("year", value.Year);
+                Set("manager", value.Manager); Set("controlHead", value.ControlHead); Set("computerTeacher", value.ComputerTeacher);
+                Set("year", value.Year);
                 Set("days1", value.SchoolDaysTerm1.ToString()); Set("days2", value.SchoolDaysTerm2.ToString());
+                Set("optional1", value.Optional1Name); Set("optional2", value.Optional2Name);
+                Set("committeeLocation", value.CommitteeLocation);
+                Set("secondRoundSeatStart", value.SecondRoundSeatStart.ToString());
+                Set("secondRoundDate", value.SecondRoundDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
             });
         }
 

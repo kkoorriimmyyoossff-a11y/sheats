@@ -20,6 +20,7 @@ namespace Kontrol.Core
         public bool IsEmpty => _state == 0;
         public bool IsAbsent => _state == 2;
         public bool IsNumber => _state == 1;
+        public bool IsNumberOrAbsent => _state != 0;
         /// <summary>الغائب والفارغ يحسبان صفراً في الجمع (مثل SUM في الشيتات).</summary>
         public decimal Value => _value;
 
