@@ -66,8 +66,8 @@ namespace Kontrol.Core
         private static IContainer HeadCell(IContainer c) =>
             c.Border(0.5f).BorderColor(Primary).Background(Primary).Padding(3).AlignCenter().AlignMiddle();
 
-        private static IContainer Cell(IContainer c, bool shade) =>
-            c.Border(0.5f).BorderColor(Colors.Grey.Lighten1).Background(shade ? Light : "#FFFFFF").Padding(3).AlignCenter().AlignMiddle();
+        private static IContainer Cell(IContainer c, bool shade, bool compact = false) =>
+            c.Border(0.5f).BorderColor(Colors.Grey.Lighten1).Background(shade ? Light : "#FFFFFF").Padding(compact ? 1.5f : 3f).AlignCenter().AlignMiddle();
 
         private static void Table(IContainer container, IReadOnlyList<(string Title, float Width)> columns, IEnumerable<string[]> rows) =>
             container.Table(table =>
@@ -102,12 +102,12 @@ namespace Kontrol.Core
         };
 
         /// <summary>توقيعات الشهادات والبيانات كما في الشيتات: مسئول الحاسب الآلي، رئيس الكنترول، مدير المدرسة.</summary>
-        private static void NamedSignatures(ColumnDescriptor column, SchoolInfo school) =>
-            column.Item().PaddingTop(18).ShowEntire().Row(row =>
+        private static void NamedSignatures(ColumnDescriptor column, SchoolInfo school, bool compact = false) =>
+            column.Item().PaddingTop(compact ? 8f : 18f).ShowEntire().Row(row =>
             {
-                row.RelativeItem().AlignCenter().Text("مسئول الحاسب الآلي\n\n" + (school.ComputerTeacher == "" ? "................" : school.ComputerTeacher));
-                row.RelativeItem().AlignCenter().Text("رئيس الكنترول\n\n" + (school.ControlHead == "" ? "................" : school.ControlHead));
-                row.RelativeItem().AlignCenter().Text("مدير المدرسة\n\n" + (school.Manager == "" ? "................" : school.Manager));
+                row.RelativeItem().AlignCenter().Text("مسئول الحاسب الآلي\n\n" + (school.ComputerTeacher == "" ? "................" : school.ComputerTeacher)).FontSize(compact ? 8.5f : 10f);
+                row.RelativeItem().AlignCenter().Text("رئيس الكنترول\n\n" + (school.ControlHead == "" ? "................" : school.ControlHead)).FontSize(compact ? 8.5f : 10f);
+                row.RelativeItem().AlignCenter().Text("مدير المدرسة\n\n" + (school.Manager == "" ? "................" : school.Manager)).FontSize(compact ? 8.5f : 10f);
             });
 
         private static string Percent(decimal value) => value.ToString("0.#") + "٪";
@@ -201,30 +201,68 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             container.Table(table =>
             {
                 table.ColumnsDefinition(d => { foreach (var c in shown) d.RelativeColumn(c.Width); });
+                // ترويسة الشيت: دمج رأسي (الخلية الفاضية تلتحم بالمليانة المجاورة لها في نفس العمود)
+                // وأفقي للمجموعات المتجاورة، وألوان هادئة مميزة لكل مادة وتميّز صفوف الدرجات.
+                var rowTexts = shown.Select(c => new[] { c.Group ?? "", c.Subject ?? "", c.Title ?? "", c.Max ?? "", c.Min ?? "" }).ToList();
+                var palette = new[] { "#DCEEF2", "#FAF0DC", "#E3F0E3", "#F3E7F5", "#FBE9E9", "#E4EAF7", "#FFF3E0", "#E6F2F0" };
+                var subjectIdx = new int[shown.Count];
+                var curSubject = "";
+                var curIdx = -1;
+                for (var i = 0; i < shown.Count; i++)
+                {
+                    var st = rowTexts[i][1];
+                    if (st != "" && st != curSubject) { curSubject = st; curIdx++; }
+                    subjectIdx[i] = Math.Max(curIdx, 0);
+                }
+                // مقاطع كل عمود: (صف البداية شاملاً الفارغات الملتحمة، صف الخلية المليانة، الطول، النص)
+                var segs = new List<List<(int Start, int Filled, int Len, string Text)>>();
+                foreach (var cellsArr in rowTexts)
+                {
+                    var filled = Enumerable.Range(0, 5).Where(r => cellsArr[r] != "").ToList();
+                    var list = new List<(int Start, int Filled, int Len, string Text)>();
+                    if (filled.Count == 0) list.Add((0, 0, 5, ""));
+                    else
+                        for (var k = 0; k < filled.Count; k++)
+                        {
+                            var startR = k == 0 ? 0 : filled[k - 1] + 1;
+                            var endR = k + 1 < filled.Count ? filled[k + 1] - 1 : 4;
+                            list.Add((startR, filled[k], endR - startR + 1, cellsArr[filled[k]]));
+                        }
+                    segs.Add(list);
+                }
+                string SegColor(int col, (int Start, int Filled, int Len, string Text) s) => s.Filled switch
+                {
+                    0 when s.Len == 1 => Primary,
+                    0 => palette[subjectIdx[col] % palette.Length],
+                    1 => palette[subjectIdx[col] % palette.Length],
+                    2 => "#DDECF2",
+                    _ => "#FFFFFF"
+                };
                 table.Header(h =>
                 {
-                    void HeadRow(Func<SheetCol, string> pick, bool merge, string bg, bool whiteText, bool rotateLong = false)
+                    for (var r = 0; r < 5; r++)
                     {
-                        var size = bg == "#FFFFFF" ? font * 0.9f : font;
                         var i = 0;
                         while (i < shown.Count)
                         {
-                            var text = pick(shown[i]);
+                            var seg = segs[i].FirstOrDefault(s => s.Start == r);
+                            if (seg.Len == 0) { i++; continue; } // عمود مشغول بخلية ممتدة من أعلى
                             var span = 1;
-                            if (merge && text != "")
-                                while (i + span < shown.Count && pick(shown[i + span]) == text) span++;
-                            // عناوين طويلة في عمود ضيق تميل 90° كي تُقرأ بوضوح كما في شيتات الورق
-                            var rotate = rotateLong && span == 1 && text.Length > 7 && shown[i].Width < 8.5f;
-                            var t = h.Cell().ColumnSpan((uint)span).Element(c => SheetHead(c, bg, rotate)).Text(text).FontSize(size).Bold();
-                            if (whiteText) t.FontColor(Colors.White);
+                            if (seg.Text != "")
+                                while (i + span < shown.Count)
+                                {
+                                    var ns = segs[i + span].FirstOrDefault(s => s.Start == r);
+                                    if (ns.Text == seg.Text && ns.Len == seg.Len && ns.Filled == seg.Filled) span++; else break;
+                                }
+                            var bg = SegColor(i, seg);
+                            // عناوين طويلة في عمود ضيق وحيد الخلية تميل 90° كي تُقرأ بوضوح كما في شيتات الورق
+                            var rotate = span == 1 && seg.Len == 1 && seg.Text.Length >= 7 && shown[i].Width < 8.5f;
+                            var size = seg.Filled >= 3 ? font * 0.9f : font;
+                            var t = h.Cell().ColumnSpan((uint)span).RowSpan((uint)seg.Len).Element(c => SheetHead(c, bg, rotate)).Text(seg.Text).FontSize(size).Bold();
+                            if (seg.Filled == 0 && seg.Len == 1) t.FontColor(Colors.White);
                             i += span;
                         }
                     }
-                    HeadRow(c => c.Group, true, Primary, true);
-                    HeadRow(c => c.Subject, true, "#DCEEF2", false);
-                    HeadRow(c => c.Title, false, "#E8F3F5", false, true);
-                    HeadRow(c => c.Max, false, "#FFFFFF", false);
-                    HeadRow(c => c.Min, false, "#FFFFFF", false);
                 });
                 for (var ri = 0; ri < rows.Count; ri++)
                 {
@@ -363,13 +401,13 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
         {
             var r = row.Result;
             if (r.AttendanceFailed) return "(دور ثان بسبب عدم تحقيق نسبة الحضور )";
+            if (r.Outcome == Outcome.Incomplete) return "غير مكتمل";
             var failed = r.Subjects.Where(YearFailedDisplay).ToList();
             if (failed.Count == 0) return "ناجح";
             return "دور ثان فى " + string.Join("، ", failed.Select(s => SheetName(s.Subject.Key) ?? s.Subject.Name));
         }
 
-        private static string YearOutcomeText(ResultRow row) =>
-            row.Result.AttendanceFailed || row.Result.Subjects.Any(YearFailedDisplay) ? "دور ثان" : "ناجح";
+        private static string YearOutcomeText(ResultRow row) => row.Result.OutcomeText;
 
         private static List<SheetCol> MidSheetColumns(SchoolInfo school, int grade, IReadOnlyList<SubjectConfig> configs)
         {
@@ -618,7 +656,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
         /// جدول شهادة تلميذ واحد كما في "شهادات نصف (2)" و"شهادات اخر" بالإكسل: بنصف العام تفصيل
         /// أعمال السنة/الامتحان لكل مادة، وبآخر العام درجة كل فصل والمتوسط النهائي، مع التقدير والإجراء.
         /// </summary>
-        private static void CertificateTable(IContainer container, Period period, ResultRow row, bool showPractical)
+        private static void CertificateTable(IContainer container, Period period, ResultRow row, bool showPractical, bool compact = false)
         {
             var mid = period == Period.MidYear;
             var titles = new List<string> { "المادة" };
@@ -643,7 +681,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 table.ColumnsDefinition(d => { foreach (var w in widths) d.RelativeColumn(w); });
                 table.Header(h =>
                 {
-                    foreach (var t in titles) h.Cell().Element(HeadCell).Text(t).FontColor(Colors.White).Bold();
+                    foreach (var t in titles) h.Cell().Element(c => compact ? c.Border(0.5f).BorderColor(Primary).Background(Primary).Padding(1.5f).AlignCenter().AlignMiddle() : HeadCell(c)).Text(t).FontSize(compact ? 8.5f : 10f).FontColor(Colors.White).Bold();
                 });
                 var shadeIndex = 0;
                 foreach (var (group, groupTitle) in CertificateGroups)
@@ -651,13 +689,13 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                     var subjects = row.Result.Subjects.Where(s => CertificateGroup(s) == group).ToList();
                     if (subjects.Count == 0) continue;
                     table.Cell().ColumnSpan((uint)titles.Count)
-                        .Element(c => c.Background(Light).Border(0.5f).BorderColor(Colors.Grey.Lighten1).Padding(5))
-                        .AlignRight().Text(groupTitle).Bold().FontColor(Primary);
+                        .Element(c => c.Background(Light).Border(0.5f).BorderColor(Colors.Grey.Lighten1).Padding(compact ? 2f : 5f))
+                        .AlignRight().Text(groupTitle).FontSize(compact ? 9f : 10f).Bold().FontColor(Primary);
                     foreach (var s in subjects)
                     {
                         var shade = shadeIndex++ % 2 == 1;
                         void AddCell(string text) =>
-                            table.Cell().ShowEntire().Element(c => Cell(c, shade)).Text(text);
+                            table.Cell().ShowEntire().Element(c => Cell(c, shade, compact)).Text(text).FontSize(compact ? 8.5f : 10f);
                         var max = s.Subject.MaxTotal;
                         if (mid)
                         {
@@ -704,46 +742,43 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 {
                     var row = rows[i];
                     var r = row.Result;
-                    if (i > 0) column.Item().PageBreak();
-                    column.Item().PaddingTop(10).Background(Light).Padding(10).Column(c =>
+                    if (i > 0 && i % 2 == 0) column.Item().PageBreak(); // شهادتان (نصف ورقة A4 لكل منهما) في كل صفحة
+                    column.Item().PaddingTop(6).Background(Light).Padding(7).Column(c =>
                     {
-                        c.Item().Text("اسم التلميذ / " + row.Student.Name).FontSize(15).Bold();
+                        c.Item().Text("اسم التلميذ / " + row.Student.Name).FontSize(13).Bold();
                         var birth = Student.BirthDate(row.Student.NationalId);
-                        c.Item().Text($"{Grades.Name(grade)} | رقم الجلوس: {row.Student.SeatNumber} | الفصل: {row.Student.Class}" +
-                            (birth == null ? "" : $" | تاريخ الميلاد: {birth.Value:dd/MM/yyyy}"));
                         var extra = new List<string>();
                         if (r.Rank > 0) extra.Add("الترتيب: " + r.Rank);
                         if (r.AttendancePercent.HasValue) extra.Add("نسبة الحضور: " + Percent(r.AttendancePercent.Value));
-                        if (extra.Count > 0) c.Item().Text(string.Join(" | ", extra));
+                        c.Item().Text($"{Grades.Name(grade)} | رقم الجلوس: {row.Student.SeatNumber} | الفصل: {row.Student.Class}" +
+                            (birth == null ? "" : $" | تاريخ الميلاد: {birth.Value:dd/MM/yyyy}") +
+                            (extra.Count > 0 ? " | " + string.Join(" | ", extra) : "")).FontSize(9);
                     });
-                    column.Item().PaddingTop(12).Element(e => CertificateTable(e, period, row, showPractical));
-                    column.Item().PaddingTop(12).Border(1.5f).BorderColor(Primary).Padding(10).Column(x =>
+                    column.Item().PaddingTop(6).Element(e => CertificateTable(e, period, row, showPractical, true));
+                    column.Item().PaddingTop(6).Border(1.5f).BorderColor(Primary).Padding(7).Column(x =>
                     {
                         x.Item().Row(y =>
                         {
-                            y.RelativeItem().Text($"المجموع: {r.Total} من {FmtMax(r.TotalMax)}").FontSize(13).Bold();
-                            y.RelativeItem().AlignCenter().Text("التقدير العام: " + r.TotalLevel).FontSize(13).Bold();
-                            y.RelativeItem().AlignCenter().Text("النتيجة: " + r.OutcomeText).FontSize(13).Bold().FontColor(Primary);
+                            y.RelativeItem().Text($"المجموع: {r.Total} من {FmtMax(r.TotalMax)}").FontSize(11).Bold();
+                            y.RelativeItem().AlignCenter().Text("التقدير العام: " + r.TotalLevel).FontSize(11).Bold();
+                            y.RelativeItem().AlignCenter().Text("النتيجة: " + r.OutcomeText).FontSize(11).Bold().FontColor(Primary);
                         });
                         if (r.Total.IsNumber)
-                        {
-                            x.Item().PaddingTop(6).Text("المجموع بالحروف: " + ArabicWords.TotalWords(r.Total.Value));
-                            x.Item().Text($"النسبة المئوية: {Percent(r.Total.Value * 100m / r.TotalMax)}");
-                        }
-                        if (row.FinalDecision != "") x.Item().PaddingTop(4).Text("القرار النهائي: " + row.FinalDecision).Bold();
+                            x.Item().PaddingTop(4).Text("المجموع بالحروف: " + ArabicWords.TotalWords(r.Total.Value) + " | النسبة المئوية: " + Percent(r.Total.Value * 100m / r.TotalMax)).FontSize(9);
+                        if (row.FinalDecision != "") x.Item().PaddingTop(3).Text("القرار النهائي: " + row.FinalDecision).FontSize(9).Bold();
                     });
                     if (period != Period.MidYear)
-                        column.Item().PaddingTop(8).Text(
-                            "شرط النجاح: الحصول على 50٪ على الأقل من مجموع الترمين، و30٪ على الأقل من درجة الامتحان التحريري آخر العام، ونسبة حضور 70٪ على الأقل.").FontSize(9);
+                        column.Item().PaddingTop(5).Text(
+                            "شرط النجاح: الحصول على 50٪ على الأقل من مجموع الترمين، و30٪ على الأقل من درجة الامتحان التحريري آخر العام، ونسبة حضور 70٪ على الأقل.").FontSize(8);
                     if (r.Outcome == Outcome.SecondRound || r.Outcome == Outcome.Remedial)
-                        column.Item().PaddingTop(8).Text(r.AttendanceFailed && !r.FailedSubjects.Any()
+                        column.Item().PaddingTop(5).Text(r.AttendanceFailed && !r.FailedSubjects.Any()
                             ? "السبب: عدم تحقيق نسبة الحضور"
                             : (r.Outcome == Outcome.SecondRound ? "مواد الدور الثاني: " : "مواد البرنامج العلاجي: ") + string.Join("، ", r.FailedSubjects) +
                               (r.AttendanceFailed ? " (بالإضافة إلى عدم تحقيق نسبة الحضور)" : ""));
                     else if (r.AttendanceFailed)
                         // كما في CN بـ"شيت نصف": الحضور أقل من 70% ملاحظة مع النجاح لا تغير النتيجة
-                        column.Item().PaddingTop(8).Text("ملاحظة: عدم تحقيق نسبة الحضور");
-                    NamedSignatures(column, school);
+                        column.Item().PaddingTop(5).Text("ملاحظة: عدم تحقيق نسبة الحضور");
+                    NamedSignatures(column, school, true);
                 }
             });
 

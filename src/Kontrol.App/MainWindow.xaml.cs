@@ -78,11 +78,12 @@ namespace Kontrol.App
             _loading = true;
             Fill(GradeBar, ShortGrades);
             Fill(MarkTerm, new[] { "الترم الأول", "الترم الثاني", "الدور الثاني" });
-            Fill(EntryMode, new[] { "المجموع", "تفصيلي" });
+            Fill(EntryMode, new[] { "المجمع", "تفصيلي" });
             EntryMode.SelectedIndex = _db.Get("detailedEntry") == "1" ? 1 : 0;
             Fill(ResultPeriod, new[] { "نصف العام", "آخر العام", "الدور الثاني" });
             Fill(ReportsPeriod, new[] { "نصف العام", "آخر العام", "الدور الثاني" });
             Fill(SeatOrder, new[] { "عام", "بنين", "بنات" });
+            Fill(SecretCodeModeBox, new[] { "تصاعدي", "معكوس", "بصفر بادئ" });
             FillSubjects();
             _loading = false;
 
@@ -311,7 +312,14 @@ namespace Kontrol.App
 
             // نفس دوال الطباعة تُستخدم من تبويب النتائج ومن تبويب التقارير والإحصاءات
             void PrintSheet() => ExportResultsPdf("شيت", (sc, g, p, r) => Pdf.ResultSheet(sc, g, p, r, _db.SubjectConfigs(g)));
-            void PrintCertificates() => ExportResultsPdf("شهادات", Pdf.Certificates);
+            void PrintCertificates()
+            {
+                var selected = SelectedResultRows();
+                if (selected.Count == 0) { Ui.Error("حدد تلميذاً واحداً أو أكثر من جدول النتائج أولاً — لا استخراج جماعياً للشهادات"); return; }
+                var incomplete = selected.Count(r => r.Result.Outcome == Outcome.Incomplete);
+                if (incomplete > 0 && !Ui.Confirm($"يوجد {incomplete} من المحددين رصدهم غير مكتمل. طباعة على أي حال؟")) return;
+                ExportPdf($"شهادات {Grades.Name(Grade)}", Pdf.Certificates(_db.School, Grade, CurrentPeriod, selected));
+            }
             void PrintStatistics() => ExportResultsPdf("إحصاء", Pdf.Statistics);
             void PrintSubjectLevels() => ExportResultsPdf("إحصاء مستويات المواد", (sc, g, p, r) => Pdf.SubjectLevels(sc, g, p, r, _db.SubjectConfigs(g)));
             void PrintTop() => ExportResultsPdf("أوائل", Pdf.TopTen);
@@ -336,7 +344,7 @@ namespace Kontrol.App
             void PrintExcelResults()
             {
                 var grade = Grade;
-                ExportExcel(Results.ToTable(grade, CurrentResults(), _db.School, _db.SubjectConfigs(grade)), $"نتيجة {ResultPeriod.SelectedItem} {Grades.Name(grade)}");
+                ExportExcel(Results.ToTable(grade, CurrentResults(), _db.School, _db.SubjectConfigs(grade), CurrentPeriod), $"نتيجة {ResultPeriod.SelectedItem} {Grades.Name(grade)}");
             }
             Click(PdfSheet, PrintSheet); Click(RepSheet, PrintSheet);
             Click(PdfCertificates, PrintCertificates); Click(RepCertificates, PrintCertificates);
@@ -367,6 +375,18 @@ namespace Kontrol.App
                 _db.AssignSeatsAll(start, size, (string)SeatOrder.SelectedItem);
                 LoadSeats();
                 Notify("تم التوزيع الموحّد لأرقام الجلوس");
+            });
+            Click(AssignSecretCodes, () =>
+            {
+                if (!int.TryParse(Mark.NormalizeDigits(SecretStart.Text), out var start) || start < 0)
+                { Ui.Error("أدخل بداية الرقم السري (رقم موجب)"); return; }
+                var mode = SecretCodeModeBox.SelectedIndex == 1 ? SecretCodeMode.Descending
+                    : SecretCodeModeBox.SelectedIndex == 2 ? SecretCodeMode.ZeroPadded : SecretCodeMode.Ascending;
+                if (!Ui.Confirm($"سيُعاد توزيع الأرقام السرية لتلاميذ {Grades.Name(Grade)} ({SecretCodeModeBox.SelectedItem}) من {start}. متابعة؟")) return;
+                _db.AssignSecretCodes(Grade, start, mode);
+                LoadStudents();
+                LoadSeats();
+                Notify("تم توزيع الأرقام السرية");
             });
             void PrintLabels() => ExportPdf("أرقام الجلوس", Pdf.SeatLabels(_db.School, Grade, SeatedStudents()));
             void PrintCommittees() => ExportPdf("كشوف المناداة", Pdf.CommitteeList(_db.School, Grade, SeatedStudents()));
@@ -553,6 +573,7 @@ namespace Kontrol.App
             {
                 Header = header, Width = width, ItemsSource = items, SelectedItemBinding = new Binding(property)
             });
+            Text("م", nameof(Student.Seq), 40, true);
             Text("الجلوس", nameof(Student.SeatNumber), 70, true);
             Text("الاسم", nameof(Student.Name), 260);
             Text("الفصل", nameof(Student.Class), 60);
@@ -568,6 +589,7 @@ namespace Kontrol.App
         private void LoadStudents()
         {
             var list = _db.Students(Grade);
+            for (var i = 0; i < list.Count; i++) list[i].Seq = i + 1;
             StudentsGrid.ItemsSource = list;
             StudentsEmpty.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             FilterStudents();
@@ -624,14 +646,30 @@ namespace Kontrol.App
             return true;
         }
 
+        private List<ResultRow> _lastResults = new List<ResultRow>();
+
+        /// <summary>الصفوف المحددة في جدول النتائج (تُستخدم لاستخراج الشهادات للتلاميذ المحددين فقط).</summary>
+        private List<ResultRow> SelectedResultRows()
+        {
+            if (!(ResultsGrid.ItemsSource is System.Collections.IList view)) return new List<ResultRow>();
+            var result = new List<ResultRow>();
+            foreach (var item in ResultsGrid.SelectedItems)
+            {
+                var idx = view.IndexOf(item);
+                if (idx >= 0 && idx < _lastResults.Count) result.Add(_lastResults[idx]);
+            }
+            return result;
+        }
+
         private List<ResultRow> CurrentResults() => Results.Build(_db, Grade, CurrentPeriod);
 
         private void LoadResults()
         {
             PdfPrep.Visibility = RepPrep.Visibility = Grade == 6 ? Visibility.Visible : Visibility.Collapsed;
             var rows = CurrentResults();
+            _lastResults = rows;
             SyncTermButtons();
-            Show(ResultsGrid, Results.ToTable(Grade, rows, _db.School, _db.SubjectConfigs(Grade)));
+            Show(ResultsGrid, Results.ToTable(Grade, rows, _db.School, _db.SubjectConfigs(Grade), CurrentPeriod));
             Stats.Children.Clear();
             void Stat(string title, int value, string color)
             {
@@ -655,9 +693,10 @@ namespace Kontrol.App
                 {
                     Header = c.Caption, Binding = new Binding("[" + c.ColumnName + "]"),
                     ElementStyle = Ui.CellText(c.ColumnName == "name" || c.ColumnName == "notes" || c.ColumnName == "action"),
-                    Width = c.ColumnName == "name" && !table.Columns.Contains("committee") ? new DataGridLength(230)
+                    Width = c.ColumnName == "seq" ? new DataGridLength(40)
+                        : c.ColumnName == "name" && !table.Columns.Contains("committee") ? new DataGridLength(230)
                         : c.ColumnName == "action" || c.ColumnName == "name" ? new DataGridLength(1, DataGridLengthUnitType.Star) : DataGridLength.Auto,
-                    MinWidth = 76
+                    MinWidth = c.ColumnName == "seq" ? 30 : 76
                 };
                 if (c.ColumnName == "outcome")
                 {
@@ -708,20 +747,27 @@ namespace Kontrol.App
         private void LoadSeats()
         {
             var table = new DataTable();
+            table.Columns.Add("seq").Caption = "م";
             table.Columns.Add("seat").Caption = "رقم الجلوس";
             table.Columns.Add("name").Caption = "الاسم";
             table.Columns.Add("committee").Caption = "اللجنة";
-            foreach (var s in _db.Students(Grade))
-                table.Rows.Add(s.SeatNumber == 0 ? "" : s.SeatNumber.ToString(), s.Name, s.Committee == 0 ? "" : s.Committee.ToString());
+            var students = _db.Students(Grade);
+            for (var i = 0; i < students.Count; i++)
+            {
+                var s = students[i];
+                table.Rows.Add((i + 1).ToString(), s.SeatNumber == 0 ? "" : s.SeatNumber.ToString(), s.Name, s.Committee == 0 ? "" : s.Committee.ToString());
+            }
             Show(SeatsGrid, table);
         }
 
         private void LoadAudit()
         {
             var table = new DataTable();
+            table.Columns.Add("seq").Caption = "م";
             table.Columns.Add("at").Caption = "الوقت";
             table.Columns.Add("action").Caption = "العملية";
-            foreach (var (at, action) in _db.AuditLog()) table.Rows.Add(at, action);
+            var log = _db.AuditLog();
+            for (var i = 0; i < log.Count; i++) table.Rows.Add((i + 1).ToString(), log[i].At, log[i].Action);
             Show(AuditGrid, table);
         }
 
@@ -769,8 +815,8 @@ namespace Kontrol.App
                 cfg0.TryGetValue(s.Key, out var c0);
                 var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 2, 4, 2) };
                 row.Children.Add(new TextBlock { Text = s.Name, Width = 200, VerticalAlignment = System.Windows.VerticalAlignment.Center });
-                var showEntry = new CheckBox { Content = "في الرصد", IsChecked = c0 == null || c0.ShowEntry, VerticalAlignment = System.Windows.VerticalAlignment.Center, Margin = new Thickness(4, 0, 8, 0) };
-                var showSheet = new CheckBox { Content = "في الشيت", IsChecked = c0 == null || c0.ShowSheet, VerticalAlignment = System.Windows.VerticalAlignment.Center, Margin = new Thickness(4, 0, 8, 0) };
+                var showEntry = new CheckBox { Content = "في الرصد", IsChecked = c0 == null || c0.ShowEntry, FlowDirection = System.Windows.FlowDirection.LeftToRight, VerticalAlignment = System.Windows.VerticalAlignment.Center, Margin = new Thickness(4, 0, 8, 0) };
+                var showSheet = new CheckBox { Content = "في الشيت", IsChecked = c0 == null || c0.ShowSheet, FlowDirection = System.Windows.FlowDirection.LeftToRight, VerticalAlignment = System.Windows.VerticalAlignment.Center, Margin = new Thickness(4, 0, 8, 0) };
                 var maxBox = new TextBox { Text = (c0?.MaxTotal ?? 100m).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture), Width = 80, VerticalAlignment = System.Windows.VerticalAlignment.Center };
                 row.Children.Add(showEntry);
                 row.Children.Add(showSheet);

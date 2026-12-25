@@ -158,20 +158,20 @@ namespace Kontrol.Tests
                     return "";
                 }
 
-                var midTable = Results.ToTable(Grade, mid, school);
+                var midTable = Results.ToTable(Grade, mid, school, null, Period.MidYear);
                 Assert.Contains(midTable.Columns.Cast<DataColumn>(), c => c.Caption == "المجموع\n500");
                 Assert.Equal("500", Cell(midTable, "ناجح كامل", "total"));
                 Assert.Contains("عدم تحقيق نسبة الحضور", Cell(midTable, "حضور ضعيف", "notes"));
                 Assert.Contains("علاج", Cell(midTable, "غائب منقطع", "outcome"));
 
-                var annualTable = Results.ToTable(Grade, annual, school);
+                var annualTable = Results.ToTable(Grade, annual, school, null, Period.Annual);
                 Assert.Contains("الدور الثاني:", Cell(annualTable, "يحتاج دور ثان", "notes"));
                 Assert.Contains("دور ثان بسبب الغياب", Cell(annualTable, "حضور ضعيف", "notes"));
                 Assert.StartsWith("ناقص:", Cell(annualTable, "ناقص الدرجات", "notes"));
 
-                var secondTable = Results.ToTable(Grade, second, school);
+                var secondTable = Results.ToTable(Grade, second, school, null, Period.SecondRound);
                 Assert.StartsWith("ناجح و منقول", Row(second, "يحتاج دور ثان").FinalDecision);
-                Assert.Contains("64", Cell(secondTable, "يحتاج دور ثان", "science"));
+                Assert.Contains("64", Cell(secondTable, "يحتاج دور ثان", "science_final"));
             }
         }
 
@@ -197,7 +197,7 @@ namespace Kontrol.Tests
                     int RowOf(string name)
                     {
                         for (var r = 4; r < 4 + table.Rows.Count; r++)
-                            if (sheet.Cell(r, 2).GetString() == name) return r;
+                            if (sheet.Cell(r, 3).GetString() == name) return r;
                         return -1;
                     }
 
@@ -400,5 +400,62 @@ namespace Kontrol.Tests
                 Assert.Equal(0, pe.Absent);
             }
         }
+        [Fact]
+        public void ResultsTableSplitsSubjectsAndShowsActivityScores()
+        {
+            using (var db = Setup(out var school))
+            {
+                string Cell(DataTable t, string name, string column)
+                {
+                    foreach (DataRow r in t.Rows)
+                        if ((string)r["name"] == name) return r[column].ToString();
+                    return "";
+                }
+
+                var mid = Results.Build(db, Grade, Period.MidYear);
+                var midTable = Results.ToTable(Grade, mid, school, null, Period.MidYear);
+                // عمود «م» التسلسلي في أول الجدول
+                Assert.Equal("م", midTable.Columns[0].Caption);
+                Assert.Equal("1", midTable.Rows[0]["seq"].ToString());
+                // تقسيم درجة المادة كما في الشيت: ملف التقييم والامتحان والمجموع منفصلة
+                Assert.Equal("40", Cell(midTable, "ناجح كامل", "arabic_file"));
+                Assert.Equal("60", Cell(midTable, "ناجح كامل", "arabic_exam"));
+                Assert.Equal("100", Cell(midTable, "ناجح كامل", "arabic_total"));
+                // درجة النشاط من نهايته العظمى ظاهرة في جدول النتائج
+                Assert.Equal("80", Cell(midTable, "ناجح كامل", "pe_total"));
+
+                var annual = Results.Build(db, Grade, Period.Annual);
+                var annualTable = Results.ToTable(Grade, annual, school, null, Period.Annual);
+                Assert.Equal("80", Cell(annualTable, "ناجح كامل", "pe_total1"));
+                Assert.Equal("80", Cell(annualTable, "ناجح كامل", "pe_final"));
+                Assert.Equal("160", Cell(annualTable, "ناجح كامل", "pe_sum"));
+                // الرصد الناقص لا يُعرض «ناجح» أبداً مهما كانت الدرجات
+                Assert.Equal("غير مكتمل", Cell(annualTable, "ناقص الدرجات", "outcome"));
+            }
+        }
+
+        [Fact]
+        public void SecretCodesAssignInChosenModes()
+        {
+            using (var db = Setup(out _))
+            {
+                db.AssignSeatsAll(1001, 20, "عام");
+                db.AssignSecretCodes(Grade, 1, SecretCodeMode.Ascending);
+                var asc = db.Students(Grade).OrderBy(s => s.SeatNumber).ToList();
+                Assert.Equal("1", asc[0].Code);
+                Assert.Equal(asc.Count.ToString(), asc[asc.Count - 1].Code);
+
+                db.AssignSecretCodes(Grade, 1, SecretCodeMode.Descending);
+                var desc = db.Students(Grade).OrderBy(s => s.SeatNumber).ToList();
+                Assert.Equal(desc.Count.ToString(), desc[0].Code);
+                Assert.Equal("1", desc[desc.Count - 1].Code);
+
+                db.AssignSecretCodes(Grade, 1, SecretCodeMode.ZeroPadded);
+                var padded = db.Students(Grade).OrderBy(s => s.SeatNumber).ToList();
+                Assert.Equal("01", padded[0].Code);
+                Assert.Equal("02", padded[1].Code);
+            }
+        }
+
     }
 }

@@ -159,6 +159,8 @@ namespace Kontrol.App
             _loading = false;
             EntryMode.Visibility = split ? Visibility.Visible : Visibility.Collapsed;
 
+            _marks.Columns.Add("seq");
+            for (var i = 0; i < _marks.Rows.Count; i++) _marks.Rows[i]["seq"] = (i + 1).ToString();
             _marks.Columns.Add(SearchColumn);
             foreach (DataRow row in _marks.Rows)
                 row[SearchColumn] = Ui.SearchKey(Convert.ToString(row["name"])) + " " + row["seat"];
@@ -218,7 +220,7 @@ namespace Kontrol.App
                 {
                     Header = new TextBlock { Text = header, TextAlignment = TextAlignment.Center },
                     Binding = new Binding("[" + key + "]") { UpdateSourceTrigger = UpdateSourceTrigger.LostFocus },
-                    IsReadOnly = readOnly, Width = width, MinWidth = key == "name" ? 180 : key == "seat" ? 62 : 74, CanUserSort = key == "name" || key == "seat",
+                    IsReadOnly = readOnly, Width = width, MinWidth = key == "seq" ? 36 : key == "name" ? 180 : key == "seat" ? 62 : 74, CanUserSort = key == "name" || key == "seat",
                     ElementStyle = Ui.CellText(start)
                 };
                 var style = new Style(typeof(DataGridCell), (Style)Application.Current.FindResource(typeof(DataGridCell)));
@@ -231,10 +233,12 @@ namespace Kontrol.App
                     style.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.Bold));
                 }
                 column.CellStyle = style;
+                column.Tag = max;
                 MarksGrid.Columns.Add(column);
             }
             DataGridLength Share() => new DataGridLength(1, DataGridLengthUnitType.Star);
 
+            Add("seq", "م", 40, true, null);
             Add("name", "الاسم", 220, true, null, true);
             Add("seat", "الجلوس", 66, true, null);
             if (subject == null)
@@ -255,7 +259,7 @@ namespace Kontrol.App
                     continue;
                 }
                 var header = !split ? (term == 3 ? "درجة الدور الثاني" : "الدرجة")
-                    : key == Components.Practical ? "عملى" : key == Components.Exam ? "الامتحان" : detailed ? "أو المجموع\nمباشرة" : "أعمال السنة";
+                    : key == Components.Practical ? "عملى" : key == Components.Exam ? "الامتحان" : detailed ? "المجموع" : "أعمال السنة";
                 Add(key, $"{header}\n{max:0}", Share(), false, max);
             }
             if (split) Add(SumColumn, $"الإجمالي\n{subject.MaxTotal.ToString("0.##", CultureInfo.InvariantCulture)}", Share(), true, null);
@@ -305,12 +309,24 @@ namespace Kontrol.App
                 tb.PreviewKeyDown += (s2, e2) =>
                 {
                     if (e2.Key != Key.Left && e2.Key != Key.Right && e2.Key != Key.Up && e2.Key != Key.Down) return;
+                    if (e.Column.Tag is decimal cellMax && !Mark.TryParseEntry(tb.Text, cellMax, out _, out var entryError))
+                    { Ui.Error(entryError); e2.Handled = true; return; }
                     e2.Handled = true;
                     MarksGrid.CommitEdit(DataGridEditingUnit.Cell, true);
                     MoveCell(e2.Key);
                 };
             };
-            MarksGrid.CellEditEnding += (s, e) => _editingCell = false;
+            MarksGrid.CellEditEnding += (s, e) =>
+            {
+                if (e.EditAction == DataGridEditAction.Commit && e.EditingElement is TextBox tb && e.Column.Tag is decimal cellMax
+                    && !Mark.TryParseEntry(tb.Text, cellMax, out _, out var entryError))
+                {
+                    e.Cancel = true;
+                    Ui.Error(entryError);
+                    return;
+                }
+                _editingCell = false;
+            };
             MarksGrid.PreviewKeyDown += (s, e) =>
             {
                 if (_editingCell) return;

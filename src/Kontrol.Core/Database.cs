@@ -7,6 +7,9 @@ using Microsoft.Data.Sqlite;
 
 namespace Kontrol.Core
 {
+    /// <summary>طريقة توليد الأرقام السرية: تصاعدي من البداية، أو معكوس (من الأعلى نزولاً)، أو بصفر بادئ (01).</summary>
+    public enum SecretCodeMode { Ascending, Descending, ZeroPadded }
+
     public sealed class Database : IDisposable
     {
         private SqliteConnection _db;
@@ -251,6 +254,27 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);");
                 }
             });
             Log($"توزيع أرقام الجلوس الموحّد للمدرسة من {start}، {perCommittee} في اللجنة (بلا خلط صفوف)");
+        }
+
+        /// <summary>توزيع الأرقام السرية لصف بترتيب أرقام الجلوس: تصاعدي من البداية، أو معكوس من الأعلى نزولاً، أو بصفر بادئ (01).</summary>
+        public void AssignSecretCodes(int grade, int start, SecretCodeMode mode)
+        {
+            if (start < 0) throw new ArgumentException("بداية الرقم السري غير صحيحة");
+            var comparer = StringComparer.Create(new CultureInfo("ar-EG"), false);
+            var list = Students(grade)
+                .OrderBy(s => s.SeatNumber == 0 ? 1 : 0)
+                .ThenBy(s => s.SeatNumber)
+                .ThenBy(s => s.Name, comparer).ToList();
+            Transaction(() =>
+            {
+                for (var i = 0; i < list.Count; i++)
+                {
+                    var v = mode == SecretCodeMode.Descending ? start + list.Count - 1 - i : start + i;
+                    var code = mode == SecretCodeMode.ZeroPadded ? v.ToString("00", CultureInfo.InvariantCulture) : v.ToString(CultureInfo.InvariantCulture);
+                    Exec("UPDATE students SET code=$0 WHERE id=$1", code, list[i].Id);
+                }
+            });
+            Log($"توزيع الأرقام السرية: {Grades.Name(grade)} من {start} ({mode})");
         }
 
         public void BackupTo(string destination)

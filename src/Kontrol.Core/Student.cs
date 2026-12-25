@@ -7,6 +7,8 @@ namespace Kontrol.Core
     public sealed class Student
     {
         public long Id { get; set; }
+        /// <summary>رقم تسلسلي للعرض في الجداول فقط (لا يُحفظ).</summary>
+        public int Seq { get; set; }
         public int Grade { get; set; } = 1;
         public string Name { get; set; } = "";
         public string Class { get; set; } = "";

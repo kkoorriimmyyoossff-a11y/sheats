@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Data;
+using System.Globalization;
 using System.Linq;
 
 namespace Kontrol.Core
@@ -146,30 +147,142 @@ namespace Kontrol.Core
                 : Outcome.Passed;
         }
 
-        public static DataTable ToTable(int grade, IEnumerable<ResultRow> rows, SchoolInfo school = null, IReadOnlyList<SubjectConfig> configs = null)
+        /// <summary>
+        /// جدول النتائج كما في الشيت المستخرج: لكل مادة أعمدة منفصلة (ملف التقييم والامتحان والمجموع والتقدير
+        /// والإجراء بنصف العام، ودرجات الفصلين ومجموعهما ومتوسطهما بآخر العام)، والأنشطة بدرجتها من نهايتها
+        /// العظمى مع التقدير والإجراء، وعمود «م» التسلسلي في البداية.
+        /// </summary>
+        public static DataTable ToTable(int grade, IEnumerable<ResultRow> rows, SchoolInfo school = null, IReadOnlyList<SubjectConfig> configs = null, Period period = Period.Annual)
         {
             var table = new DataTable();
             void Add(string name, string caption) => table.Columns.Add(name).Caption = caption;
+            string Mx(decimal d) => d.ToString("0.##", CultureInfo.InvariantCulture);
+            var list = rows.ToList();
+            var display = Grades.DisplaySubjects(grade, school, configs);
+            var mid = period == Period.MidYear;
+            var secondRound = period == Period.SecondRound;
+
+            Add("seq", "م");
             Add("seat", "رقم الجلوس");
             Add("name", "الاسم");
-            var display = Grades.DisplaySubjects(grade, school, configs);
-            var list = rows.ToList();
-            foreach (var s in display) Add(s.Key, s.Name);
+            var subjectCols = new List<int>();
+            foreach (var s in display)
+            {
+                var before = table.Columns.Count;
+                var cw = Mx(s.MaxTotal * 0.4m);
+                var ex = Mx(s.MaxTotal * 0.6m);
+                var tot = Mx(s.MaxTotal);
+                if (!s.HasExam)
+                {
+                    if (mid) Add(s.Key + "_total", $"{s.Name}\nالدرجة\n{tot}");
+                    else
+                    {
+                        Add(s.Key + "_total1", $"{s.Name}\nنصف العام\n{tot}");
+                        Add(s.Key + "_total2", $"{s.Name}\nآخر العام\n{tot}");
+                        Add(s.Key + "_sum", $"{s.Name}\nمجموع الفصلين");
+                        Add(s.Key + "_final", $"{s.Name}\n{(secondRound ? "الدرجة النهائية" : "متوسط الفصلين")}\n{tot}");
+                    }
+                }
+                else if (mid)
+                {
+                    Add(s.Key + "_file", $"{s.Name}\nملف التقييم\n{cw}");
+                    if (s.Key == "science" && grade >= 4) Add(s.Key + "_practical", $"{s.Name}\nعملى\n{Mx(Components.Max(s, 1, Components.Practical))}");
+                    Add(s.Key + "_exam", $"{s.Name}\nامتحان\n{ex}");
+                    Add(s.Key + "_total", $"{s.Name}\nالمجموع\n{tot}");
+                }
+                else
+                {
+                    Add(s.Key + "_file1", $"{s.Name}\nملف نصف العام\n{cw}");
+                    Add(s.Key + "_exam1", $"{s.Name}\nامتحان نصف العام\n{ex}");
+                    Add(s.Key + "_total1", $"{s.Name}\nمجموع نصف العام\n{tot}");
+                    Add(s.Key + "_file2", $"{s.Name}\nملف آخر العام\n{cw}");
+                    Add(s.Key + "_exam2", $"{s.Name}\nامتحان آخر العام\n{ex}");
+                    Add(s.Key + "_total2", $"{s.Name}\nمجموع آخر العام\n{tot}");
+                    Add(s.Key + "_sum", $"{s.Name}\nمجموع الفصلين\n{Mx(s.MaxTotal * 2m)}");
+                    Add(s.Key + "_final", $"{s.Name}\n{(secondRound ? "الدرجة النهائية" : "متوسط الفصلين")}\n{tot}");
+                }
+                Add(s.Key + "_level", $"{s.Name}\nالتقدير");
+                Add(s.Key + "_proc", $"{s.Name}\nالإجراء");
+                subjectCols.Add(table.Columns.Count - before);
+            }
             Add("total", $"المجموع\n{(list.Count > 0 ? list[0].Result.TotalMax : Grades.TotalMax(grade)):0}");
             Add("level", "التقدير العام");
             Add("procedure", "الإجراء العام");
             Add("outcome", "النتيجة");
             Add("rank", "الترتيب");
             Add("notes", "ملاحظات");
-            foreach (var row in list)
+
+            string MarkText(Mark m) => m.IsAbsent ? "غ" : m.IsNumber ? m.ToString() : "—";
+            // مجموع الفصل كما في الشيت: SUM يتجاهل الفارغ والغائب إلا إذا غاب الكل أو فرغ الكل
+            (bool Absent, bool Empty, decimal Value) Shown(SubjectResult s, TermScore t, bool practical)
             {
+                if (!s.Subject.HasExam) return (t.Total.IsAbsent, t.Total.IsEmpty, t.Total.Value);
+                var absent = t.CourseworkShown.IsAbsent && t.Exam.IsAbsent;
+                var empty = t.CourseworkShown.IsEmpty && t.Exam.IsEmpty && (!practical || t.Practical.IsEmpty);
+                return (absent, empty, t.CourseworkShown.Value + t.Exam.Value + (practical ? t.Practical.Value : 0m));
+            }
+            string ShownText(SubjectResult s, TermScore t, bool practical)
+            {
+                var v = Shown(s, t, practical);
+                return v.Empty ? "—" : v.Absent ? "غ" : Mark.Of(v.Value).ToString();
+            }
+            string SumText(SubjectResult s)
+            {
+                var a = Shown(s, s.First, false);
+                var b = Shown(s, s.Second, false);
+                return a.Absent && b.Absent ? "غ" : a.Empty || b.Empty ? "—" : Mark.Of(a.Value + b.Value).ToString();
+            }
+            string FinalText(SubjectResult s)
+            {
+                if (secondRound) return MarkText(s.Score);
+                var a = Shown(s, s.First, false);
+                var b = Shown(s, s.Second, false);
+                return a.Absent && b.Absent ? "غ" : a.Empty || b.Empty ? "—" : Mark.Of((a.Value + b.Value) / 2m).ToString();
+            }
+
+            for (var idx = 0; idx < list.Count; idx++)
+            {
+                var row = list[idx];
                 var r = row.Result;
-                var values = new List<object> { row.Student.SeatNumber == 0 ? "" : row.Student.SeatNumber.ToString(), row.Student.Name };
-                values.AddRange(display.Select(d =>
+                var values = new List<object> { (idx + 1).ToString(), row.Student.SeatNumber == 0 ? "" : row.Student.SeatNumber.ToString(), row.Student.Name };
+                for (var di = 0; di < display.Count; di++)
                 {
+                    var d = display[di];
                     var s = Grades.FindResult(r, d);
-                    return (object)(s == null || !s.Complete ? "—" : d.Counted ? $"{s.Score} {s.Level}" : s.Level);
-                }));
+                    if (s == null) { for (var k = 0; k < subjectCols[di]; k++) values.Add(""); continue; }
+                    var practical = d.Key == "science" && grade >= 4;
+                    if (!d.HasExam)
+                    {
+                        if (mid) values.Add(MarkText(s.First.Total));
+                        else
+                        {
+                            values.Add(MarkText(s.First.Total));
+                            values.Add(MarkText(s.Second.Total));
+                            values.Add(SumText(s));
+                            values.Add(FinalText(s));
+                        }
+                    }
+                    else if (mid)
+                    {
+                        values.Add(MarkText(s.First.CourseworkShown));
+                        if (practical) values.Add(MarkText(s.First.Practical));
+                        values.Add(MarkText(s.First.Exam));
+                        values.Add(ShownText(s, s.First, practical));
+                    }
+                    else
+                    {
+                        values.Add(MarkText(s.First.CourseworkShown));
+                        values.Add(MarkText(s.First.Exam));
+                        values.Add(ShownText(s, s.First, false));
+                        values.Add(MarkText(s.Second.CourseworkShown));
+                        values.Add(MarkText(s.Second.Exam));
+                        values.Add(ShownText(s, s.Second, false));
+                        values.Add(SumText(s));
+                        values.Add(FinalText(s));
+                    }
+                    values.Add(s.Complete ? s.Level : "—");
+                    values.Add(s.Complete ? s.Procedure : "");
+                }
                 values.Add(r.Total.ToString());
                 values.Add(r.TotalLevel);
                 values.Add(r.GeneralProcedure);
@@ -186,5 +299,6 @@ namespace Kontrol.Core
             }
             return table;
         }
+
     }
 }

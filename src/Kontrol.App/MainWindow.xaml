@@ -396,6 +396,15 @@
                                         </StackPanel>
                                         <Button x:Name="AssignSeats" Content="توزيع الأرقام" Style="{StaticResource AccentButton}" VerticalAlignment="Bottom"/>
                                         <Button x:Name="AssignSeatsAll" Content="توزيع موحّد للمدرسة" VerticalAlignment="Bottom"/>
+                                        <StackPanel Margin="8,0,0,0">
+                                            <TextBlock Text="بداية الرقم السري" Margin="4,0" FontSize="12"/>
+                                            <TextBox x:Name="SecretStart" Width="70" Text="1"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,8,0">
+                                            <TextBlock Text="طريقة التوزيع" Margin="4,0" FontSize="12"/>
+                                            <ListBox x:Name="SecretCodeModeBox" Style="{StaticResource Segmented}"/>
+                                        </StackPanel>
+                                        <Button x:Name="AssignSecretCodes" Content="توزيع الأرقام السرية" VerticalAlignment="Bottom"/>
                                     </WrapPanel>
                                 </DockPanel>
                             </Border>
