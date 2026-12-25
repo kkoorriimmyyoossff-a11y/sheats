@@ -199,9 +199,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                             var span = 1;
                             if (merge && text != "")
                                 while (i + span < cols.Count && pick(cols[i + span]) == text) span++;
-                            var cell = h.Cell();
-                            if (span > 1) cell = cell.ColumnSpan(span);
-                            var t = cell.Element(c => SheetHead(c, bg)).Text(text).FontSize(size).Bold();
+                            var t = h.Cell().ColumnSpan(span).Element(c => SheetHead(c, bg)).Text(text).FontSize(size).Bold();
                             if (whiteText) t.FontColor(Colors.White);
                             i += span;
                         }
