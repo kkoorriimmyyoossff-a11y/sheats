@@ -319,7 +319,10 @@ namespace Kontrol.App
                 case 1: LoadStudents(); break;
                 case 2: if (_marks == null || !Dirty) ReloadMarks(); break;
                 case 3: LoadResults(); break;
-                case 4: LoadSeats(); break;
+                case 4:
+                    // أول رقم جلوس مقترح حسب الصف (الأول 1001، الثاني 2001، ... السادس 6001)
+                    if (_seatGrade != Grade) { _seatGrade = Grade; SeatStart.Text = (Grade * 1000 + 1).ToString(); }
+                    LoadSeats(); break;
                 case 5: LoadAudit(); break;
                 case 7: About.Content = ActivationWindow.Panel(_license, _db, RefreshTab); break;
             }
