@@ -30,6 +30,7 @@ namespace Kontrol.App
             ("التلاميذ", "عدّل أي خانة مباشرة، ويحفظ التعديل عند الانتقال لصف آخر في الجدول"),
             ("رصد الدرجات", "اختر المادة من القائمة ثم اكتب الدرجات"),
             ("النتائج والطباعة", "تحسب تلقائياً من الرصد"),
+            ("التقارير والإحصاءات", "كل المخرجات المطبوعة مصنفة: شيتات وشهادات وإحصاءات ولجان"),
             ("الجلوس واللجان", "وزع الأرقام مرة واحدة ثم اطبع"),
             ("النسخ والبيانات", "احم بياناتك من الضياع"),
             ("الإعدادات", "تظهر هذه البيانات في رأس كل مطبوعة"),
@@ -80,6 +81,7 @@ namespace Kontrol.App
             Fill(EntryMode, new[] { "المجموع", "تفصيلي" });
             EntryMode.SelectedIndex = _db.Get("detailedEntry") == "1" ? 1 : 0;
             Fill(ResultPeriod, new[] { "نصف العام", "آخر العام", "الدور الثاني" });
+            Fill(ReportsPeriod, new[] { "نصف العام", "آخر العام", "الدور الثاني" });
             Fill(SeatOrder, new[] { "عام", "بنين", "بنات" });
             FillSubjects();
             _loading = false;
@@ -170,7 +172,16 @@ namespace Kontrol.App
             };
             Nav.SelectionChanged += (s, e) => { if (Nav.SelectedIndex >= 0) Tabs.SelectedIndex = Nav.SelectedIndex; };
             GradeBar.SelectionChanged += (s, e) => { if (!_loading) ChangeGrade(); };
-            ResultPeriod.SelectionChanged += (s, e) => { if (!_loading) LoadResults(); };
+            ResultPeriod.SelectionChanged += (s, e) =>
+            {
+                if (_loading) return;
+                if (ReportsPeriod.SelectedIndex != ResultPeriod.SelectedIndex) ReportsPeriod.SelectedIndex = ResultPeriod.SelectedIndex;
+                LoadResults();
+            };
+            ReportsPeriod.SelectionChanged += (s, e) =>
+            {
+                if (!_loading && ReportsPeriod.SelectedIndex != ResultPeriod.SelectedIndex) ResultPeriod.SelectedIndex = ReportsPeriod.SelectedIndex;
+            };
             MarkTerm.SelectionChanged += (s, e) => { if (!_loading) { ChangeMarks(true); SyncTermButtons(); } };
             MarkSubject.SelectionChanged += (s, e) => { if (!_loading && MarkSubject.SelectedItem != null) ChangeMarks(false); };
             EntryMode.SelectionChanged += (s, e) =>
@@ -298,20 +309,22 @@ namespace Kontrol.App
                 ReloadMarks();
             });
 
-            Click(PdfSheet, () => ExportResultsPdf("شيت", (sc, g, p, r) => Pdf.ResultSheet(sc, g, p, r, _db.SubjectConfigs(g))));
-            Click(PdfCertificates, () => ExportResultsPdf("شهادات", Pdf.Certificates));
-            Click(PdfStatistics, () => ExportResultsPdf("إحصاء", Pdf.Statistics));
-            Click(PdfTop, () => ExportResultsPdf("أوائل", Pdf.TopTen));
-            Click(PdfSuccess, () => ExportResultsPdf("بيان النجاح", Pdf.SuccessStatement));
-            Click(Pdf65, () => ExportResultsPdf("توزيع الامتحان", Pdf.ExamDistribution));
-            Click(PdfPrep, () =>
+            // نفس دوال الطباعة تُستخدم من تبويب النتائج ومن تبويب التقارير والإحصاءات
+            void PrintSheet() => ExportResultsPdf("شيت", (sc, g, p, r) => Pdf.ResultSheet(sc, g, p, r, _db.SubjectConfigs(g)));
+            void PrintCertificates() => ExportResultsPdf("شهادات", Pdf.Certificates);
+            void PrintStatistics() => ExportResultsPdf("إحصاء", Pdf.Statistics);
+            void PrintSubjectLevels() => ExportResultsPdf("إحصاء مستويات المواد", (sc, g, p, r) => Pdf.SubjectLevels(sc, g, p, r, _db.SubjectConfigs(g)));
+            void PrintTop() => ExportResultsPdf("أوائل", Pdf.TopTen);
+            void PrintSuccess() => ExportResultsPdf("بيان النجاح", Pdf.SuccessStatement);
+            void Print65() => ExportResultsPdf("توزيع الامتحان", Pdf.ExamDistribution);
+            void PrintPrep()
             {
                 if (Grade != 6) { Ui.Info("كشف تنسيق الإعدادية خاص بالصف السادس فقط"); return; }
                 var rows = Results.Build(_db, 6, Period.Annual);
                 if (rows.Count == 0) { Ui.Error("لا يوجد تلاميذ"); return; }
                 ExportPdf("كشف تنسيق إعدادي", Pdf.PreparatoryList(_db.School, 6, rows));
-            });
-            Click(PdfSecondRound, () =>
+            }
+            void PrintSecondRound()
             {
                 if (!CurrentResults().Any(r => r.Result.Outcome == Outcome.SecondRound))
                 {
@@ -319,12 +332,22 @@ namespace Kontrol.App
                     return;
                 }
                 ExportResultsPdf("الدور الثاني", Pdf.SecondRoundList);
-            });
-            Click(ExcelResults, () =>
+            }
+            void PrintExcelResults()
             {
                 var grade = Grade;
                 ExportExcel(Results.ToTable(grade, CurrentResults(), _db.School, _db.SubjectConfigs(grade)), $"نتيجة {ResultPeriod.SelectedItem} {Grades.Name(grade)}");
-            });
+            }
+            Click(PdfSheet, PrintSheet); Click(RepSheet, PrintSheet);
+            Click(PdfCertificates, PrintCertificates); Click(RepCertificates, PrintCertificates);
+            Click(PdfStatistics, PrintStatistics); Click(RepStatistics, PrintStatistics);
+            Click(PdfSubjectLevels, PrintSubjectLevels); Click(RepSubjectLevels, PrintSubjectLevels);
+            Click(PdfTop, PrintTop); Click(RepTop, PrintTop);
+            Click(PdfSuccess, PrintSuccess); Click(RepSuccess, PrintSuccess);
+            Click(Pdf65, Print65); Click(Rep65, Print65);
+            Click(PdfPrep, PrintPrep); Click(RepPrep, PrintPrep);
+            Click(PdfSecondRound, PrintSecondRound); Click(RepSecondRound, PrintSecondRound);
+            Click(ExcelResults, PrintExcelResults); Click(RepExcel, PrintExcelResults);
 
             Click(AssignSeats, () =>
             {
@@ -345,8 +368,8 @@ namespace Kontrol.App
                 LoadSeats();
                 Notify("تم التوزيع الموحّد لأرقام الجلوس");
             });
-            Click(PdfLabels, () => ExportPdf("أرقام الجلوس", Pdf.SeatLabels(_db.School, Grade, SeatedStudents())));
-            Click(PdfCommittees, () => ExportPdf("كشوف المناداة", Pdf.CommitteeList(_db.School, Grade, SeatedStudents())));
+            void PrintLabels() => ExportPdf("أرقام الجلوس", Pdf.SeatLabels(_db.School, Grade, SeatedStudents()));
+            void PrintCommittees() => ExportPdf("كشوف المناداة", Pdf.CommitteeList(_db.School, Grade, SeatedStudents()));
             void SecondRoundSeatsExport(string name, Func<SchoolInfo, int, IReadOnlyList<ResultRow>, int, int, IDocument> create)
             {
                 var rows = Results.Build(_db, Grade, Period.Annual);
@@ -354,8 +377,12 @@ namespace Kontrol.App
                 var size = int.TryParse(Mark.NormalizeDigits(SeatSize.Text), out var n) && n > 0 ? n : 30;
                 ExportPdf(name, create(_db.School, Grade, rows, _db.School.SecondRoundSeatStart, size));
             }
-            Click(PdfSecondLabels, () => SecondRoundSeatsExport("أرقام جلوس الدور الثاني", Pdf.SecondRoundLabels));
-            Click(PdfSecondCommittees, () => SecondRoundSeatsExport("كشوف مناداة الدور الثاني", Pdf.SecondRoundCommittees));
+            void PrintSecondLabels() => SecondRoundSeatsExport("أرقام جلوس الدور الثاني", Pdf.SecondRoundLabels);
+            void PrintSecondCommittees() => SecondRoundSeatsExport("كشوف مناداة الدور الثاني", Pdf.SecondRoundCommittees);
+            Click(PdfLabels, PrintLabels); Click(RepLabels, PrintLabels);
+            Click(PdfCommittees, PrintCommittees); Click(RepCommittees, PrintCommittees);
+            Click(PdfSecondLabels, PrintSecondLabels); Click(RepSecondLabels, PrintSecondLabels);
+            Click(PdfSecondCommittees, PrintSecondCommittees); Click(RepSecondCommittees, PrintSecondCommittees);
 
             Click(Backup, () =>
             {
@@ -423,7 +450,7 @@ namespace Kontrol.App
             var tab = Math.Max(0, Tabs.SelectedIndex);
             PageTitle.Text = Pages[tab].Title;
             PageHint.Text = Pages[tab].Hint;
-            GradeBar.Visibility = tab >= 1 && tab <= 4 ? Visibility.Visible : Visibility.Collapsed;
+            GradeBar.Visibility = tab >= 1 && tab <= 5 ? Visibility.Visible : Visibility.Collapsed;
             var school = _db.School;
             SchoolName.Text = school.School == "" ? "" : "مدرسة " + school.School + " • " + school.Year;
             switch (tab)
@@ -432,12 +459,13 @@ namespace Kontrol.App
                 case 1: LoadStudents(); break;
                 case 2: if (_marks == null || !Dirty) ReloadMarks(); break;
                 case 3: LoadResults(); break;
-                case 4:
+                case 4: LoadResults(); break;
+                case 5:
                     // أول رقم جلوس مقترح حسب الصف (الأول 1001، الثاني 2001، ... السادس 6001)
                     if (_seatGrade != Grade) { _seatGrade = Grade; SeatStart.Text = (Grade * 1000 + 1).ToString(); }
                     LoadSeats(); break;
-                case 5: LoadAudit(); break;
-                case 7: About.Content = ActivationWindow.Panel(_license, _db, RefreshTab); break;
+                case 6: LoadAudit(); break;
+                case 8: About.Content = ActivationWindow.Panel(_license, _db, RefreshTab); break;
             }
             var status = _license.Check(DateTime.UtcNow);
             LicenseText.Text = status.State == LicenseState.Licensed ? "✓ نسخة مفعلة"
@@ -451,9 +479,9 @@ namespace Kontrol.App
             var counts = Enumerable.Range(1, 6).Select(g => _db.Students(g)).ToList();
             var steps = new[]
             {
-                ("١", "بيانات المدرسة", school.School != "", 6),
+                ("١", "بيانات المدرسة", school.School != "", 7),
                 ("٢", "أسماء التلاميذ", counts.Any(c => c.Count > 0), 1),
-                ("٣", "أرقام الجلوس", counts.Any(c => c.Any(x => x.SeatNumber > 0)), 4),
+                ("٣", "أرقام الجلوس", counts.Any(c => c.Any(x => x.SeatNumber > 0)), 5),
                 ("٤", "رصد الدرجات", false, 2),
                 ("٥", "النتائج والطباعة", false, 3)
             };
@@ -600,7 +628,7 @@ namespace Kontrol.App
 
         private void LoadResults()
         {
-            PdfPrep.Visibility = Grade == 6 ? Visibility.Visible : Visibility.Collapsed;
+            PdfPrep.Visibility = ReportsPrep.Visibility = Grade == 6 ? Visibility.Visible : Visibility.Collapsed;
             var rows = CurrentResults();
             SyncTermButtons();
             Show(ResultsGrid, Results.ToTable(Grade, rows, _db.School, _db.SubjectConfigs(Grade)));

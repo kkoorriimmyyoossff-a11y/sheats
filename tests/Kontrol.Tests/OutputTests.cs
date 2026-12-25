@@ -65,7 +65,9 @@ namespace Kontrol.Tests
                     ("prep", Pdf.PreparatoryList(school, 4, rows)),
                     ("distribution", Pdf.ExamDistribution(school, 4, Period.Annual, rows)),
                     ("second-labels", Pdf.SecondRoundLabels(school, 4, rows, 1, 12)),
-                    ("statistics", Pdf.Statistics(school, 4, Period.Annual, rows))
+                    ("statistics", Pdf.Statistics(school, 4, Period.Annual, rows)),
+                    ("subject-levels", Pdf.SubjectLevels(school, 4, Period.Annual, rows)),
+                    ("certificate-mid", Pdf.Certificates(school, 4, Period.MidYear, rowsMid.Take(2).ToList()))
                 };
                 foreach (var (name, document) in documents)
                 {
@@ -104,7 +106,7 @@ namespace Kontrol.Tests
                         var tabs = (System.Windows.Controls.TabControl)main.FindName("Tabs");
                         ((System.Windows.Controls.ListBox)main.FindName("GradeBar")).SelectedIndex = 3;
                         ((System.Windows.Controls.ListBox)main.FindName("ResultPeriod")).SelectedIndex = 1;
-                        var names = new[] { "home", "students", "marks", "results", "seats", "data", "settings", "activation" };
+                        var names = new[] { "home", "students", "marks", "results", "reports", "seats", "data", "settings", "activation" };
                         for (var i = 0; i < names.Length; i++)
                         {
                             tabs.SelectedIndex = i;
@@ -189,7 +191,7 @@ namespace Kontrol.Tests
                         Assert.Equal(beforeAdd + 1, studentsView.Cast<Student>().Count());
 
                         // الإعدادات من الواجهة: تعديل اسم المدرسة وحفظه بالزر يصل إلى قاعدة البيانات
-                        tabs.SelectedIndex = 6;
+                        tabs.SelectedIndex = 7;
                         var settingsRoot = (System.Windows.DependencyObject)main.FindName("SettingsPanel");
                         var schoolBox = SettingsBox(settingsRoot, "اسم المدرسة");
                         Assert.NotNull(schoolBox);

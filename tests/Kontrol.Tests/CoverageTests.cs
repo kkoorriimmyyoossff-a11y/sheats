@@ -344,5 +344,61 @@ namespace Kontrol.Tests
                 Assert.Equal(Levels.Acceptable, ok.Result.Subjects.First(s => s.Subject.Key == "arabic").Level);
             }
         }
+
+        [Fact]
+        public void LevelBandMappingFollowsSheetLevels()
+        {
+            // تعيين مستويات "احصاء مواد" من تقدير الشيت كما في COUNTIF على عمود التقدير بالإكسل
+            Assert.Equal(Levels.ExceedsExpectations, Levels.BandOf(Levels.Excellent));
+            Assert.Equal(Levels.HasSkills, Levels.BandOf(Levels.VeryGood));
+            Assert.Equal(Levels.HasSkills, Levels.BandOf(Levels.Good));
+            Assert.Equal(Levels.NeedsSupport, Levels.BandOf(Levels.Acceptable));
+            Assert.Equal(Levels.NotMastered, Levels.BandOf(Levels.Fail));
+            Assert.Equal("", Levels.BandOf(Levels.Passed));
+            Assert.Equal("", Levels.BandOf(Levels.Absent));
+            Assert.Equal("", Levels.BandOf(""));
+        }
+
+        [Fact]
+        public void SubjectLevelCountsClassifyStudents()
+        {
+            using (var db = Setup(out var school))
+            {
+                AddStudent(db, school, "مستويات متدرجة", "منقول", s =>
+                {
+                    db.SetMark(s.Id, "arabic", 1, Components.Total, Mark.Of(20));   // 20+60=80 جيد جداً
+                    db.SetMark(s.Id, "math", 1, Components.Total, Mark.Of(0));     // 0+55=55 مقبول
+                    db.SetMark(s.Id, "math", 1, Components.Exam, Mark.Of(55));
+                    db.SetMark(s.Id, "english", 1, Components.Total, Mark.Of(0));  // 0+30=30 دون المستوى
+                    db.SetMark(s.Id, "english", 1, Components.Exam, Mark.Of(30));
+                });
+                var rows = Results.Build(db, Grade, Period.MidYear);
+                var stats = Results.CountSubjectLevels(Grade, rows, school, db.SubjectConfigs(Grade));
+
+                var arabic = stats.Single(s => s.Subject.Key == "arabic");
+                Assert.False(arabic.PassFail);
+                Assert.Equal(5, arabic.Present);      // الكل عدا الغائب كلياً
+                Assert.Equal(4, arabic.Exceeds);      // أربعة بعلامة كاملة 100
+                Assert.Equal(1, arabic.HasSkills);    // صاحب 80
+                Assert.Equal(0, arabic.NeedsSupport);
+                Assert.Equal(0, arabic.NotMastered);
+                Assert.Equal(1, arabic.Absent);
+                Assert.Equal(1, stats.Single(s => s.Subject.Key == "math").NeedsSupport);
+                Assert.Equal(1, stats.Single(s => s.Subject.Key == "english").NotMastered);
+
+                var religion = stats.Single(s => s.Subject.Kind == SubjectKind.Religion);
+                Assert.True(religion.PassFail);
+                Assert.Equal(5, religion.Passed);
+                Assert.Equal(0, religion.NotPassed);
+                Assert.Equal(1, religion.Absent);
+
+                var pe = stats.Single(s => s.Subject.Key == "pe");
+                Assert.True(pe.PassFail);
+                Assert.Equal(6, pe.Present);
+                Assert.Equal(5, pe.Passed);
+                Assert.Equal(1, pe.NotPassed);        // أنشطة الغائب كلياً صفر
+                Assert.Equal(0, pe.Absent);
+            }
+        }
     }
 }

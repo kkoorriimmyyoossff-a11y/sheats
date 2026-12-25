@@ -14,6 +14,11 @@ namespace Kontrol.Core
         public const string Passed = "اجتاز";
         public const string NotPassed = "لم يجتز";
         public const string Absent = "غ";
+        // أسماء مستويات "احصاء مواد" في ملفات الإكسل
+        public const string ExceedsExpectations = "يفوق التوقعات";
+        public const string HasSkills = "يمتلك المهارات";
+        public const string NeedsSupport = "يحتاج دعم";
+        public const string NotMastered = "لم يتقن";
 
         /// <summary>دون 50%، مقبول حتى 59.9%، جيد حتى 74.9%، جيد جداً حتى 84.9%، ثم ممتاز.</summary>
         public static string Of(decimal score, decimal max)
@@ -26,6 +31,20 @@ namespace Kontrol.Core
         }
 
         public static bool IsFailure(string level) => level == Fail || level == NotPassed || level == Absent;
+
+        /// <summary>
+        /// تصنيف تقدير الشيت إلى مستويات "احصاء مواد" في الإكسل: العمودان يفوق/يمتلك كانا يحسبان
+        /// من تقدير المادة نفسه (COUNTIF على عمود التقدير)، فالتعيين هنا تجميع مباشر لدرجات التقدير الخمس:
+        /// ممتاز ← يفوق التوقعات، جيد جداً أو جيد ← يمتلك المهارات، مقبول ← يحتاج دعم، دون المستوى ← لم يتقن.
+        /// </summary>
+        public static string BandOf(string level) => level switch
+        {
+            Excellent => ExceedsExpectations,
+            VeryGood or Good => HasSkills,
+            Acceptable => NeedsSupport,
+            Fail => NotMastered,
+            _ => ""
+        };
 
         /// <summary>الإجراء المقابل للتقدير كما في الشيتات (EC1/EC2 في "شيت نصف").</summary>
         public static string ProcedureOf(string level, bool passFail)

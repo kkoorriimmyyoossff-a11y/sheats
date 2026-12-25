@@ -17,6 +17,22 @@ namespace Kontrol.Core
         public string FinalDecision = "";
     }
 
+    /// <summary>عدّات مستويات مادة واحدة في إحصاء مستويات المواد.</summary>
+    public sealed class SubjectLevelStat
+    {
+        public Subject Subject;
+        /// <summary>الدين والأنشطة: تصنيف اجتاز/لم يجتز بدل مستويات التقدير.</summary>
+        public bool PassFail;
+        public int Present;
+        public int Absent;
+        public int Exceeds;
+        public int HasSkills;
+        public int NeedsSupport;
+        public int NotMastered;
+        public int Passed;
+        public int NotPassed;
+    }
+
     public static class Results
     {
         public static List<ResultRow> Build(Database db, int grade, Period period)
@@ -63,6 +79,43 @@ namespace Kontrol.Core
             }).ToList();
             GradeEngine.Rank(rows.Select(r => r.Result));
             return rows;
+        }
+
+        /// <summary>
+        /// عدّ مستويات كل مادة كما في "احصاء مواد نصف/اخر": تُستبعد النتائج غير المكتملة الرصد،
+        /// ويُحسب الغائب من التقدير "غ". الدين والأنشطة بتصنيف اجتاز/لم يجتز/غ كما في الإكسل.
+        /// </summary>
+        public static List<SubjectLevelStat> CountSubjectLevels(int grade, IReadOnlyList<ResultRow> rows, SchoolInfo school = null, IReadOnlyList<SubjectConfig> configs = null)
+        {
+            var result = new List<SubjectLevelStat>();
+            foreach (var subject in Grades.DisplaySubjects(grade, school, configs))
+            {
+                var stat = new SubjectLevelStat
+                {
+                    Subject = subject,
+                    PassFail = subject.Kind == SubjectKind.Religion || subject.Kind == SubjectKind.Activity
+                };
+                foreach (var row in rows)
+                {
+                    var s = Grades.FindResult(row.Result, subject);
+                    if (s == null || !s.Complete) continue;
+                    if (s.Level == Levels.Absent || s.Score.IsAbsent) { stat.Absent++; continue; }
+                    stat.Present++;
+                    if (stat.PassFail)
+                    {
+                        if (s.Level == Levels.Passed) stat.Passed++; else stat.NotPassed++;
+                    }
+                    else switch (Levels.BandOf(s.Level))
+                    {
+                        case Levels.ExceedsExpectations: stat.Exceeds++; break;
+                        case Levels.HasSkills: stat.HasSkills++; break;
+                        case Levels.NeedsSupport: stat.NeedsSupport++; break;
+                        case Levels.NotMastered: stat.NotMastered++; break;
+                    }
+                }
+                result.Add(stat);
+            }
+            return result;
         }
 
         /// <summary>

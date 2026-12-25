@@ -287,7 +287,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             if (d.Absent) return Levels.Absent;
             return PassFail(s)
                 ? (d.Value < s.Subject.PassMark ? Levels.NotPassed : Levels.Passed)
-                : Levels.Of(d.Value, 100m);
+                : Levels.Of(d.Value, s.Subject.MaxTotal);
         }
 
         private static string MidProcedure(SubjectResult s, bool practical) =>
@@ -317,9 +317,9 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 return y.Avg < s.Subject.PassMark ? Levels.NotPassed : Levels.Passed;
             if (s.Second.Exam.IsAbsent) return Levels.Absent;
             if (s.Subject.Kind == SubjectKind.Religion)
-                return s.First.Exam.IsAbsent || s.Second.Exam.Value < 18m || y.Avg < 70m ? Levels.NotPassed : Levels.Passed;
-            if (s.First.Exam.IsAbsent || s.Second.Exam.Value < 18m) return Levels.Fail;
-            return Levels.Of(y.Avg, 100m);
+                return s.First.Exam.IsAbsent || s.Second.Exam.Value < s.Subject.MaxTotal * 0.18m || y.Avg < s.Subject.PassMark ? Levels.NotPassed : Levels.Passed;
+            if (s.First.Exam.IsAbsent || s.Second.Exam.Value < s.Subject.MaxTotal * 0.18m) return Levels.Fail;
+            return Levels.Of(y.Avg, s.Subject.MaxTotal);
         }
 
         private static string YearProcedure(SubjectResult s) =>
@@ -592,9 +592,114 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             return cols;
         }
 
+        /// <summary>ترتيب مواد الشهادة: الأساسية ← الدينية ← غير المضافة ← الأنشطة ← المستوى.</summary>
+        private static int CertificateGroup(SubjectResult s)
+        {
+            if (s.Subject.Kind == SubjectKind.Core) return 0;
+            if (s.Subject.Kind == SubjectKind.Religion) return 1;
+            if (s.Subject.Key == "level1" || s.Subject.Key == "level2") return 4;
+            if (s.Subject.Kind == SubjectKind.Activity) return 3;
+            return 2;
+        }
+
+        private static readonly (int Group, string Title)[] CertificateGroups =
+        {
+            (0, "مواد أساسية مضافة للمجموع"),
+            (1, "التربية الدينية"),
+            (2, "مواد غير مضافة للمجموع"),
+            (3, "الأنشطة"),
+            (4, "مواد المستوى")
+        };
+
+        private static string CertValue(Mark m, decimal max) =>
+            m.IsAbsent ? "غ" : m.IsNumber ? $"{m} / {FmtMax(max)}" : "—";
+
+        /// <summary>
+        /// جدول شهادة تلميذ واحد كما في "شهادات نصف (2)" و"شهادات اخر" بالإكسل: بنصف العام تفصيل
+        /// أعمال السنة/الامتحان لكل مادة، وبآخر العام درجة كل فصل والمتوسط النهائي، مع التقدير والإجراء.
+        /// </summary>
+        private static void CertificateTable(IContainer container, Period period, ResultRow row, bool showPractical)
+        {
+            var mid = period == Period.MidYear;
+            var titles = new List<string> { "المادة" };
+            var widths = new List<float> { 3f };
+            if (mid)
+            {
+                titles.Add("أعمال السنة"); widths.Add(1.2f);
+                if (showPractical) { titles.Add("عملى"); widths.Add(0.9f); }
+                titles.Add("الامتحان"); widths.Add(1.2f);
+            }
+            else
+            {
+                titles.Add("نصف العام"); widths.Add(1.2f);
+                titles.Add("آخر العام"); widths.Add(1.2f);
+            }
+            titles.Add("الدرجة"); widths.Add(1.3f);
+            titles.Add("التقدير"); widths.Add(1.5f);
+            titles.Add("الإجراء"); widths.Add(1.7f);
+
+            container.Table(table =>
+            {
+                table.ColumnsDefinition(d => { foreach (var w in widths) d.RelativeColumn(w); });
+                table.Header(h =>
+                {
+                    foreach (var t in titles) h.Cell().Element(HeadCell).Text(t).FontColor(Colors.White).Bold();
+                });
+                var shadeIndex = 0;
+                foreach (var (group, groupTitle) in CertificateGroups)
+                {
+                    var subjects = row.Result.Subjects.Where(s => CertificateGroup(s) == group).ToList();
+                    if (subjects.Count == 0) continue;
+                    table.Cell().ColumnSpan((uint)titles.Count)
+                        .Element(c => c.Background(Light).Border(0.5f).BorderColor(Colors.Grey.Lighten1).Padding(5))
+                        .AlignRight().Text(groupTitle).Bold().FontColor(Primary);
+                    foreach (var s in subjects)
+                    {
+                        var shade = shadeIndex++ % 2 == 1;
+                        void AddCell(string text) =>
+                            table.Cell().ShowEntire().Element(c => Cell(c, shade)).Text(text);
+                        var max = s.Subject.MaxTotal;
+                        if (mid)
+                        {
+                            AddCell(s.Subject.Name);
+                            if (s.Subject.HasExam)
+                            {
+                                AddCell(CertValue(s.First.CourseworkShown, max * 0.4m));
+                                if (showPractical) AddCell(s.Subject.Key == "science" ? CertValue(s.First.Practical, 6m) : "—");
+                                AddCell(CertValue(s.First.Exam, max * 0.6m));
+                            }
+                            else
+                            {
+                                AddCell("—");
+                                if (showPractical) AddCell("—");
+                                AddCell("—");
+                            }
+                        }
+                        else
+                        {
+                            AddCell(s.Subject.Name);
+                            AddCell(CertValue(s.First.Total, max));
+                            AddCell(CertValue(s.Second.Total, max));
+                        }
+                        AddCell(s.Complete ? CertValue(s.Score, max) : "—");
+                        AddCell(s.Complete ? s.Level : "لم يرصد");
+                        AddCell(s.Complete ? s.Procedure : "");
+                    }
+                }
+            });
+        }
+
+        /// <summary>
+        /// شهادات التلاميذ كما في "شهادات نصف/اخر" بالإكسل: لكل تلميذ جدول بمواد مرتبة
+        /// (أساسية ← دينية ← غير مضافة ← أنشطة ← مستوى) ونهايات عظمى فعلية لكل مادة،
+        /// ثم المجموع بالحروف والنسبة والنتيجة وتوقيعات مسئول الحاسب ورئيس الكنترول والمدير.
+        /// </summary>
         public static IDocument Certificates(SchoolInfo school, int grade, Period period, IReadOnlyList<ResultRow> rows) =>
             Document(school, $"شهادة {PeriodName(period)} - {Grades.Name(grade)}", PageSizes.A4, column =>
             {
+                // عمود عملى العلوم يظهر فقط عند رصد عملى فعلياً (علوم نصف العام 4–6) كما في الشيت
+                var showPractical = period == Period.MidYear &&
+                    rows.Any(r => r.Result.Subjects.Any(s => s.Subject.Key == "science" && s.First.Practical.IsNumber));
                 for (var i = 0; i < rows.Count; i++)
                 {
                     var row = rows[i];
@@ -611,19 +716,13 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                         if (r.AttendancePercent.HasValue) extra.Add("نسبة الحضور: " + Percent(r.AttendancePercent.Value));
                         if (extra.Count > 0) c.Item().Text(string.Join("    |    ", extra));
                     });
-                    column.Item().PaddingTop(12).Element(e => Table(e,
-                        new[] { ("المادة", 3f), ("الدرجة", 1.2f), ("النهاية العظمى", 1.2f), ("التقدير", 1.6f), ("الإجراء", 1.8f) },
-                        r.Subjects.Select(s => new[]
-                        {
-                            s.Subject.Name, s.Complete ? s.Score.ToString() : "—", "100",
-                            s.Complete ? s.Level : "لم يرصد", s.Complete ? s.Procedure : ""
-                        })));
+                    column.Item().PaddingTop(12).Element(e => CertificateTable(e, period, row, showPractical));
                     column.Item().PaddingTop(12).Border(1.5f).BorderColor(Primary).Padding(10).Column(x =>
                     {
                         x.Item().Row(y =>
                         {
-                            y.RelativeItem().Text($"المجموع: {r.Total} من {r.TotalMax:0}").FontSize(13).Bold();
-                            y.RelativeItem().AlignCenter().Text("التقدير: " + r.TotalLevel).FontSize(13).Bold();
+                            y.RelativeItem().Text($"المجموع: {r.Total} من {FmtMax(r.TotalMax)}").FontSize(13).Bold();
+                            y.RelativeItem().AlignCenter().Text("التقدير العام: " + r.TotalLevel).FontSize(13).Bold();
                             y.RelativeItem().AlignCenter().Text("النتيجة: " + r.OutcomeText).FontSize(13).Bold().FontColor(Primary);
                         });
                         if (r.Total.IsNumber)
@@ -633,6 +732,9 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                         }
                         if (row.FinalDecision != "") x.Item().PaddingTop(4).Text("القرار النهائي: " + row.FinalDecision).Bold();
                     });
+                    if (period != Period.MidYear)
+                        column.Item().PaddingTop(8).Text(
+                            "شرط النجاح: الحصول على 50٪ على الأقل من مجموع الترمين، و30٪ على الأقل من درجة الامتحان التحريري آخر العام، ونسبة حضور 70٪ على الأقل.").FontSize(9);
                     if (r.Outcome == Outcome.SecondRound || r.Outcome == Outcome.Remedial)
                         column.Item().PaddingTop(8).Text(r.AttendanceFailed && !r.FailedSubjects.Any()
                             ? "السبب: عدم تحقيق نسبة الحضور"
@@ -669,16 +771,16 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                         $"بالكشف في سجلات المدرسة وُجد أن التلميذ مقيد بالمدرسة بال{Grades.Name(grade)}، وبيان نتيجته ({PeriodName(period)}) كالآتي:");
                     column.Item().PaddingTop(10).Element(e => Table(e,
                         new[] { ("المادة", 3f), ("الدرجة", 1.2f), ("النهاية العظمى", 1.2f), ("التقدير", 1.6f), ("الإجراء", 1.8f) },
-                        r.Subjects.Select(s => new[]
+                        r.Subjects.OrderBy(s => CertificateGroup(s)).Select(s => new[]
                         {
-                            s.Subject.Name, s.Complete ? s.Score.ToString() : "—", "100",
+                            s.Subject.Name, s.Complete ? s.Score.ToString() : "—", FmtMax(s.Subject.MaxTotal),
                             s.Complete ? s.Level : "لم يرصد", s.Complete ? s.Procedure : ""
                         })));
                     column.Item().PaddingTop(12).Border(1.5f).BorderColor(Primary).Padding(10).Column(x =>
                     {
                         x.Item().Row(y =>
                         {
-                            y.RelativeItem().Text($"المجموع: {r.Total} من {r.TotalMax:0}").FontSize(13).Bold();
+                            y.RelativeItem().Text($"المجموع: {r.Total} من {FmtMax(r.TotalMax)}").FontSize(13).Bold();
                             y.RelativeItem().AlignCenter().Text("التقدير: " + r.TotalLevel).FontSize(13).Bold();
                         });
                         if (r.Total.IsNumber)
@@ -838,7 +940,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             {
                 var subjects = Grades.DisplaySubjects(grade, school);
                 column.Item().PaddingTop(10).Element(c => Table(c,
-                    new[] { ("المادة", 2.6f), ("مقيدون", 1f), ("غائب في الامتحان", 1.4f), ("حاضر", 1f), ("ناجح في الامتحان (18 فأكثر)", 1.8f), ("نسبة نجاح الامتحان", 1.5f) },
+                    new[] { ("المادة", 2.6f), ("مقيدون", 1f), ("غائب في الامتحان", 1.4f), ("حاضر", 1f), ("ناجح في الامتحان (30٪ فأكثر)", 1.8f), ("نسبة نجاح الامتحان", 1.5f) },
                     subjects.Select(subject =>
                     {
                         var exams = rows.Select(r => Grades.FindResult(r.Result, subject))
@@ -846,7 +948,10 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                             .Select(s => (period == Period.MidYear ? s.First : s.Second).Exam).ToList();
                         var absent = exams.Count(e => e.IsAbsent);
                         var present = exams.Count(e => e.IsNumber);
-                        var passed = exams.Count(e => e.IsNumber && e.Value >= 18m); // بوابة امتحان 30% من 60 (الافتراضي)
+                        // بوابة الامتحان: 30% من درجة الامتحان (60% من النهاية العظمى الفعلية للمادة)
+                        var passed = rows.Select(r => Grades.FindResult(r.Result, subject))
+                            .Count(s2 => s2 != null && (period == Period.MidYear ? s2.First : s2.Second).Exam.IsNumber
+                                && (period == Period.MidYear ? s2.First : s2.Second).Exam.Value >= s2.Subject.MaxTotal * 0.18m);
                         return new[]
                         {
                             subject.Name, rows.Count.ToString(), absent.ToString(), present.ToString(), passed.ToString(),
@@ -917,5 +1022,88 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 }
                 NamedSignatures(column, school);
             });
+        /// <summary>
+        /// إحصاء مستويات المواد كما في "احصاء مواد نصف/اخر" بالإكسل: ملخص الصف (مقيدون/حاضرون/غائبون/
+        /// ناجحون) بنون وبنات، ثم لكل مادة عدد الحاضرين وتوزيع المستويات (يفوق التوقعات/يمتلك المهارات/
+        /// يحتاج دعم/لم يتقن/غ) مع النسب من الحاضرين، والدين والأنشطة بتصنيف اجتاز/لم يجتز/غ.
+        /// </summary>
+        public static IDocument SubjectLevels(SchoolInfo school, int grade, Period period, IReadOnlyList<ResultRow> rows, IReadOnlyList<SubjectConfig> configs = null) =>
+            Document(school, $"إحصاء مستويات المواد {PeriodName(period)} - {Grades.Name(grade)}", PageSizes.A4.Landscape(), column =>
+            {
+                string Pct(int n, int d) => d == 0 ? "—" : Percent(n * 100m / d);
+                string GenderCount(Func<ResultRow, bool> f, string gender) =>
+                    rows.Count(r => f(r) && (gender == "" || r.Student.Gender == gender)).ToString();
+                string GenderPct(Func<ResultRow, bool> f, string gender) =>
+                    Pct(rows.Count(r => f(r) && r.Student.Gender == gender),
+                        rows.Count(r => !r.Result.OverallAbsent && r.Student.Gender == gender));
+
+                column.Item().PaddingTop(10).Text("ملخص الصف").FontSize(13).Bold().FontColor(Primary);
+                column.Item().PaddingTop(6).Element(c => Table(c,
+                    new[] { ("البيان", 3.4f), ("بنون", 1.2f), ("بنات", 1.2f), ("جملة", 1.2f) },
+                    new[]
+                    {
+                        new[] { "مقيدون", GenderCount(r => true, "ذكر"), GenderCount(r => true, "أنثى"), rows.Count.ToString() },
+                        new[] { "حاضرون", GenderCount(r => !r.Result.OverallAbsent, "ذكر"), GenderCount(r => !r.Result.OverallAbsent, "أنثى"), rows.Count(r => !r.Result.OverallAbsent).ToString() },
+                        new[] { "غائبون", GenderCount(r => r.Result.OverallAbsent, "ذكر"), GenderCount(r => r.Result.OverallAbsent, "أنثى"), rows.Count(r => r.Result.OverallAbsent).ToString() },
+                        new[] { "ناجحون", GenderCount(r => r.Result.Outcome == Outcome.Passed, "ذكر"), GenderCount(r => r.Result.Outcome == Outcome.Passed, "أنثى"), rows.Count(r => r.Result.Outcome == Outcome.Passed).ToString() },
+                        new[] { "دور ثان / برنامج علاجي", GenderCount(r => r.Result.Outcome == Outcome.SecondRound || r.Result.Outcome == Outcome.Remedial, "ذكر"), GenderCount(r => r.Result.Outcome == Outcome.SecondRound || r.Result.Outcome == Outcome.Remedial, "أنثى"), rows.Count(r => r.Result.Outcome == Outcome.SecondRound || r.Result.Outcome == Outcome.Remedial).ToString() },
+                        new[] { "رصد غير مكتمل", GenderCount(r => r.Result.Outcome == Outcome.Incomplete, "ذكر"), GenderCount(r => r.Result.Outcome == Outcome.Incomplete, "أنثى"), rows.Count(r => r.Result.Outcome == Outcome.Incomplete).ToString() },
+                        new[] { "نسبة النجاح ٪", GenderPct(r => r.Result.Outcome == Outcome.Passed, "ذكر"), GenderPct(r => r.Result.Outcome == Outcome.Passed, "أنثى"), Pct(rows.Count(r => r.Result.Outcome == Outcome.Passed), rows.Count(r => !r.Result.OverallAbsent)) }
+                    }));
+
+                var stats = Results.CountSubjectLevels(grade, rows, school, configs);
+                var levelStats = stats.Where(s => !s.PassFail).ToList();
+                if (levelStats.Count > 0)
+                {
+                    column.Item().PaddingTop(14).Text("إحصاء مستويات المواد").FontSize(13).Bold().FontColor(Primary);
+                    column.Item().PaddingTop(6).Element(c => Table(c,
+                        new[]
+                        {
+                            ("المادة", 2.2f), ("عدد الحاضرين", 1.1f),
+                            ("يفوق التوقعات", 1.2f), ("٪", 0.8f),
+                            ("يمتلك المهارات", 1.2f), ("٪", 0.8f),
+                            ("يحتاج دعم", 1.1f), ("٪", 0.8f),
+                            ("لم يتقن", 1.1f), ("٪", 0.8f),
+                            ("غ", 0.8f), ("النسبة ٪ (يحتاج دعم فأعلى)", 1.5f)
+                        },
+                        levelStats.Select(s => new[]
+                        {
+                            s.Subject.Name, s.Present.ToString(),
+                            s.Exceeds.ToString(), Pct(s.Exceeds, s.Present),
+                            s.HasSkills.ToString(), Pct(s.HasSkills, s.Present),
+                            s.NeedsSupport.ToString(), Pct(s.NeedsSupport, s.Present),
+                            s.NotMastered.ToString(), Pct(s.NotMastered, s.Present),
+                            s.Absent.ToString(),
+                            Pct(s.Exceeds + s.HasSkills + s.NeedsSupport, s.Present)
+                        })));
+                }
+
+                var passFailStats = stats.Where(s => s.PassFail).ToList();
+                if (passFailStats.Count > 0)
+                {
+                    column.Item().PaddingTop(14).Text("الدين والأنشطة (اجتاز / لم يجتز)").FontSize(13).Bold().FontColor(Primary);
+                    column.Item().PaddingTop(6).Element(c => Table(c,
+                        new[]
+                        {
+                            ("المادة", 2.6f), ("عدد الحاضرين", 1.2f),
+                            ("اجتاز", 1.2f), ("٪", 0.9f),
+                            ("لم يجتز", 1.2f), ("٪", 0.9f), ("غ", 0.9f)
+                        },
+                        passFailStats.Select(s => new[]
+                        {
+                            s.Subject.Name, s.Present.ToString(),
+                            s.Passed.ToString(), Pct(s.Passed, s.Present),
+                            s.NotPassed.ToString(), Pct(s.NotPassed, s.Present),
+                            s.Absent.ToString()
+                        })));
+                }
+
+                column.Item().PaddingTop(10).Text(
+                    "ملاحظة: تصنيف المستويات من تقدير المادة في الشيت (ممتاز ← يفوق التوقعات، جيد جداً أو جيد ← يمتلك المهارات، " +
+                    "مقبول ← يحتاج دعم، دون المستوى ← لم يتقن)، والنسب محسوبة من عدد الحاضرين في كل مادة، " +
+                    "وتُستبعد المواد غير مكتملة الرصد من العدّ.").FontSize(9);
+                NamedSignatures(column, school);
+            });
+
     }
 }
