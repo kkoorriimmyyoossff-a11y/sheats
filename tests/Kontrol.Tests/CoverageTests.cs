@@ -226,5 +226,88 @@ namespace Kontrol.Tests
                 Assert.False(db.Absences(Grade).ContainsKey((student.Id, 1)));
             }
         }
+
+        [Fact]
+        public void StudentImportSectionsSetStatusAndSkipHeaders()
+        {
+            var path = Path.Combine(Temp.Folder(), "sections.xlsx");
+            using (var book = new ClosedXML.Excel.XLWorkbook())
+            {
+                var sheet = book.Worksheets.Add("بيانات");
+                sheet.RightToLeft = true;
+                sheet.Cell(1, 1).Value = "بيانات تلاميذ الصف الرابع الابتدائي";
+                var headers = new[] { "الاسم", "الرقم القومي", "الفصل", "الديانة", "حالة القيد" };
+                for (var c = 0; c < headers.Length; c++) sheet.Cell(2, c + 1).Value = headers[c];
+                void Row(int r, string name, string status = "")
+                {
+                    sheet.Cell(r, 1).Value = name;
+                    if (status != "") sheet.Cell(r, 5).Value = status;
+                }
+                Row(3, "الطلاب المنقولون");
+                Row(4, "تلميذ منقول أ");
+                Row(5, "الطلاب المحولون");
+                Row(6, "تلميذ محول ب");
+                Row(7, "تلميذ صريح الحالة", "مستجد");
+                Row(8, "الطلاب المستجدون");
+                Row(9, "تلميذ مستجد ج");
+                book.SaveAs(path);
+            }
+            var students = ExcelIO.ReadStudents(path, 4);
+            Assert.Equal(4, students.Count); // عناوين الأقسام ليست تلاميذ ولا تأخذ ترتيباً
+            Assert.Equal("منقول", students[0].Status);
+            Assert.Equal("محول", students[1].Status);
+            Assert.Equal("مستجد", students[2].Status); // الحالة الصريحة في العمود تتقدم على القسم
+            Assert.Equal("مستجد", students[3].Status);
+        }
+
+        [Fact]
+        public void MarksImportRejectsWrongSubject()
+        {
+            using (var db = Setup(out var school))
+            {
+                var arabic = Grades.Find(Grade, "arabic", school);
+                var path = Path.Combine(Temp.Folder(), "arabic.xlsx");
+                ExcelIO.WriteMarksTemplate(db, Grade, arabic, 1, path);
+                var ex = Assert.Throws<InvalidOperationException>(() => ExcelIO.ImportMarks(db, path, "math"));
+                Assert.Contains("المادة في الملف هي (اللغة العربية)", ex.Message);
+                // وبالمادة الصحيحة المقصودة يُستورد طبيعياً
+                Assert.True(ExcelIO.ImportMarks(db, path, "arabic") > 0);
+            }
+        }
+
+        [Fact]
+        public void EntryParserAcceptsOnlyNumbersAbsentOrPassFail()
+        {
+            Assert.True(Mark.TryParseEntry("اجتاز", 5m, out var ok, out _) && ok.Value == 5m);
+            Assert.True(Mark.TryParseEntry("لم يجتز", 5m, out var no, out _) && no.Value == 0m);
+            Assert.True(Mark.TryParseEntry("غ", 5m, out var abs, out _) && abs.IsAbsent);
+            Assert.True(Mark.TryParseEntry("3.5", 5m, out var num, out _) && num.Value == 3.5m);
+            Assert.False(Mark.TryParseEntry("ممتاز", 5m, out _, out _));
+            Assert.False(Mark.TryParseEntry("7", 5m, out _, out _));
+            Assert.False(Mark.TryParseEntry("خمسة", 5m, out _, out _));
+        }
+
+        [Fact]
+        public void SchoolWideSeatDistributionIsUniqueAndUnmixed()
+        {
+            using (var db = new Database(Path.Combine(Temp.Folder(), "k.db")))
+            {
+                db.School = new SchoolInfo { Year = "2026/2027" };
+                Student Mk(int grade, string name)
+                {
+                    var s = new Student { Grade = grade, Name = name, Religion = "مسلم", Status = "منقول" };
+                    db.Save(s);
+                    return s;
+                }
+                Mk(1, "أحمد أولى"); Mk(1, "بكر أولى"); Mk(1, "تامر أولى");
+                Mk(2, "خالد ثانية"); Mk(2, "سالم ثانية");
+                db.AssignSeatsAll(100, 2, "عام");
+                var all = db.Students(1).Concat(db.Students(2)).ToList();
+                Assert.Equal(5, all.Select(s => s.SeatNumber).Distinct().Count()); // أرقام وحيدة لا تتكرر بين الصفوف
+                Assert.Equal(new[] { 100, 101, 102, 103, 104 }, all.Select(s => s.SeatNumber).OrderBy(n => n).ToArray());
+                // لا لجنة تجمع صفين مختلفين أبداً (لا تختلط التخت)
+                Assert.All(all.GroupBy(s => s.Committee), g => Assert.Single(g.Select(s => s.Grade).Distinct()));
+            }
+        }
     }
 }

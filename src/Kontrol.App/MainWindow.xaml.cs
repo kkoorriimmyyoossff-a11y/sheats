@@ -214,6 +214,13 @@ namespace Kontrol.App
                 Notify($"تمت إضافة {added} تلميذ، وتخطي {skipped} مكرر");
                 LoadStudents();
             });
+            Click(StudentsTemplate, () =>
+            {
+                var path = Ui.SavePath($"قالب تلاميذ {Grades.Name(Grade)}.xlsx", ExcelFilter);
+                if (path == null) return;
+                ExcelIO.WriteStudentsTemplate(Grade, path);
+                Ui.Open(path);
+            });
             Click(ExportStudents, () =>
             {
                 var grade = Grade;
@@ -287,7 +294,7 @@ namespace Kontrol.App
                 var path = Ui.OpenPath(ExcelFilter);
                 if (path == null) return;
                 _db.AutoBackup("قبل-استيراد-الرصد");
-                Notify($"تم استيراد رصد {ExcelIO.ImportMarks(_db, path)} تلميذ");
+                Notify($"تم استيراد رصد {ExcelIO.ImportMarks(_db, path, _markContext.Subject?.Key)} تلميذ");
                 ReloadMarks();
             });
 
@@ -328,6 +335,15 @@ namespace Kontrol.App
                 _db.AssignSeats(grade, start, size, (string)SeatOrder.SelectedItem);
                 LoadSeats();
                 Notify("تم توزيع أرقام الجلوس");
+            });
+            Click(AssignSeatsAll, () =>
+            {
+                if (!int.TryParse(Mark.NormalizeDigits(SeatStart.Text), out var start) || !int.TryParse(Mark.NormalizeDigits(SeatSize.Text), out var size))
+                { Ui.Error("أدخل أرقاماً صحيحة"); return; }
+                if (!Ui.Confirm("سيُعاد توزيع أرقام الجلوس على المدرسة كلها بأرقام وحيدة ولجان لا تخلط الصفوف. متابعة؟")) return;
+                _db.AssignSeatsAll(start, size, (string)SeatOrder.SelectedItem);
+                LoadSeats();
+                Notify("تم التوزيع الموحّد لأرقام الجلوس");
             });
             Click(PdfLabels, () => ExportPdf("أرقام الجلوس", Pdf.SeatLabels(_db.School, Grade, SeatedStudents())));
             Click(PdfCommittees, () => ExportPdf("كشوف المناداة", Pdf.CommitteeList(_db.School, Grade, SeatedStudents())));
@@ -372,6 +388,12 @@ namespace Kontrol.App
             {
                 var password = Ui.AskPassword("سيتم مسح كل التلاميذ والدرجات. أدخل كلمة السر للتأكيد:");
                 if (password == null) return;
+                if (!Core.Password.Verify(password, _db.Get("password"))) { Ui.Error("كلمة السر خاطئة"); return; }
+                if (Ui.Confirm("هل تريد حفظ نسخة احتياطية من البيانات الحالية قبل المسح؟"))
+                {
+                    var backup = Ui.SavePath($"نسخة-قبل-المسح-{DateTime.Now:yyyyMMdd-HHmm}.ctlbak", "نسخة احتياطية|*.ctlbak");
+                    if (backup != null) { _db.BackupTo(backup); _db.Log("نسخة احتياطية قبل مسح كل البيانات"); }
+                }
                 if (!_db.WipeAll(password)) { Ui.Error("كلمة السر خاطئة"); return; }
                 _marks = null;
                 Notify("تم المسح. توجد نسخة احتياطية تلقائية في مجلد النسخ.");

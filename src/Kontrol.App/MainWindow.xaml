@@ -318,6 +318,7 @@
                                             <ListBox x:Name="SeatOrder" Style="{StaticResource Segmented}"/>
                                         </StackPanel>
                                         <Button x:Name="AssignSeats" Content="توزيع الأرقام" Style="{StaticResource AccentButton}" VerticalAlignment="Bottom"/>
+                                        <Button x:Name="AssignSeatsAll" Content="توزيع موحّد للمدرسة" VerticalAlignment="Bottom"/>
                                     </WrapPanel>
                                 </DockPanel>
                             </Border>

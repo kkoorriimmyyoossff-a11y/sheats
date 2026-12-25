@@ -196,6 +196,34 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);");
             Log($"توزيع أرقام الجلوس: {Grades.Name(grade)} من {start}، {perCommittee} في اللجنة");
         }
 
+        /// <summary>توزيع موحّد لكل المدرسة: أرقام جلوس وحيدة لا تتكرر بين الصفوف، ولجنة لا تجمع صفين مختلفين أبداً (لا تختلط التخت بين الصفوف).</summary>
+        public void AssignSeatsAll(int start, int perCommittee, string order)
+        {
+            if (start < 1 || perCommittee < 1) throw new ArgumentException("أدخل أرقاماً موجبة");
+            var comparer = StringComparer.Create(new CultureInfo("ar-EG"), false);
+            var byGrade = Enumerable.Range(1, 6).Select(g => Students(g)
+                .OrderBy(s => order == "بنين" ? (s.Gender == "ذكر" ? 0 : 1) : order == "بنات" ? (s.Gender == "أنثى" ? 0 : 1) : 0)
+                .ThenBy(s => s.Name, comparer).ToList()).ToList();
+            Transaction(() =>
+            {
+                var seat = start;
+                var committee = 1;
+                var inCommittee = 0;
+                foreach (var list in byGrade)
+                {
+                    if (list.Count == 0) continue;
+                    if (inCommittee > 0) { committee++; inCommittee = 0; } // صف جديد = لجنة جديدة: لا خلط بين الصفوف في التختة
+                    foreach (var s in list)
+                    {
+                        if (inCommittee >= perCommittee) { committee++; inCommittee = 0; }
+                        Exec("UPDATE students SET seat=$0, committee=$1 WHERE id=$2", seat++, committee, s.Id);
+                        inCommittee++;
+                    }
+                }
+            });
+            Log($"توزيع أرقام الجلوس الموحّد للمدرسة من {start}، {perCommittee} في اللجنة (بلا خلط صفوف)");
+        }
+
         public void BackupTo(string destination)
         {
             if (string.Equals(Path.GetFullPath(destination), Path.GetFullPath(FilePath), StringComparison.OrdinalIgnoreCase))
