@@ -49,6 +49,7 @@ namespace Kontrol.Tests
             using (var db = Demo())
             {
                 var rows = Results.Build(db, 4, Period.Annual);
+                var rowsMid = Results.Build(db, 4, Period.MidYear);
                 var school = db.School;
                 var students = db.Students(4);
                 var documents = new (string, IDocument)[]
