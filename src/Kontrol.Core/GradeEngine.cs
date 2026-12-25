@@ -134,7 +134,10 @@ namespace Kontrol.Core
         public const decimal FinalExamMinimum = 18m; // 30% من 60
         public const decimal AttendanceMinimum = 70m;
 
-        public static TermScore Term(Subject subject, ScoreSet scores, int term)
+        public static TermScore Term(Subject subject, ScoreSet scores, int term) => Term(subject, scores, term, true);
+
+        /// <param name="includePractical">عملى العلوم يدخل في نصف العام فقط؛ آخر العام يحسبه من ملف التقييم مباشرة.</param>
+        public static TermScore Term(Subject subject, ScoreSet scores, int term, bool includePractical)
         {
             var t = new TermScore();
             if (!subject.HasExam)
@@ -157,8 +160,8 @@ namespace Kontrol.Core
             t.Exam = scores[subject.Key, term, Components.Exam];
             t.Total = Sum(t.Coursework, t.Exam);
             // عملى العلوم في نصف العام (4–6): خانة AE في "شيت نصف" داخلة في SUM(AD:AF)، من 6 درجات.
-            // في "شيت اخر" أعمدة العملى بلا معادلات ولا تدخل في المتوسط، لذا لا عملى إلا ترم 1.
-            if (subject.Key == "science" && term == 1)
+            // في "شيت اخر" أعمدة العملى بلا معادلات ولا تدخل في المتوسط (يُحسب من ملف التقييم مباشرة).
+            if (includePractical && subject.Key == "science" && term == 1)
             {
                 var practical = scores[subject.Key, term, Components.Practical];
                 t.Total = t.Coursework.IsAbsent && t.Exam.IsAbsent ? Mark.Absent
@@ -217,8 +220,8 @@ namespace Kontrol.Core
             var result = StudentResultShell(grade, attendancePercent);
             foreach (var subject in Grades.SubjectsFor(grade, school, religion))
             {
-                var first = Term(subject, scores, 1);
-                var second = Term(subject, scores, 2);
+                var first = Term(subject, scores, 1, false);
+                var second = Term(subject, scores, 2, false);
                 var r = new SubjectResult
                 {
                     Subject = subject, First = first, Second = second,
