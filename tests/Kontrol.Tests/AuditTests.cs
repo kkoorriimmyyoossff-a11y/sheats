@@ -220,9 +220,9 @@ namespace Kontrol.Tests
                             var absentAll = i == 2 && subject.HasExam;
                             if (subject.HasExam)
                             {
-                                db.SetMark(s.Id, subject.Key, term, absentAll ? Mark.Absent : Mark.Of(35),
+                                db.SetMark(s.Id, subject.Key, term, Components.Total, absentAll ? Mark.Absent : Mark.Of(35));
+                                db.SetMark(s.Id, subject.Key, term, Components.Exam,
                                     absentAll ? Mark.Absent : Mark.Of(i == 1 && subject.Key == "science" && term == 2 ? 5 : 50));
-                                if (absentAll) db.SetMark(s.Id, subject.Key, term, Components.Total, Mark.Absent);
                             }
                             else db.SetMark(s.Id, subject.Key, term, Components.Total, Mark.Of(absentAll ? 0 : 80));
                         }
@@ -236,7 +236,7 @@ namespace Kontrol.Tests
                     second.Single(r => r.Student.Name == names[1]).FinalDecision);
                 Assert.Equal("موقوف قيده", second.Single(r => r.Student.Name == names[2]).FinalDecision);
 
-                var documents = new (string, QuestPDF.Fluent.IDocument)[]
+                var documents = new (string, IDocument)[]
                 {
                     ("statement", Pdf.SuccessStatement(school, 6, Period.Annual, annual)),
                     ("statement2", Pdf.SuccessStatement(school, 6, Period.SecondRound, second)),
