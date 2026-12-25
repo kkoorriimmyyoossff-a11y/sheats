@@ -592,7 +592,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             return cols;
         }
 
-        /// <summary>ترتيب مواد الشهادة: الأساسية ← الدينية ← غير المضافة ← الأنشطة ← المستوى.</summary>
+        /// <summary>ترتيب مواد الشهادة: الأساسية ← الدينية ← غير المضافة ← الأنشطة ← المستوى (ثابتة الاختبار الآلي على العدّات والترتيب).</summary>
         private static int CertificateGroup(SubjectResult s)
         {
             if (s.Subject.Kind == SubjectKind.Core) return 0;
