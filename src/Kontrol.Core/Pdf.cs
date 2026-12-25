@@ -846,7 +846,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                             .Select(s => (period == Period.MidYear ? s.First : s.Second).Exam).ToList();
                         var absent = exams.Count(e => e.IsAbsent);
                         var present = exams.Count(e => e.IsNumber);
-                        var passed = exams.Count(e => e.IsNumber && e.Value >= GradeEngine.FinalExamMinimum);
+                        var passed = exams.Count(e => e.IsNumber && e.Value >= 18m); // بوابة امتحان 30% من 60 (الافتراضي)
                         return new[]
                         {
                             subject.Name, rows.Count.ToString(), absent.ToString(), present.ToString(), passed.ToString(),
