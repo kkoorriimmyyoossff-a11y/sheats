@@ -118,10 +118,15 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);");
         }
 
         /// <summary>إعدادات مواد صف: الظهور في الرصد/الشيت والنهاية العظمى (تُحفظ في جدول الإعدادات).</summary>
+        /// <summary>إعدادات المواد على كامل البرنامج لكل الصفوف (تُحفظ تحت مفتاح عام واحد؛
+        /// بارامتر الصف باقٍ للتوافق مع مواضع الاستدعاء). قبل أول حفظ عام تُقرأ الإعدادات
+        /// القديمة الخاصة بأي صفٍّ ضُبطت سابقاً احتراماً لضبط المستخدم.</summary>
         public List<SubjectConfig> SubjectConfigs(int grade)
         {
             var result = new List<SubjectConfig>();
-            var raw = Get("subjectcfg" + grade);
+            var raw = Get("subjectcfg");
+            if (raw == "")
+                raw = Enumerable.Range(1, 6).Select(g => Get("subjectcfg" + g)).FirstOrDefault(x => x != "") ?? "";
             if (raw == "") return result;
             foreach (var part in raw.Split(';'))
             {
@@ -142,8 +147,8 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);");
         {
             var raw = string.Join(";", configs.Select(c =>
                 $"{c.Key},{(c.ShowEntry ? 1 : 0)},{(c.ShowSheet ? 1 : 0)},{c.MaxTotal.ToString(CultureInfo.InvariantCulture)}"));
-            Set("subjectcfg" + grade, raw);
-            Log($"إعدادات مواد {Grades.Name(grade)}");
+            Set("subjectcfg", raw);
+            Log("إعدادات المواد (كامل البرنامج)");
         }
 
         public List<Student> Students(int grade) => Query(

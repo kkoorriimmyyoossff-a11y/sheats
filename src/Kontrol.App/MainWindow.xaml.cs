@@ -805,12 +805,15 @@ namespace Kontrol.App
             var form = new StackPanel();
             form.Children.Add(fields);
             form.Children.Add(buttons);
-            // إعدادات المواد للصف الحالي: الظهور في الرصد والشيت وتعديل النهاية العظمى
+            // إعدادات المواد على كامل البرنامج: الظهور في الرصد والشيت وتعديل النهاية العظمى لكل الصفوف
             var subjPanel = new StackPanel { Margin = new Thickness(6, 14, 6, 0) };
-            subjPanel.Children.Add(new TextBlock { Text = $"إعدادات المواد — {Grades.Name(Grade)} (تُحفظ لكل صف على حدة)", FontWeight = FontWeights.Bold, FontSize = 14, Margin = new Thickness(4, 0, 4, 6) });
+            subjPanel.Children.Add(new TextBlock { Text = "إعدادات المواد (على كامل البرنامج — تُطبق على كل الصفوف)", FontWeight = FontWeights.Bold, FontSize = 14, Margin = new Thickness(4, 0, 4, 6) });
             var cfg0 = _db.SubjectConfigs(Grade).GroupBy(c => c.Key).ToDictionary(g => g.Key, g => g.First());
             var rowsCfg = new List<(SubjectConfig Cfg, CheckBox Entry, CheckBox Sheet, TextBox Max)>();
-            foreach (var s in Grades.SubjectsFor(Grade, school, null))
+            var allSubjects = Enumerable.Range(1, 6)
+                .SelectMany(g => Grades.SubjectsFor(g, school, null))
+                .GroupBy(s => s.Key).Select(g => g.First()).ToList();
+            foreach (var s in allSubjects)
             {
                 cfg0.TryGetValue(s.Key, out var c0);
                 var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 2, 4, 2) };
