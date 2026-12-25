@@ -37,7 +37,7 @@ namespace Kontrol.App
         /// <summary>تلاميذ الدور الثاني لكل مادة (نفس قواعد مواد الدور الثاني في المحرك).</summary>
         private Dictionary<string, HashSet<long>> SecondRoundStudents(int grade)
         {
-            var result = Grades.SubjectsFor(grade, _db.School, null).ToDictionary(s => s.Key, s => new HashSet<long>());
+            var result = Grades.ApplyConfig(Grades.SubjectsFor(grade, _db.School, null), _db.SubjectConfigs(grade)).ToDictionary(s => s.Key, s => new HashSet<long>());
             foreach (var row in Results.Build(_db, grade, Period.Annual).Where(r => r.Result.Outcome == Outcome.SecondRound))
                 foreach (var subject in GradeEngine.SecondRoundSubjects(row.Result))
                     if (result.TryGetValue(subject.Key, out var set)) set.Add(row.Student.Id);
@@ -59,7 +59,7 @@ namespace Kontrol.App
                 Name = name, Progress = total == 0 ? "" : $"{done}/{total}", Percent = total == 0 ? 0 : done * 100.0 / total
             };
 
-            var subjects = Grades.SubjectsFor(grade, _db.School, null);
+            var subjects = Grades.ApplyConfig(Grades.SubjectsFor(grade, _db.School, null), _db.SubjectConfigs(grade));
             var items = subjects.Select(subject =>
             {
                 var required = term == 3 ? students.Where(s => second[subject.Key].Contains(s.Id)).ToList() : students;
@@ -132,7 +132,7 @@ namespace Kontrol.App
             var grade = Grade;
             var term = MarkTerm.SelectedIndex + 1;
             var name = SelectedSubjectName;
-            var subject = Grades.SubjectsFor(grade, _db.School, null).FirstOrDefault(s => s.Name == name);
+            var subject = Grades.ApplyConfig(Grades.SubjectsFor(grade, _db.School, null), _db.SubjectConfigs(grade)).FirstOrDefault(s => s.Name == name);
             _markContext = (grade, term, subject);
             _secondRoundFilter = null;
 
@@ -258,7 +258,7 @@ namespace Kontrol.App
                     : key == Components.Practical ? "عملى" : key == Components.Exam ? "الامتحان" : detailed ? "أو المجموع\nمباشرة" : "أعمال السنة";
                 Add(key, $"{header}\n{max:0}", Share(), false, max);
             }
-            if (split) Add(SumColumn, "الإجمالي\n100", Share(), true, null);
+            if (split) Add(SumColumn, $"الإجمالي\n{subject.MaxTotal.ToString("0.##", CultureInfo.InvariantCulture)}", Share(), true, null);
         }
 
         /// <summary>الإجمالي بنفس قواعد محرك النتائج؛ يبقى فارغاً ما دام الرصد ناقصاً أو فيه خطأ.</summary>

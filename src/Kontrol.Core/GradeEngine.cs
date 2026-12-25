@@ -135,7 +135,6 @@ namespace Kontrol.Core
     /// </summary>
     public static class GradeEngine
     {
-        public const decimal FinalExamMinimum = 18m; // 30% من 60
         public const decimal AttendanceMinimum = 70m;
 
         public static TermScore Term(Subject subject, ScoreSet scores, int term) => Term(subject, scores, term, true);
@@ -189,10 +188,12 @@ namespace Kontrol.Core
         public static StudentResult MidYear(int grade, ScoreSet scores) => MidYear(grade, scores, null, "مسلم", null);
 
         /// <summary>نتيجة الفصل الدراسي الأول لتلميذ بعينه بديانته ومواد صفه الاختيارية ونسبة حضوره.</summary>
-        public static StudentResult MidYear(int grade, ScoreSet scores, SchoolInfo school, string religion, decimal? attendancePercent)
+        public static StudentResult MidYear(int grade, ScoreSet scores, SchoolInfo school, string religion, decimal? attendancePercent, IReadOnlyList<SubjectConfig> configs = null)
         {
             var result = StudentResultShell(grade, attendancePercent);
-            foreach (var subject in Grades.SubjectsFor(grade, school, religion))
+            var subjects = Grades.ApplyConfig(Grades.SubjectsFor(grade, school, religion), configs);
+            result.TotalMax = subjects.Where(s => s.Counted).Sum(s => s.MaxTotal);
+            foreach (var subject in subjects)
             {
                 var term = Term(subject, scores, 1);
                 var r = new SubjectResult { Subject = subject, First = term, Score = term.Total, Complete = term.Complete };
@@ -217,7 +218,7 @@ namespace Kontrol.Core
         {
             if (total.IsAbsent) return Levels.Absent;
             if (subject.Kind == SubjectKind.Core || subject.Kind == SubjectKind.Language)
-                return Levels.Of(total.Value, 100m);
+                return Levels.Of(total.Value, subject.MaxTotal);
             return total.Value < subject.PassMark ? Levels.NotPassed : Levels.Passed;
         }
 
@@ -226,10 +227,12 @@ namespace Kontrol.Core
             Annual(grade, scores, null, "مسلم", attendancePercent);
 
         /// <summary>نتيجة آخر العام لتلميذ بعينه بديانته ومواد صفه الاختيارية ونسبة حضوره (متوسط الترمين).</summary>
-        public static StudentResult Annual(int grade, ScoreSet scores, SchoolInfo school, string religion, decimal? attendancePercent)
+        public static StudentResult Annual(int grade, ScoreSet scores, SchoolInfo school, string religion, decimal? attendancePercent, IReadOnlyList<SubjectConfig> configs = null)
         {
             var result = StudentResultShell(grade, attendancePercent);
-            foreach (var subject in Grades.SubjectsFor(grade, school, religion))
+            var subjects = Grades.ApplyConfig(Grades.SubjectsFor(grade, school, religion), configs);
+            result.TotalMax = subjects.Where(s => s.Counted).Sum(s => s.MaxTotal);
+            foreach (var subject in subjects)
             {
                 var first = Term(subject, scores, 1, false);
                 var second = Term(subject, scores, 2, false);
@@ -269,11 +272,11 @@ namespace Kontrol.Core
             var fail = subject.Kind == SubjectKind.Religion ? Levels.NotPassed : Levels.Fail;
             if (r.Second.Exam.IsAbsent) return Levels.Absent;
             if (r.First.Exam.IsAbsent) return fail;
-            if (r.Second.Exam.Value < FinalExamMinimum) return fail;
+            if (r.Second.Exam.Value < subject.MaxTotal * 0.18m) return fail; // بوابة امتحان الترم الثاني: 30% من الامتحان
             if (r.Score.IsAbsent) return Levels.Absent;
             if (subject.Kind == SubjectKind.Religion)
                 return r.Score.Value < subject.PassMark ? Levels.NotPassed : Levels.Passed;
-            return Levels.Of(r.Score.Value, 100m);
+            return Levels.Of(r.Score.Value, subject.MaxTotal);
         }
 
         private static void Finish(StudentResult result, Outcome failure)

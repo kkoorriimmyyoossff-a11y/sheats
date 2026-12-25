@@ -112,6 +112,34 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);");
                 Set("secondRoundSeatStart", value.SecondRoundSeatStart.ToString());
                 Set("secondRoundDate", value.SecondRoundDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
             });
+
+        /// <summary>إعدادات مواد صف: الظهور في الرصد/الشيت والنهاية العظمى (تُحفظ في جدول الإعدادات).</summary>
+        public List<SubjectConfig> SubjectConfigs(int grade)
+        {
+            var result = new List<SubjectConfig>();
+            var raw = Get("subjectcfg" + grade);
+            if (raw == "") return result;
+            foreach (var part in raw.Split(';'))
+            {
+                var f = part.Split(',');
+                if (f.Length != 4) continue;
+                result.Add(new SubjectConfig
+                {
+                    Key = f[0],
+                    ShowEntry = f[1] == "1",
+                    ShowSheet = f[2] == "1",
+                    MaxTotal = decimal.TryParse(f[3], NumberStyles.Number, CultureInfo.InvariantCulture, out var m) ? m : 100m
+                });
+            }
+            return result;
+        }
+
+        public void SaveSubjectConfigs(int grade, IEnumerable<SubjectConfig> configs)
+        {
+            var raw = string.Join(";", configs.Select(c =>
+                $"{c.Key},{(c.ShowEntry ? 1 : 0)},{(c.ShowSheet ? 1 : 0)},{c.MaxTotal.ToString(CultureInfo.InvariantCulture)}"));
+            Set("subjectcfg" + grade, raw);
+            Log($"إعدادات مواد {Grades.Name(grade)}");
         }
 
         public List<Student> Students(int grade) => Query(

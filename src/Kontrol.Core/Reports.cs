@@ -24,6 +24,7 @@ namespace Kontrol.Core
             var scores = db.Scores(grade);
             var absences = db.Absences(grade);
             var school = db.School;
+            var configs = db.SubjectConfigs(grade);
             var days1 = school.SchoolDaysTerm1;
             var days2 = school.SchoolDaysTerm2;
             var totalDays = days1 + days2;
@@ -47,8 +48,8 @@ namespace Kontrol.Core
                 }
 
                 var result = period == Period.MidYear
-                    ? GradeEngine.MidYear(grade, set, school, s.Religion, attendance)
-                    : GradeEngine.Annual(grade, set, school, s.Religion, attendance);
+                    ? GradeEngine.MidYear(grade, set, school, s.Religion, attendance, configs)
+                    : GradeEngine.Annual(grade, set, school, s.Religion, attendance, configs);
                 var row = new ResultRow { Student = s, Result = result };
                 if (period != Period.MidYear)
                 {
@@ -82,7 +83,7 @@ namespace Kontrol.Core
                 s.Score = m;
                 s.Complete = true;
                 s.Level = m.IsAbsent ? Levels.Absent
-                    : s.Subject.Kind == SubjectKind.Core || s.Subject.Kind == SubjectKind.Language ? Levels.Of(m.Value, 100m)
+                    : s.Subject.Kind == SubjectKind.Core || s.Subject.Kind == SubjectKind.Language ? Levels.Of(m.Value, s.Subject.MaxTotal)
                     : m.Value < s.Subject.PassMark ? Levels.NotPassed : Levels.Passed;
                 s.Procedure = Levels.ProcedureOf(s.Level,
                     s.Subject.Kind == SubjectKind.Religion || s.Subject.Kind == SubjectKind.Activity);
@@ -92,21 +93,22 @@ namespace Kontrol.Core
                 : Outcome.Passed;
         }
 
-        public static DataTable ToTable(int grade, IEnumerable<ResultRow> rows, SchoolInfo school = null)
+        public static DataTable ToTable(int grade, IEnumerable<ResultRow> rows, SchoolInfo school = null, IReadOnlyList<SubjectConfig> configs = null)
         {
             var table = new DataTable();
             void Add(string name, string caption) => table.Columns.Add(name).Caption = caption;
             Add("seat", "رقم الجلوس");
             Add("name", "الاسم");
-            var display = Grades.DisplaySubjects(grade, school);
+            var display = Grades.DisplaySubjects(grade, school, configs);
+            var list = rows.ToList();
             foreach (var s in display) Add(s.Key, s.Name);
-            Add("total", $"المجموع\n{Grades.TotalMax(grade):0}");
+            Add("total", $"المجموع\n{(list.Count > 0 ? list[0].Result.TotalMax : Grades.TotalMax(grade)):0}");
             Add("level", "التقدير العام");
             Add("procedure", "الإجراء العام");
             Add("outcome", "النتيجة");
             Add("rank", "الترتيب");
             Add("notes", "ملاحظات");
-            foreach (var row in rows)
+            foreach (var row in list)
             {
                 var r = row.Result;
                 var values = new List<object> { row.Student.SeatNumber == 0 ? "" : row.Student.SeatNumber.ToString(), row.Student.Name };

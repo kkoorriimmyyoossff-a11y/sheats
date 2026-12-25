@@ -309,5 +309,40 @@ namespace Kontrol.Tests
                 Assert.All(all.GroupBy(s => s.Committee), g => Assert.Single(g.Select(s => s.Grade).Distinct()));
             }
         }
+
+        [Fact]
+        public void HiddenSubjectIsExcludedFromResultsAndTotals()
+        {
+            using (var db = Setup(out var school))
+            {
+                db.SaveSubjectConfigs(Grade, new[] { new SubjectConfig { Key = "social", ShowEntry = false } });
+                var rows = Results.Build(db, Grade, Period.Annual);
+                var ok = Row(rows, "ناجح كامل");
+                Assert.DoesNotContain(ok.Result.Subjects, s => s.Subject.Key == "social");
+                Assert.Equal(400m, ok.Result.TotalMax);
+                Assert.Equal(400m, ok.Result.Total.Value);
+                // الإعدادات محفوظة وقابلة للقراءة
+                Assert.False(db.SubjectConfigs(Grade).Single(c => c.Key == "social").ShowEntry);
+            }
+        }
+
+        [Fact]
+        public void MaxOverrideScalesComponentsAndLevels()
+        {
+            using (var db = Setup(out var school))
+            {
+                db.SaveSubjectConfigs(Grade, new[] { new SubjectConfig { Key = "arabic", MaxTotal = 200m } });
+                var arabic = Grades.Find(Grade, "arabic", school).WithMax(200m);
+                Assert.Equal(80m, Components.Max(arabic, 1, Components.Total));
+                Assert.Equal(120m, Components.Max(arabic, 1, Components.Exam));
+                Assert.Equal(10m, Components.Max(arabic, 1, "hw"));
+                Assert.Equal(100m, arabic.PassMark);
+                var rows = Results.Build(db, Grade, Period.MidYear);
+                var ok = Row(rows, "ناجح كامل");
+                Assert.Equal(600m, ok.Result.TotalMax);
+                // العربي رُصد 40+60=100 من 200 = 50% ⇒ مقبول
+                Assert.Equal(Levels.Acceptable, ok.Result.Subjects.First(s => s.Subject.Key == "arabic").Level);
+            }
+        }
     }
 }

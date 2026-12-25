@@ -13,14 +13,26 @@ namespace Kontrol.Core
 
     public sealed class Subject
     {
-        public Subject(string key, string name, SubjectKind kind) { Key = key; Name = name; Kind = kind; }
+        public Subject(string key, string name, SubjectKind kind, decimal maxTotal = 100m) { Key = key; Name = name; Kind = kind; MaxTotal = maxTotal; }
         public string Key { get; }
         public string Name { get; }
         public SubjectKind Kind { get; }
+        /// <summary>النهاية العظمى القابلة للتعديل من الإعدادات لكل صف (الافتراضي 100).</summary>
+        public decimal MaxTotal { get; }
+        public Subject WithMax(decimal maxTotal) => new Subject(Key, Name, Kind, maxTotal);
         public bool Counted => Kind == SubjectKind.Core;
         public bool HasExam => Kind != SubjectKind.Activity;
-        public decimal PassMark => Kind == SubjectKind.Religion ? 70m : 50m;
+        public decimal PassMark => Kind == SubjectKind.Religion ? MaxTotal * 0.7m : MaxTotal * 0.5m;
         public override string ToString() => Name;
+    }
+
+    /// <summary>إعدادات مادة لكل صف: الظهور في الرصد والشيت والنهاية العظمى.</summary>
+    public sealed class SubjectConfig
+    {
+        public string Key;
+        public bool ShowEntry = true;
+        public bool ShowSheet = true;
+        public decimal MaxTotal = 100m;
     }
 
     public static class Grades
@@ -67,20 +79,45 @@ namespace Kontrol.Core
             return result;
         }
 
+        /// <summary>تطبيق إعدادات المواد: حذف المخفي من الرصد، ونسخ المعدّلة النهايةَ العظمى.</summary>
+        public static List<Subject> ApplyConfig(IEnumerable<Subject> subjects, IReadOnlyList<SubjectConfig> configs)
+        {
+            var list = subjects.ToList();
+            if (configs == null || configs.Count == 0) return list;
+            var byKey = configs.ToDictionary(c => c.Key);
+            var result = new List<Subject>();
+            foreach (var s in list)
+            {
+                if (!byKey.TryGetValue(s.Key, out var cfg)) { result.Add(s); continue; }
+                if (!cfg.ShowEntry) continue;
+                result.Add(cfg.MaxTotal != s.MaxTotal ? s.WithMax(cfg.MaxTotal) : s);
+            }
+            return result;
+        }
+
         /// <summary>
         /// قائمة عرض موحدة للشيتات والجداول: الدينان في خانة واحدة "التربية الدينية"
         /// (قيمة كل تلميذ من مادة دينه)، والمواد الاختيارية إن سماها المدرسة.
         /// </summary>
-        public static List<Subject> DisplaySubjects(int grade, SchoolInfo school)
+        public static List<Subject> DisplaySubjects(int grade, SchoolInfo school) => DisplaySubjects(grade, school, null);
+
+        /// <summary>قائمة العرض مع إعدادات المواد؛ forSheet يحذف أيضاً مواد الشيت المخفية (لا يؤثر في الحساب).</summary>
+        public static List<Subject> DisplaySubjects(int grade, SchoolInfo school, IReadOnlyList<SubjectConfig> configs, bool forSheet = false)
         {
             var result = new List<Subject>();
             var religionAdded = false;
-            foreach (var s in SubjectsFor(grade, school, null))
+            foreach (var s in ApplyConfig(SubjectsFor(grade, school, null), configs))
             {
                 if (s.Kind != SubjectKind.Religion) { result.Add(s); continue; }
                 if (religionAdded) continue;
                 religionAdded = true;
-                result.Add(new Subject("religion", "التربية الدينية", SubjectKind.Religion));
+                result.Add(new Subject("religion", "التربية الدينية", SubjectKind.Religion, s.MaxTotal));
+            }
+            if (forSheet && configs != null)
+            {
+                var hidden = new HashSet<string>(configs.Where(c => !c.ShowSheet).Select(c => c.Key));
+                result.RemoveAll(s => hidden.Contains(s.Key)
+                    || (s.Kind == SubjectKind.Religion && hidden.Contains("religion-islam") && hidden.Contains("religion-christian")));
             }
             return result;
         }
@@ -147,10 +184,11 @@ namespace Kontrol.Core
         public static decimal Max(Subject subject, int term, string component)
         {
             if (component == Practical) return subject.Key == "science" && term == 1 ? 6m : 0m;
-            if (term == 3 || !subject.HasExam) return 100m;
-            if (component == Exam) return 60m;
-            if (component == Total) return 40m;
-            return Coursework.First(c => c.Key == component).Max;
+            if (term == 3 || !subject.HasExam) return subject.MaxTotal;
+            var scale = subject.MaxTotal / 100m;
+            if (component == Exam) return 60m * scale;
+            if (component == Total) return 40m * scale;
+            return Coursework.First(c => c.Key == component).Max * scale;
         }
     }
 }

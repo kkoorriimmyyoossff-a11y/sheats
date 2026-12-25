@@ -298,7 +298,7 @@ namespace Kontrol.App
                 ReloadMarks();
             });
 
-            Click(PdfSheet, () => ExportResultsPdf("شيت", (sc, g, p, r) => Pdf.ResultSheet(sc, g, p, r)));
+            Click(PdfSheet, () => ExportResultsPdf("شيت", (sc, g, p, r) => Pdf.ResultSheet(sc, g, p, r, _db.SubjectConfigs(g))));
             Click(PdfCertificates, () => ExportResultsPdf("شهادات", Pdf.Certificates));
             Click(PdfStatistics, () => ExportResultsPdf("إحصاء", Pdf.Statistics));
             Click(PdfTop, () => ExportResultsPdf("أوائل", Pdf.TopTen));
@@ -323,7 +323,7 @@ namespace Kontrol.App
             Click(ExcelResults, () =>
             {
                 var grade = Grade;
-                ExportExcel(Results.ToTable(grade, CurrentResults(), _db.School), $"نتيجة {ResultPeriod.SelectedItem} {Grades.Name(grade)}");
+                ExportExcel(Results.ToTable(grade, CurrentResults(), _db.School, _db.SubjectConfigs(grade)), $"نتيجة {ResultPeriod.SelectedItem} {Grades.Name(grade)}");
             });
 
             Click(AssignSeats, () =>
@@ -603,7 +603,7 @@ namespace Kontrol.App
             PdfPrep.Visibility = Grade == 6 ? Visibility.Visible : Visibility.Collapsed;
             var rows = CurrentResults();
             SyncTermButtons();
-            Show(ResultsGrid, Results.ToTable(Grade, rows, _db.School));
+            Show(ResultsGrid, Results.ToTable(Grade, rows, _db.School, _db.SubjectConfigs(Grade)));
             Stats.Children.Clear();
             void Stat(string title, int value, string color)
             {
@@ -731,6 +731,44 @@ namespace Kontrol.App
             var form = new StackPanel();
             form.Children.Add(fields);
             form.Children.Add(buttons);
+            // إعدادات المواد للصف الحالي: الظهور في الرصد والشيت وتعديل النهاية العظمى
+            var subjPanel = new StackPanel { Margin = new Thickness(6, 14, 6, 0) };
+            subjPanel.Children.Add(new TextBlock { Text = $"إعدادات المواد — {Grades.Name(Grade)} (تُحفظ لكل صف على حدة)", FontWeight = FontWeights.Bold, FontSize = 14, Margin = new Thickness(4, 0, 4, 6) });
+            var cfg0 = _db.SubjectConfigs(Grade).GroupBy(c => c.Key).ToDictionary(g => g.Key, g => g.First());
+            var rowsCfg = new List<(SubjectConfig Cfg, CheckBox Entry, CheckBox Sheet, TextBox Max)>();
+            foreach (var s in Grades.SubjectsFor(Grade, school, null))
+            {
+                cfg0.TryGetValue(s.Key, out var c0);
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 2, 4, 2) };
+                row.Children.Add(new TextBlock { Text = s.Name, Width = 200, VerticalAlignment = VerticalAlignment.Center });
+                var showEntry = new CheckBox { Content = "في الرصد", IsChecked = c0 == null || c0.ShowEntry, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 8, 0) };
+                var showSheet = new CheckBox { Content = "في الشيت", IsChecked = c0 == null || c0.ShowSheet, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 8, 0) };
+                var maxBox = new TextBox { Text = (c0?.MaxTotal ?? 100m).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture), Width = 80, VerticalAlignment = VerticalAlignment.Center };
+                row.Children.Add(showEntry);
+                row.Children.Add(showSheet);
+                row.Children.Add(new TextBlock { Text = "النهاية العظمى:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 4, 0) });
+                row.Children.Add(maxBox);
+                subjPanel.Children.Add(row);
+                rowsCfg.Add((new SubjectConfig { Key = s.Key }, showEntry, showSheet, maxBox));
+            }
+            subjPanel.Children.Add(Ui.Button("حفظ إعدادات المواد", () =>
+            {
+                var list = new List<SubjectConfig>();
+                foreach (var (cfg, showEntry, showSheet, maxBox) in rowsCfg)
+                {
+                    if (!decimal.TryParse(Mark.NormalizeDigits(maxBox.Text), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var mx) || mx <= 0)
+                    { Ui.Error("النهاية العظمى غير صحيحة في مادة: " + cfg.Key); return; }
+                    cfg.ShowEntry = showEntry.IsChecked == true;
+                    cfg.ShowSheet = showSheet.IsChecked == true;
+                    cfg.MaxTotal = mx;
+                    list.Add(cfg);
+                }
+                _db.SaveSubjectConfigs(Grade, list);
+                Notify("تم حفظ إعدادات المواد — حدّثت الشاشات");
+                ReloadMarks();
+                LoadResults();
+            }, "PrimaryButton"));
+            form.Children.Add(subjPanel);
             SettingsPanel.Children.Add(new Border { Style = (Style)FindResource("Card"), Child = form, Padding = new Thickness(10, 12, 10, 12) });
             buttons.Children.Add(Ui.Button("حفظ بيانات المدرسة", () =>
             {
