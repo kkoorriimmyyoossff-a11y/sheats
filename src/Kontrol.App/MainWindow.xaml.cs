@@ -628,7 +628,7 @@ namespace Kontrol.App
 
         private void LoadResults()
         {
-            PdfPrep.Visibility = ReportsPrep.Visibility = Grade == 6 ? Visibility.Visible : Visibility.Collapsed;
+            PdfPrep.Visibility = RepPrep.Visibility = Grade == 6 ? Visibility.Visible : Visibility.Collapsed;
             var rows = CurrentResults();
             SyncTermButtons();
             Show(ResultsGrid, Results.ToTable(Grade, rows, _db.School, _db.SubjectConfigs(Grade)));
