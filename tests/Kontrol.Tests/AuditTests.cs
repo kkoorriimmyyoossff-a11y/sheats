@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using Kontrol.Core;
+using QuestPDF.Fluent;
 using QuestPDF.Infrastructure;
 using Xunit;
 
