@@ -123,7 +123,7 @@ namespace Kontrol.Tests
         }
 
         [Theory]
-        [InlineData("كنترول.xlsx", new[] { 171, 194, 190, 200, 187, 155 })]
+        [InlineData("كنترول.xlsx", new[] { 171, 193, 188, 198, 185, 154 })] // بلا عناوين الأقسام الوهمية (محولون/باقون)
         [InlineData("اسماء التلاميذ كنترول.xlsx", new[] { 171, 193, 188, 198, 185, 154 })]
         [InlineData("أسماء التلاميذ.xlsx", new[] { 162, 188, 185, 193, 182, 149 })]
         public void ImportsTheSchoolFiles(string file, int[] counts)

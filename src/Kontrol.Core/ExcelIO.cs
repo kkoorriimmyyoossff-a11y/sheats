@@ -23,6 +23,11 @@ namespace Kontrol.Core
         {
             var t = name.Trim();
             if (t.Length > 45) return null;
+            // عنوان قسم فقط: يبدأ بكلمة الحالة نفسها أو بـ«الطلاب/طلبة/التلاميذ»، حتى لا تُحسب أسماء تحوي الكلمة وسطها
+            var starts = t.StartsWith("منقول") || t.StartsWith("محول") || t.StartsWith("مستجد") || t.StartsWith("باق")
+                || t.StartsWith("الطلاب") || t.StartsWith("طلبة") || t.StartsWith("التلاميذ");
+            if (!starts) return null;
+            if (t.Contains("للإعادة") || t.Contains("للاعادة")) return "باقٍ للإعادة";
             if (t.Contains("مستجد")) return "مستجد";
             if (t.Contains("محول")) return "محول";
             if (t.Contains("منقول")) return "منقول";

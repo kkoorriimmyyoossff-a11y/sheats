@@ -244,12 +244,12 @@ namespace Kontrol.Tests
                     if (status != "") sheet.Cell(r, 5).Value = status;
                 }
                 Row(3, "الطلاب المنقولون");
-                Row(4, "تلميذ منقول أ");
+                Row(4, "محمد علي حسن");
                 Row(5, "الطلاب المحولون");
-                Row(6, "تلميذ محول ب");
-                Row(7, "تلميذ صريح الحالة", "مستجد");
+                Row(6, "سارة محمود إبراهيم");
+                Row(7, "علياء كريم سامي", "مستجد");
                 Row(8, "الطلاب المستجدون");
-                Row(9, "تلميذ مستجد ج");
+                Row(9, "يوسف إبراهيم خليل");
                 book.SaveAs(path);
             }
             var students = ExcelIO.ReadStudents(path, 4);
