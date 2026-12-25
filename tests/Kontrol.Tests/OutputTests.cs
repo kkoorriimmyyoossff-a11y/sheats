@@ -55,7 +55,7 @@ namespace Kontrol.Tests
                         else db.SetMark(s.Id, subject.Key, term, Components.Total, Mark.Of(random.Next(55, 101)));
             }
             // الصفان الرابع والخامس في الجلسة الأولى معاً: لجان بجدولين جنباً إلى جنب
-            db.AssignCommittees(4001, new[] { 9, 9 }, new[] { 1, 1, 1, 1, 1, 1 });
+            db.AssignCommittees(4001, new[] { 12, 12 }, new[] { 1, 1, 1, 1, 1, 1 });
             return db;
         }
 
