@@ -41,7 +41,12 @@ namespace Kontrol.Tests
                         }
                         else db.SetMark(s.Id, subject.Key, term, Components.Total, Mark.Of(random.Next(55, 101)));
             }
-            db.AssignSeats(4, 4001, 12, "عام");
+            db.SaveExamSchedule(new[]
+            {
+                new ExamSlot { Grade = 4, SubjectKey = "arabic", Date = "2027-01-01", Session = "9:00" },
+                new ExamSlot { Grade = 4, SubjectKey = "math", Date = "2027-01-02", Session = "9:00" }
+            });
+            db.AssignCommittees(4001, new[] { 6, 6 });
             return db;
         }
 
@@ -60,7 +65,7 @@ namespace Kontrol.Tests
                     ("sheet-mid", Pdf.ResultSheet(school, 4, Period.MidYear, rowsMid)),
                     ("certificate", Pdf.Certificates(school, 4, Period.Annual, rows.Take(2).ToList())),
                     ("seats", Pdf.SeatLabels(school, 4, students)),
-                    ("committees", Pdf.CommitteeList(school, 4, students)),
+                    ("committees", Pdf.CommitteeCallLists(school, db.ExamSchedule(), Enumerable.Range(1, 6).ToDictionary(g => g, g => db.Students(g)))),
                     ("top", Pdf.TopTen(school, 4, Period.Annual, rows)),
                     ("second-round", Pdf.SecondRoundList(school, 4, Period.Annual, rows)),
                     ("statement", Pdf.SuccessStatement(school, 4, Period.Annual, rows.Take(2).ToList())),

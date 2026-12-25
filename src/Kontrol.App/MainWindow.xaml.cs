@@ -43,7 +43,7 @@ namespace Kontrol.App
         private DataTable _marks;
         private (int Grade, int Term, Subject Subject) _markContext;
         private bool _loading;
-        private int _seatGrade;
+        private List<Subject> _examSubjects = new List<Subject>();
         private bool _sidebarOpen = true;
 
         private int Grade => GradeBar.SelectedIndex + 1;
@@ -82,8 +82,12 @@ namespace Kontrol.App
             EntryMode.SelectedIndex = _db.Get("detailedEntry") == "1" ? 1 : 0;
             Fill(ResultPeriod, new[] { "نصف العام", "آخر العام", "الدور الثاني" });
             Fill(ReportsPeriod, new[] { "نصف العام", "آخر العام", "الدور الثاني" });
-            Fill(SeatOrder, new[] { "عام", "بنين", "بنات" });
             Fill(SecretCodeModeBox, new[] { "تصاعدي", "معكوس", "بصفر بادئ" });
+            Fill(ExamGrade, Grades.Names);
+            ExamGrade.SelectedIndex = 0;
+            ExamGrade.SelectionChanged += (s, e) => FillExamSubjects();
+            foreach (var t in new[] { "9:00", "11:00", "12:30", "الفترة الأولى", "الفترة الثانية" }) ExamSession.Items.Add(t);
+            FillExamSubjects();
             FillSubjects();
             _loading = false;
 
@@ -357,24 +361,77 @@ namespace Kontrol.App
             Click(PdfSecondRound, PrintSecondRound); Click(RepSecondRound, PrintSecondRound);
             Click(ExcelResults, PrintExcelResults); Click(RepExcel, PrintExcelResults);
 
-            Click(AssignSeats, () =>
+            Click(ApplyCommitteesCount, () =>
             {
-                var grade = Grade;
-                if (!int.TryParse(Mark.NormalizeDigits(SeatStart.Text), out var start) || !int.TryParse(Mark.NormalizeDigits(SeatSize.Text), out var size))
-                { Ui.Error("أدخل أرقاماً صحيحة"); return; }
-                if (!Ui.Confirm("سيعاد توزيع أرقام الجلوس لهذا الصف. متابعة؟")) return;
-                _db.AssignSeats(grade, start, size, (string)SeatOrder.SelectedItem);
-                LoadSeats();
-                Notify("تم توزيع أرقام الجلوس");
+                if (!int.TryParse(Mark.NormalizeDigits(CommitteesCount.Text), out var count) || count < 1 || count > 60)
+                { Ui.Error("أدخل عدد اللجان (1–60)"); return; }
+                if (!int.TryParse(Mark.NormalizeDigits(DesksDefault.Text), out var defDesks) || defDesks < 1)
+                { Ui.Error("أدخل عدد الأدراج الافتراضي"); return; }
+                var existing = new Dictionary<int, int>();
+                if (CommitteesGrid.ItemsSource is DataView view)
+                    foreach (DataRowView row in view)
+                        if (int.TryParse(Convert.ToString(row["desks"]), out var d)) existing[Convert.ToInt32(row["cnum"])] = d;
+                var table = new DataTable();
+                table.Columns.Add("cnum"); table.Columns.Add("desks");
+                var desks = new List<int>();
+                for (var i = 1; i <= count; i++)
+                {
+                    var d = existing.TryGetValue(i, out var cur) && cur > 0 ? cur : defDesks;
+                    desks.Add(d);
+                    table.Rows.Add(i, d);
+                }
+                CommitteesGrid.ItemsSource = table.DefaultView;
+                _db.SaveCommitteesDesks(desks);
+                Notify($"تم تجهيز {count} لجنة — عدّل أدراج أي لجنة في الجدول ثم وزّع");
             });
-            Click(AssignSeatsAll, () =>
+            Click(AssignCommittees, () =>
             {
-                if (!int.TryParse(Mark.NormalizeDigits(SeatStart.Text), out var start) || !int.TryParse(Mark.NormalizeDigits(SeatSize.Text), out var size))
-                { Ui.Error("أدخل أرقاماً صحيحة"); return; }
-                if (!Ui.Confirm("سيُعاد توزيع أرقام الجلوس على المدرسة كلها بأرقام وحيدة ولجان لا تخلط الصفوف. متابعة؟")) return;
-                _db.AssignSeatsAll(start, size, (string)SeatOrder.SelectedItem);
-                LoadSeats();
-                Notify("تم التوزيع الموحّد لأرقام الجلوس");
+                if (!int.TryParse(Mark.NormalizeDigits(SeatStart.Text), out var start) || start < 1)
+                { Ui.Error("أدخل أول رقم جلوس صحيحاً"); return; }
+                var desks = ReadCommitteeDesks();
+                if (desks == null) return;
+                if (Enumerable.Range(1, 6).All(g => _db.Students(g).Count == 0)) { Ui.Info("لا يوجد تلاميذ مسجلون"); return; }
+                if (!Ui.Confirm("سيُعاد توزيع أرقام الجلوس واللجان والأدراج على المدرسة كلها حسب جدول الامتحانات (صفّان في كل لجنة، والدرج لتلميذين من صفين مختلفين). متابعة؟")) return;
+                try
+                {
+                    var pairs = _db.AssignCommittees(start, desks);
+                    _db.SaveCommitteesDesks(desks);
+                    LoadSeats();
+                    LoadStudents();
+                    Notify("تم توزيع اللجان والأدراج: " + string.Join("، ", pairs.Select(p => p.B == 0 ? Grades.Name(p.A) : Grades.Name(p.A) + " + " + Grades.Name(p.B))));
+                }
+                catch (Exception ex) { Ui.Error(ex.Message); }
+            });
+            Click(AddExamSlot, () =>
+            {
+                var grade = ExamGrade.SelectedIndex + 1;
+                if (ExamSubject.SelectedIndex < 0 || ExamSubject.SelectedIndex >= _examSubjects.Count)
+                { Ui.Error("اختر المادة"); return; }
+                if (ExamDate.SelectedDate == null) { Ui.Error("اختر تاريخ الامتحان"); return; }
+                var session = ExamSession.Text.Trim();
+                if (session == "") { Ui.Error("أدخل وقت الامتحان (مثل 9:00)"); return; }
+                var rows = _db.ExamSchedule();
+                var slot = new ExamSlot { Grade = grade, SubjectKey = _examSubjects[ExamSubject.SelectedIndex].Key, Date = ExamDate.SelectedDate.Value.ToString("yyyy-MM-dd"), Session = session };
+                if (rows.Any(r => r.Grade == slot.Grade && r.SubjectKey == slot.SubjectKey && r.Date == slot.Date && r.Session == slot.Session))
+                { Ui.Error("هذه الخانة مضافة بالفعل في الجدول"); return; }
+                rows.Add(slot);
+                _db.SaveExamSchedule(rows);
+                LoadExamGrid();
+                Notify("أُضيفت الخانة إلى جدول الامتحانات");
+            });
+            Click(DeleteExamSlot, () =>
+            {
+                if (ExamGrid.SelectedItems.Count == 0) { Ui.Info("حدد خانة أو أكثر من الجدول أولاً"); return; }
+                var rows = _db.ExamSchedule();
+                foreach (DataRowView row in ExamGrid.SelectedItems)
+                {
+                    var grade = Convert.ToInt32(row["grade"]); var key = Convert.ToString(row["skey"]);
+                    var date = Convert.ToString(row["date"]); var session = Convert.ToString(row["session"]);
+                    rows.RemoveAll(r => r.Grade == grade && r.SubjectKey == key && r.Date == date && r.Session == session);
+                }
+                _db.SaveExamSchedule(rows);
+                LoadExamGrid();
+                Notify("تم الحذف من جدول الامتحانات");
             });
             Click(AssignSecretCodes, () =>
             {
@@ -389,20 +446,23 @@ namespace Kontrol.App
                 Notify("تم توزيع الأرقام السرية");
             });
             void PrintLabels() => ExportPdf("أرقام الجلوس", Pdf.SeatLabels(_db.School, Grade, SeatedStudents()));
-            void PrintCommittees() => ExportPdf("كشوف المناداة", Pdf.CommitteeList(_db.School, Grade, SeatedStudents()));
-            void SecondRoundSeatsExport(string name, Func<SchoolInfo, int, IReadOnlyList<ResultRow>, int, int, IDocument> create)
+            void PrintCommittees()
+            {
+                var byGrade = Enumerable.Range(1, 6).ToDictionary(g => g, g => _db.Students(g));
+                if (byGrade.Values.All(v => v.All(s => s.Committee == 0))) { Ui.Error("وزّع اللجان والأدراج أولاً من زر «توزيع اللجان والأدراج»"); return; }
+                ExportPdf("كشوف المناداة", Pdf.CommitteeCallLists(_db.School, _db.ExamSchedule(), byGrade));
+            }
+            void PrintSecondRound()
             {
                 var rows = Results.Build(_db, Grade, Period.Annual);
                 if (!rows.Any(r => r.Result.Outcome == Outcome.SecondRound)) { Ui.Info("لا يوجد تلاميذ دور ثان"); return; }
-                var size = int.TryParse(Mark.NormalizeDigits(SeatSize.Text), out var n) && n > 0 ? n : 30;
-                ExportPdf(name, create(_db.School, Grade, rows, _db.School.SecondRoundSeatStart, size));
+                var desks = _db.CommitteesDesks();
+                var size = desks.Count > 0 ? desks[0] * 2 : 30;
+                ExportPdf($"الدور الثاني - أرقام وكشوف {Grades.Name(Grade)}", Pdf.SecondRoundPack(_db.School, Grade, rows, _db.School.SecondRoundSeatStart, size));
             }
-            void PrintSecondLabels() => SecondRoundSeatsExport("أرقام جلوس الدور الثاني", Pdf.SecondRoundLabels);
-            void PrintSecondCommittees() => SecondRoundSeatsExport("كشوف مناداة الدور الثاني", Pdf.SecondRoundCommittees);
             Click(PdfLabels, PrintLabels); Click(RepLabels, PrintLabels);
             Click(PdfCommittees, PrintCommittees); Click(RepCommittees, PrintCommittees);
-            Click(PdfSecondLabels, PrintSecondLabels); Click(RepSecondLabels, PrintSecondLabels);
-            Click(PdfSecondCommittees, PrintSecondCommittees); Click(RepSecondCommittees, PrintSecondCommittees);
+            Click(PdfSecondRound, PrintSecondRound); Click(RepSecondRound, PrintSecondRound);
 
             Click(Backup, () =>
             {
@@ -480,10 +540,7 @@ namespace Kontrol.App
                 case 2: if (_marks == null || !Dirty) ReloadMarks(); break;
                 case 3: LoadResults(); break;
                 case 4: LoadResults(); break;
-                case 5:
-                    // أول رقم جلوس مقترح حسب الصف (الأول 1001، الثاني 2001، ... السادس 6001)
-                    if (_seatGrade != Grade) { _seatGrade = Grade; SeatStart.Text = (Grade * 1000 + 1).ToString(); }
-                    LoadSeats(); break;
+                case 5: LoadSeatsTab(); break;
                 case 6: LoadAudit(); break;
                 case 8: About.Content = ActivationWindow.Panel(_license, _db, RefreshTab); break;
             }
@@ -744,6 +801,21 @@ namespace Kontrol.App
             return list;
         }
 
+        private void FillExamSubjects()
+        {
+            var grade = Math.Max(1, ExamGrade.SelectedIndex + 1);
+            _examSubjects = Grades.ApplyConfig(Grades.SubjectsFor(grade, _db.School, null), _db.SubjectConfigs(grade));
+            ExamSubject.ItemsSource = _examSubjects.Select(s => s.Name).ToList();
+            ExamSubject.SelectedIndex = _examSubjects.Count > 0 ? 0 : -1;
+        }
+
+        private void LoadSeatsTab()
+        {
+            LoadSeats();
+            LoadExamGrid();
+            LoadCommitteesGrid();
+        }
+
         private void LoadSeats()
         {
             var table = new DataTable();
@@ -751,13 +823,64 @@ namespace Kontrol.App
             table.Columns.Add("seat").Caption = "رقم الجلوس";
             table.Columns.Add("name").Caption = "الاسم";
             table.Columns.Add("committee").Caption = "اللجنة";
+            table.Columns.Add("desk").Caption = "الدرج";
             var students = _db.Students(Grade);
             for (var i = 0; i < students.Count; i++)
             {
                 var s = students[i];
-                table.Rows.Add((i + 1).ToString(), s.SeatNumber == 0 ? "" : s.SeatNumber.ToString(), s.Name, s.Committee == 0 ? "" : s.Committee.ToString());
+                table.Rows.Add((i + 1).ToString(), s.SeatNumber == 0 ? "" : s.SeatNumber.ToString(), s.Name,
+                    s.Committee == 0 ? "" : s.Committee.ToString(), s.Desk == 0 ? "" : s.Desk.ToString());
             }
             Show(SeatsGrid, table);
+        }
+
+        private void LoadExamGrid()
+        {
+            var table = new DataTable();
+            table.Columns.Add("grade"); table.Columns.Add("skey");
+            table.Columns.Add("gradeName").Caption = "الصف";
+            table.Columns.Add("subjectName").Caption = "المادة";
+            table.Columns.Add("date").Caption = "التاريخ";
+            table.Columns.Add("session").Caption = "الوقت";
+            foreach (var slot in _db.ExamSchedule())
+            {
+                var subject = Grades.SubjectsFor(slot.Grade, _db.School, null).FirstOrDefault(s => s.Key == slot.SubjectKey);
+                table.Rows.Add(slot.Grade, slot.SubjectKey, Grades.Name(slot.Grade), subject?.Name ?? slot.SubjectKey, slot.Date, slot.Session);
+            }
+            Show(ExamGrid, table);
+            foreach (DataGridColumn col in ExamGrid.Columns)
+                if (col is DataGridTextColumn tc && tc.Binding is Binding b && (b.Path.Path == "[grade]" || b.Path.Path == "[skey]"))
+                    tc.Visibility = Visibility.Collapsed;
+        }
+
+        private void LoadCommitteesGrid()
+        {
+            CommitteesGrid.Columns.Clear();
+            CommitteesGrid.Columns.Add(new DataGridTextColumn { Header = "اللجنة", Binding = new Binding("[cnum]") { Mode = BindingMode.OneWay }, IsReadOnly = true, Width = 90 });
+            CommitteesGrid.Columns.Add(new DataGridTextColumn { Header = "عدد الأدراج", Binding = new Binding("[desks]"), Width = 180 });
+            var desks = _db.CommitteesDesks();
+            var count = desks.Count == 0 ? 4 : desks.Count;
+            CommitteesCount.Text = count.ToString();
+            if (desks.Count > 0) DesksDefault.Text = desks[0].ToString();
+            var table = new DataTable();
+            table.Columns.Add("cnum"); table.Columns.Add("desks");
+            for (var i = 0; i < count; i++) table.Rows.Add(i + 1, desks.Count == 0 ? 20 : desks[i]);
+            CommitteesGrid.ItemsSource = table.DefaultView;
+        }
+
+        private List<int> ReadCommitteeDesks()
+        {
+            CommitteesGrid.CommitEdit(DataGridEditingUnit.Row, true);
+            if (!(CommitteesGrid.ItemsSource is DataView view) || view.Count == 0)
+            { Ui.Error("أنشئ اللجان أولاً (عدد اللجان ثم «إنشاء اللجان»)"); return null; }
+            var desks = new List<int>();
+            foreach (DataRowView row in view)
+            {
+                if (!int.TryParse(Mark.NormalizeDigits(Convert.ToString(row["desks"])), out var n) || n < 1)
+                { Ui.Error($"عدد أدراج اللجنة {row["cnum"]} غير صحيح"); return null; }
+                desks.Add(n);
+            }
+            return desks;
         }
 
         private void LoadAudit()

@@ -288,7 +288,7 @@ namespace Kontrol.Tests
         }
 
         [Fact]
-        public void SchoolWideSeatDistributionIsUniqueAndUnmixed()
+        public void CommitteesPairTwoGradesPerDesk()
         {
             using (var db = new Database(Path.Combine(Temp.Folder(), "k.db")))
             {
@@ -301,12 +301,49 @@ namespace Kontrol.Tests
                 }
                 Mk(1, "أحمد أولى"); Mk(1, "بكر أولى"); Mk(1, "تامر أولى");
                 Mk(2, "خالد ثانية"); Mk(2, "سالم ثانية");
-                db.AssignSeatsAll(100, 2, "عام");
+                // الصفان 1 و2 يشتركان في جلسة الامتحان نفسها (نفس التاريخ والوقت)
+                db.SaveExamSchedule(new[]
+                {
+                    new ExamSlot { Grade = 1, SubjectKey = "arabic", Date = "2027-01-01", Session = "9:00" },
+                    new ExamSlot { Grade = 2, SubjectKey = "arabic", Date = "2027-01-01", Session = "9:00" }
+                });
+                var pairs = db.AssignCommittees(100, new[] { 2, 2 });
+                Assert.Equal(new[] { (1, 2) }, pairs.Select(p => (p.A, p.B)).ToArray());
                 var all = db.Students(1).Concat(db.Students(2)).ToList();
-                Assert.Equal(5, all.Select(s => s.SeatNumber).Distinct().Count()); // أرقام وحيدة لا تتكرر بين الصفوف
-                Assert.Equal(new[] { 100, 101, 102, 103, 104 }, all.Select(s => s.SeatNumber).OrderBy(n => n).ToArray());
-                // لا لجنة تجمع صفين مختلفين أبداً (لا تختلط التخت)
-                Assert.All(all.GroupBy(s => s.Committee), g => Assert.Single(g.Select(s => s.Grade).Distinct()));
+                Assert.Equal(new[] { 100, 101, 102, 103, 104 }, all.Select(s => s.SeatNumber).OrderBy(n => n).ToArray()); // أرقام وحيدة على مستوى المدرسة
+                // الدرج الواحد: تلميذان من الصفين المختلفين (عدا درج الباقي الأخير المنفرد)
+                foreach (var desk in all.GroupBy(s => (s.Committee, s.Desk)))
+                {
+                    Assert.True(desk.Count() <= 2);
+                    if (desk.Count() == 2) Assert.Equal(2, desk.Select(s => s.Grade).Distinct().Count());
+                }
+                // الفيض يكمل في اللجنة التالية: تلميذ الصف الأول الثالث في اللجنة الثانية وحده على درجه
+                var leftover = all.Single(s => s.Grade == 1 && s.SeatNumber == 104);
+                Assert.Equal((2, 1), (leftover.Committee, leftover.Desk));
+            }
+        }
+
+        [Fact]
+        public void ExamScheduleRoundTripsAndInsufficientDesksFailCleanly()
+        {
+            using (var db = new Database(Path.Combine(Temp.Folder(), "k.db")))
+            {
+                db.School = new SchoolInfo { Year = "2026/2027" };
+                for (var i = 0; i < 3; i++)
+                    db.Save(new Student { Grade = 4, Name = "تلميذ " + i, Religion = "مسلم", Status = "منقول" });
+                db.SaveExamSchedule(new[]
+                {
+                    new ExamSlot { Grade = 4, SubjectKey = "arabic", Date = "2027-01-02", Session = "9:00" },
+                    new ExamSlot { Grade = 4, SubjectKey = "math", Date = "2027-01-03", Session = "11:00" }
+                });
+                var loaded = db.ExamSchedule();
+                Assert.Equal(2, loaded.Count);
+                Assert.Equal("arabic", loaded[0].SubjectKey);
+                Assert.Equal("2027-01-03", loaded[1].Date);
+
+                // أدراج غير كافية: التوزيع يُرفض وتبقى أرقام الجلوس كما هي (لا توزيع جزئي)
+                Assert.Throws<InvalidOperationException>(() => db.AssignCommittees(4001, new[] { 1 }));
+                Assert.All(db.Students(4), s => Assert.Equal(0, s.SeatNumber));
             }
         }
 
@@ -439,7 +476,8 @@ namespace Kontrol.Tests
         {
             using (var db = Setup(out _))
             {
-                db.AssignSeatsAll(1001, 20, "عام");
+                var seeded = db.Students(Grade);
+                for (var i = 0; i < seeded.Count; i++) { seeded[i].SeatNumber = 1001 + i; db.Save(seeded[i]); }
                 db.AssignSecretCodes(Grade, 1, SecretCodeMode.Ascending);
                 var asc = db.Students(Grade).OrderBy(s => s.SeatNumber).ToList();
                 Assert.Equal("1", asc[0].Code);

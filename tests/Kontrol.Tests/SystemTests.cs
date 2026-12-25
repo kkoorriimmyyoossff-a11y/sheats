@@ -195,11 +195,12 @@ namespace Kontrol.Tests
             {
                 foreach (var n in new[] { "ياسر", "أحمد", "منى" })
                     db.Save(new Student { Grade = 1, Name = n, Gender = n == "منى" ? "أنثى" : "ذكر" });
-                db.AssignSeats(1, 100, 2, "بنات");
+                db.AssignCommittees(100, new[] { 2 });
                 var list = db.Students(1);
-                Assert.Equal(new[] { "منى", "أحمد", "ياسر" }, list.Select(s => s.Name).ToArray());
+                Assert.Equal(new[] { "أحمد", "منى", "ياسر" }, list.Select(s => s.Name).ToArray());
                 Assert.Equal(new[] { 100, 101, 102 }, list.Select(s => s.SeatNumber).ToArray());
-                Assert.Equal(new[] { 1, 1, 2 }, list.Select(s => s.Committee).ToArray());
+                Assert.Equal(new[] { 1, 1, 1 }, list.Select(s => s.Committee).ToArray());
+                Assert.Equal(new[] { 1, 1, 2 }, list.Select(s => s.Desk).ToArray());
             }
         }
     }

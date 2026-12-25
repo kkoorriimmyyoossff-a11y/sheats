@@ -351,8 +351,7 @@
                                         <WrapPanel>
                                             <Button x:Name="RepLabels" Content="أرقام الجلوس"/>
                                             <Button x:Name="RepCommittees" Content="كشوف المناداة"/>
-                                            <Button x:Name="RepSecondLabels" Content="أرقام جلوس الدور الثاني"/>
-                                            <Button x:Name="RepSecondCommittees" Content="مناداة الدور الثاني"/>
+                                            <Button x:Name="RepSecondRound" Content="الدور الثاني: أرقام وكشوف"/>
                                         </WrapPanel>
                                     </StackPanel>
                                 </Border>
@@ -370,32 +369,27 @@
                         </ScrollViewer>
                     </TabItem>
 
-                    <!-- الجلوس واللجان -->
+                                        <!-- الجلوس واللجان -->
                     <TabItem>
                         <DockPanel>
                             <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="12,8" Margin="0,0,0,10">
-                                <DockPanel>
-                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
-                                        <Button x:Name="PdfLabels" Content="طباعة أرقام الجلوس"/>
-                                        <Button x:Name="PdfCommittees" Content="طباعة كشوف المناداة"/>
-                                        <Button x:Name="PdfSecondLabels" Content="جلوس الدور الثاني"/>
-                                        <Button x:Name="PdfSecondCommittees" Content="مناداة الدور الثاني"/>
-                                    </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="توزيع اللجان والأدراج (صفّان في كل لجنة، والدرج الواحد لطالبين من صفين مختلفين)" FontWeight="Bold" FontSize="13" Margin="0,0,0,6"/>
                                     <WrapPanel>
                                         <StackPanel Margin="0,0,8,0">
                                             <TextBlock Text="أول رقم جلوس" Margin="4,0" FontSize="12"/>
-                                            <TextBox x:Name="SeatStart" Width="100" Text="1001"/>
+                                            <TextBox x:Name="SeatStart" Width="90" Text="1001"/>
                                         </StackPanel>
                                         <StackPanel Margin="0,0,8,0">
-                                            <TextBlock Text="عدد تلاميذ اللجنة" Margin="4,0" FontSize="12"/>
-                                            <TextBox x:Name="SeatSize" Width="100" Text="20"/>
+                                            <TextBlock Text="عدد اللجان" Margin="4,0" FontSize="12"/>
+                                            <TextBox x:Name="CommitteesCount" Width="70" Text="4"/>
                                         </StackPanel>
                                         <StackPanel Margin="0,0,8,0">
-                                            <TextBlock Text="الترتيب" Margin="4,0" FontSize="12"/>
-                                            <ListBox x:Name="SeatOrder" Style="{StaticResource Segmented}"/>
+                                            <TextBlock Text="الأدراج (افتراضي لكل لجنة)" Margin="4,0" FontSize="12"/>
+                                            <TextBox x:Name="DesksDefault" Width="90" Text="20"/>
                                         </StackPanel>
-                                        <Button x:Name="AssignSeats" Content="توزيع الأرقام" Style="{StaticResource AccentButton}" VerticalAlignment="Bottom"/>
-                                        <Button x:Name="AssignSeatsAll" Content="توزيع موحّد للمدرسة" VerticalAlignment="Bottom"/>
+                                        <Button x:Name="ApplyCommitteesCount" Content="إنشاء اللجان" VerticalAlignment="Bottom"/>
+                                        <Button x:Name="AssignCommittees" Content="توزيع اللجان والأدراج" Style="{StaticResource AccentButton}" VerticalAlignment="Bottom"/>
                                         <StackPanel Margin="8,0,0,0">
                                             <TextBlock Text="بداية الرقم السري" Margin="4,0" FontSize="12"/>
                                             <TextBox x:Name="SecretStart" Width="70" Text="1"/>
@@ -406,15 +400,48 @@
                                         </StackPanel>
                                         <Button x:Name="AssignSecretCodes" Content="توزيع الأرقام السرية" VerticalAlignment="Bottom"/>
                                     </WrapPanel>
-                                </DockPanel>
+                                    <DataGrid x:Name="CommitteesGrid" Height="118" Margin="0,8,0,0"/>
+                                </StackPanel>
                             </Border>
+                            <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="12,8" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <TextBlock Text="جدول الامتحانات (لكل صف: المادة وتاريخها ووقتها)" FontWeight="Bold" FontSize="13" Margin="0,0,0,6"/>
+                                    <WrapPanel>
+                                        <StackPanel Margin="0,0,8,0">
+                                            <TextBlock Text="الصف" Margin="4,0" FontSize="12"/>
+                                            <ListBox x:Name="ExamGrade" Style="{StaticResource Segmented}"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,8,0">
+                                            <TextBlock Text="المادة" Margin="4,0" FontSize="12"/>
+                                            <ComboBox x:Name="ExamSubject" Width="150"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,8,0">
+                                            <TextBlock Text="التاريخ" Margin="4,0" FontSize="12"/>
+                                            <DatePicker x:Name="ExamDate" Width="130"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,8,0">
+                                            <TextBlock Text="الوقت" Margin="4,0" FontSize="12"/>
+                                            <ComboBox x:Name="ExamSession" Width="110" IsEditable="True" Text="9:00"/>
+                                        </StackPanel>
+                                        <Button x:Name="AddExamSlot" Content="إضافة للجدول" VerticalAlignment="Bottom"/>
+                                        <Button x:Name="DeleteExamSlot" Content="حذف المحدد" VerticalAlignment="Bottom"/>
+                                    </WrapPanel>
+                                    <DataGrid x:Name="ExamGrid" Height="132" Margin="0,8,0,0" IsReadOnly="True"/>
+                                </StackPanel>
+                            </Border>
+                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10">
+                                <Button x:Name="PdfCommittees" Content="كشوف المناداة" Style="{StaticResource PrimaryButton}"/>
+                                <Button x:Name="PdfLabels" Content="أرقام الجلوس"/>
+                                <Button x:Name="PdfSecondRound" Content="الدور الثاني: أرقام وكشوف"/>
+                                <TextBlock Text="الكشوف تُبنى على جدول الامتحانات وتوزيع اللجان أعلاه." Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                            </StackPanel>
                             <Border Style="{StaticResource Card}" Padding="1">
                                 <DataGrid x:Name="SeatsGrid" IsReadOnly="True"/>
                             </Border>
                         </DockPanel>
                     </TabItem>
 
-                    <!-- النسخ -->
+<!-- النسخ -->
                     <TabItem>
                         <DockPanel>
                             <Grid DockPanel.Dock="Top" Margin="0,0,0,12">

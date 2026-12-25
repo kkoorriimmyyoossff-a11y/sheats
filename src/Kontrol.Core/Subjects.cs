@@ -35,6 +35,16 @@ namespace Kontrol.Core
         public decimal MaxTotal = 100m;
     }
 
+    /// <summary>خانة واحدة في جدول الامتحانات: مادة صفٍّ ما في تاريخ ووقت معينين.</summary>
+    public sealed class ExamSlot
+    {
+        public int Grade;
+        public string SubjectKey = "";
+        public string Date = "";    // yyyy-MM-dd
+        public string Session = ""; // نص الوقت كما أدخله المستخدم (مثل «9:00»)
+        public string SessionKey => Date + "|" + Session;
+    }
+
     public static class Grades
     {
         public static readonly string[] Names =

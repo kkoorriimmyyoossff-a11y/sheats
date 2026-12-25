@@ -40,7 +40,10 @@ CREATE TABLE IF NOT EXISTS scores(
 CREATE TABLE IF NOT EXISTS absence(
   student INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
   term INTEGER NOT NULL, days INTEGER NOT NULL, PRIMARY KEY(student, term));
-CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);");
+CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS exam_schedule(grade INTEGER NOT NULL, subject TEXT NOT NULL, exam_date TEXT NOT NULL, session TEXT NOT NULL);");
+            if (!Query("SELECT name FROM pragma_table_info('students')", r => r.GetString(0)).Contains("desk"))
+                Exec("ALTER TABLE students ADD COLUMN desk INTEGER NOT NULL DEFAULT 0");
         }
 
         private SqliteCommand Command(string sql, params object[] args)
@@ -159,12 +162,12 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);");
         }
 
         public List<Student> Students(int grade) => Query(
-            "SELECT id,grade,name,class,gender,religion,status,national_id,code,seat,committee,guardian,address FROM students WHERE grade=$0 ORDER BY CASE WHEN seat=0 THEN 1 ELSE 0 END, seat, name",
+            "SELECT id,grade,name,class,gender,religion,status,national_id,code,seat,committee,guardian,address,desk FROM students WHERE grade=$0 ORDER BY CASE WHEN seat=0 THEN 1 ELSE 0 END, seat, name",
             r => new Student
             {
                 Id = r.GetInt64(0), Grade = r.GetInt32(1), Name = r.GetString(2), Class = r.GetString(3), Gender = r.GetString(4),
                 Religion = r.GetString(5), Status = r.GetString(6), NationalId = r.GetString(7), Code = r.GetString(8),
-                SeatNumber = r.GetInt32(9), Committee = r.GetInt32(10), Guardian = r.GetString(11), Address = r.GetString(12)
+                SeatNumber = r.GetInt32(9), Committee = r.GetInt32(10), Guardian = r.GetString(11), Address = r.GetString(12), Desk = r.GetInt32(13)
             }, grade);
 
         public void Save(Student s)
@@ -173,14 +176,14 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);");
             var args = new object[]
             {
                 s.Grade, s.Name.Trim(), s.Class ?? "", s.Gender ?? "", s.Religion ?? "", s.Status ?? "", s.NationalId ?? "",
-                s.Code ?? "", s.SeatNumber, s.Committee, s.Guardian ?? "", s.Address ?? "", s.Id
+                s.Code ?? "", s.SeatNumber, s.Committee, s.Guardian ?? "", s.Address ?? "", s.Desk, s.Id
             };
             if (s.Id == 0)
             {
-                Exec("INSERT INTO students(grade,name,class,gender,religion,status,national_id,code,seat,committee,guardian,address) VALUES($0,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)", args);
+                Exec("INSERT INTO students(grade,name,class,gender,religion,status,national_id,code,seat,committee,guardian,address,desk) VALUES($0,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)", args);
                 s.Id = Query("SELECT last_insert_rowid()", r => r.GetInt64(0))[0];
             }
-            else Exec("UPDATE students SET grade=$0,name=$1,class=$2,gender=$3,religion=$4,status=$5,national_id=$6,code=$7,seat=$8,committee=$9,guardian=$10,address=$11 WHERE id=$12", args);
+            else Exec("UPDATE students SET grade=$0,name=$1,class=$2,gender=$3,religion=$4,status=$5,national_id=$6,code=$7,seat=$8,committee=$9,guardian=$10,address=$11,desk=$12 WHERE id=$13", args);
         }
 
         public void Delete(Student s)
@@ -231,49 +234,6 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);");
             .ToDictionary(x => (x.Id, x.Term), x => x.Days);
 
         /// <summary>توزيع أرقام الجلوس واللجان. order: "عام" أو "بنين" أو "بنات".</summary>
-        public void AssignSeats(int grade, int start, int perCommittee, string order)
-        {
-            if (start < 1 || perCommittee < 1) throw new ArgumentException("أدخل أرقاماً موجبة");
-            var comparer = StringComparer.Create(new CultureInfo("ar-EG"), false);
-            var list = Students(grade)
-                .OrderBy(s => order == "بنين" ? (s.Gender == "ذكر" ? 0 : 1) : order == "بنات" ? (s.Gender == "أنثى" ? 0 : 1) : 0)
-                .ThenBy(s => s.Name, comparer).ToList();
-            Transaction(() =>
-            {
-                for (var i = 0; i < list.Count; i++)
-                    Exec("UPDATE students SET seat=$0, committee=$1 WHERE id=$2", start + i, i / perCommittee + 1, list[i].Id);
-            });
-            Log($"توزيع أرقام الجلوس: {Grades.Name(grade)} من {start}، {perCommittee} في اللجنة");
-        }
-
-        /// <summary>توزيع موحّد لكل المدرسة: أرقام جلوس وحيدة لا تتكرر بين الصفوف، ولجنة لا تجمع صفين مختلفين أبداً (لا تختلط التخت بين الصفوف).</summary>
-        public void AssignSeatsAll(int start, int perCommittee, string order)
-        {
-            if (start < 1 || perCommittee < 1) throw new ArgumentException("أدخل أرقاماً موجبة");
-            var comparer = StringComparer.Create(new CultureInfo("ar-EG"), false);
-            var byGrade = Enumerable.Range(1, 6).Select(g => Students(g)
-                .OrderBy(s => order == "بنين" ? (s.Gender == "ذكر" ? 0 : 1) : order == "بنات" ? (s.Gender == "أنثى" ? 0 : 1) : 0)
-                .ThenBy(s => s.Name, comparer).ToList()).ToList();
-            Transaction(() =>
-            {
-                var seat = start;
-                var committee = 1;
-                var inCommittee = 0;
-                foreach (var list in byGrade)
-                {
-                    if (list.Count == 0) continue;
-                    if (inCommittee > 0) { committee++; inCommittee = 0; } // صف جديد = لجنة جديدة: لا خلط بين الصفوف في التختة
-                    foreach (var s in list)
-                    {
-                        if (inCommittee >= perCommittee) { committee++; inCommittee = 0; }
-                        Exec("UPDATE students SET seat=$0, committee=$1 WHERE id=$2", seat++, committee, s.Id);
-                        inCommittee++;
-                    }
-                }
-            });
-            Log($"توزيع أرقام الجلوس الموحّد للمدرسة من {start}، {perCommittee} في اللجنة (بلا خلط صفوف)");
-        }
-
         /// <summary>توزيع الأرقام السرية لصف بترتيب أرقام الجلوس: تصاعدي من البداية، أو معكوس من الأعلى نزولاً، أو بصفر بادئ (01).</summary>
         public void AssignSecretCodes(int grade, int start, SecretCodeMode mode)
         {
@@ -293,6 +253,93 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);");
                 }
             });
             Log($"توزيع الأرقام السرية: {Grades.Name(grade)} من {start} ({mode})");
+        }
+
+        /// <summary>جدول الامتحانات: صف لكل مادة بصفها وتاريخها ووقتها.</summary>
+        public List<ExamSlot> ExamSchedule() => Query(
+            "SELECT grade,subject,exam_date,session FROM exam_schedule ORDER BY exam_date, session, grade, subject",
+            r => new ExamSlot { Grade = r.GetInt32(0), SubjectKey = r.GetString(1), Date = r.GetString(2), Session = r.GetString(3) });
+
+        public void SaveExamSchedule(IEnumerable<ExamSlot> rows)
+        {
+            var list = rows.ToList();
+            Transaction(() =>
+            {
+                Exec("DELETE FROM exam_schedule");
+                foreach (var r in list)
+                    Exec("INSERT INTO exam_schedule VALUES($0,$1,$2,$3)", r.Grade, r.SubjectKey, r.Date, (r.Session ?? "").Trim());
+            });
+            Log($"حفظ جدول الامتحانات ({list.Count} خانة)");
+        }
+
+        /// <summary>عدد أدراج كل لجنة بالترتيب (من إعدادات تبويب اللجان).</summary>
+        public List<int> CommitteesDesks()
+        {
+            var raw = Get("committeesDesks");
+            if (raw == "") return new List<int>();
+            return raw.Split(',').Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n > 0).ToList();
+        }
+
+        public void SaveCommitteesDesks(IEnumerable<int> desksPerCommittee) =>
+            Set("committeesDesks", string.Join(",", desksPerCommittee));
+
+        /// <summary>
+        /// توزيع اللجان والأدراج على المدرسة كلها: الصفوف المشتركة في جلسات الامتحان (حسب جدول
+        /// الامتحانات) تُقترن صفين صفين، والدرج الواحد يجمع تلميذين من الصفين المختلفين، والفيض
+        /// يكمل في اللجنة التالية والأخيرة تأخذ البواقي. يثبت التوزيع وأرقام الجلوس طوال الامتحانات.
+        /// </summary>
+        public List<(int A, int B)> AssignCommittees(int seatStart, IReadOnlyList<int> desksPerCommittee)
+        {
+            if (seatStart < 1) throw new ArgumentException("أول رقم جلوس غير صحيح");
+            if (desksPerCommittee == null || desksPerCommittee.Count == 0 || desksPerCommittee.Any(d => d < 1))
+                throw new ArgumentException("حدد عدد اللجان وعدد الأدراج في كل لجنة أولاً");
+            var schedule = ExamSchedule();
+            var rosters = Enumerable.Range(1, 6).ToDictionary(g => g, g => Students(g));
+            var sessionsByGrade = Enumerable.Range(1, 6).ToDictionary(g => g,
+                g => new HashSet<string>(schedule.Where(s => s.Grade == g).Select(s => s.SessionKey)));
+            var pool = Enumerable.Range(1, 6).Where(g => rosters[g].Count > 0).ToList();
+            var groups = new List<(int A, int B)>();
+            while (pool.Count >= 2)
+            {
+                var bestOverlap = 0;
+                (int A, int B) best = (0, 0);
+                for (var i = 0; i < pool.Count; i++)
+                    for (var j = i + 1; j < pool.Count; j++)
+                    {
+                        var ov = sessionsByGrade[pool[i]].Count(x => sessionsByGrade[pool[j]].Contains(x));
+                        if (ov > bestOverlap) { bestOverlap = ov; best = (pool[i], pool[j]); }
+                    }
+                if (bestOverlap == 0) break;
+                groups.Add(best);
+                pool.Remove(best.A); pool.Remove(best.B);
+            }
+            foreach (var g in pool) groups.Add((g, 0));
+            groups.Sort((x, y) => x.A.CompareTo(y.A));
+
+            void Place(Student s, int seatNo, int committee, int desk) =>
+                Exec("UPDATE students SET seat=$0, committee=$1, desk=$2 WHERE id=$3", seatNo, committee, desk, s.Id);
+
+            var seat = seatStart;
+            Transaction(() =>
+            {
+                foreach (var (a, b) in groups)
+                {
+                    var listA = rosters[a];
+                    var listB = b == 0 ? new List<Student>() : rosters[b];
+                    int ia = 0, ib = 0;
+                    for (var c = 1; c <= desksPerCommittee.Count; c++)
+                        for (var d = 1; d <= desksPerCommittee[c - 1]; d++)
+                        {
+                            if (ia < listA.Count) Place(listA[ia++], seat++, c, d);
+                            if (b == 0) { if (ia < listA.Count) Place(listA[ia++], seat++, c, d); }
+                            else if (ib < listB.Count) Place(listB[ib++], seat++, c, d);
+                        }
+                    if (ia < listA.Count || ib < listB.Count)
+                        throw new InvalidOperationException($"عدد الأدراج في اللجان لا يكفي لطلاب {(b == 0 ? Grades.Name(a) : Grades.Name(a) + " و" + Grades.Name(b))} — زوّد عدد اللجان أو الأدراج ثم أعد التوزيع");
+                }
+            });
+            Log($"توزيع اللجان والأدراج من {seatStart}: " + string.Join("، ", groups.Select(p => p.B == 0 ? Grades.Name(p.A) : Grades.Name(p.A) + " + " + Grades.Name(p.B))));
+            return groups;
         }
 
         public void BackupTo(string destination)

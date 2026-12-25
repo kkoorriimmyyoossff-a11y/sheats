@@ -19,6 +19,7 @@ namespace Kontrol.Core
         public string Code { get; set; } = "";
         public int SeatNumber { get; set; }
         public int Committee { get; set; }
+        public int Desk { get; set; }
         public string Guardian { get; set; } = "";
         public string Address { get; set; } = "";
 
