@@ -68,6 +68,11 @@ namespace Kontrol.App
                 IslandButton.Loaded += (s, e) => ApplySidebar(false, false);
             }
             Click(IslandButton, ToggleSidebar);
+            // إحساس لمسي سلس: تكبر قليلاً عند الوقوف عليها وتنكمش لحظة الضغط
+            IslandButton.MouseEnter += (s, e) => AnimateIslandScale(1.07);
+            IslandButton.MouseLeave += (s, e) => AnimateIslandScale(1);
+            IslandButton.MouseDown += (s, e) => AnimateIslandScale(0.95);
+            IslandButton.MouseUp += (s, e) => AnimateIslandScale(1.07);
 
             _loading = true;
             Fill(GradeBar, ShortGrades);
@@ -88,6 +93,14 @@ namespace Kontrol.App
             RefreshTab();
         }
 
+        private void AnimateIslandScale(double value)
+        {
+            var anim = new DoubleAnimation(value, TimeSpan.FromMilliseconds(160))
+                { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+            IslandScale.BeginAnimation(ScaleTransform.ScaleXProperty, anim);
+            IslandScale.BeginAnimation(ScaleTransform.ScaleYProperty, anim);
+        }
+
         // طيّ/إظهار القائمة الجانبية بحركة انسيابية، مع بقاء كبسولة Dynamic Island عائمة فوق الحافة
         private void ToggleSidebar()
         {
@@ -101,26 +114,29 @@ namespace Kontrol.App
         {
             _sidebarOpen = open;
             IslandButton.ToolTip = open ? "إخفاء القائمة الجانبية" : "إظهار القائمة الجانبية";
-            var flip = IslandButton.Template?.FindName("IslandFlip", IslandButton) as ScaleTransform;
+            var spin = IslandButton.Template?.FindName("IslandSpin", IslandButton) as RotateTransform;
             if (!animate)
             {
                 SideBar.Width = open ? 196 : 0;
                 SideContent.Opacity = open ? 1 : 0;
                 Canvas.SetLeft(IslandButton, open ? 164 : 10);
-                if (flip != null) flip.ScaleX = open ? 1 : -1;
+                if (spin != null) spin.Angle = open ? 0 : 180;
                 return;
             }
-            var ease = new QuadraticEase { EasingMode = EasingMode.EaseOut };
-            var slide = TimeSpan.FromMilliseconds(300);
-            SideBar.BeginAnimation(WidthProperty, new DoubleAnimation(open ? 196 : 0, slide) { EasingFunction = ease });
-            IslandButton.BeginAnimation(Canvas.LeftProperty, new DoubleAnimation(open ? 164 : 10, slide) { EasingFunction = ease });
+            var slide = TimeSpan.FromMilliseconds(380);
+            SideBar.BeginAnimation(WidthProperty, new DoubleAnimation(open ? 196 : 0, slide)
+                { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+            // زنبرك خفيف لحركة الكبسولة يعطي إحساس الـDynamic Island
+            IslandButton.BeginAnimation(Canvas.LeftProperty, new DoubleAnimation(open ? 164 : 10, slide)
+                { EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.25 } });
             SideContent.BeginAnimation(OpacityProperty, new DoubleAnimation(open ? 1 : 0, TimeSpan.FromMilliseconds(180))
             {
-                EasingFunction = ease,
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
                 BeginTime = open ? TimeSpan.FromMilliseconds(110) : TimeSpan.Zero
             });
-            flip?.BeginAnimation(ScaleTransform.ScaleXProperty,
-                new DoubleAnimation(open ? 1 : -1, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
+            spin?.BeginAnimation(RotateTransform.AngleProperty,
+                new DoubleAnimation(open ? 0 : 180, TimeSpan.FromMilliseconds(320))
+                    { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut } });
         }
 
         private static void Fill(ListBox box, IEnumerable<string> items)

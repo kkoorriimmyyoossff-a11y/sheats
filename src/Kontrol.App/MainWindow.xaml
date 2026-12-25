@@ -46,23 +46,49 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="pill" Background="#10181C" CornerRadius="18" BorderBrush="#2B3B42" BorderThickness="1">
+                        <Border x:Name="pill" CornerRadius="17" BorderThickness="1" BorderBrush="#2A3941">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#28363E" Offset="0"/>
+                                    <GradientStop Color="#0A1013" Offset="0.55"/>
+                                    <GradientStop Color="#162126" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Border.Background>
                             <Border.Effect>
-                                <DropShadowEffect BlurRadius="12" ShadowDepth="3" Direction="270" Color="Black" Opacity="0.35"/>
+                                <DropShadowEffect BlurRadius="18" ShadowDepth="4" Direction="270" Color="Black" Opacity="0.32"/>
                             </Border.Effect>
-                            <Path x:Name="IslandArrow" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                  Data="M21,4 L13,12 L21,20 M13,4 L5,12 L13,20" Stroke="White" StrokeThickness="2.6"
-                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                  Width="26" Height="24" Stretch="Uniform" RenderTransformOrigin="0.5,0.5">
-                                <Path.RenderTransform>
-                                    <ScaleTransform x:Name="IslandFlip" ScaleX="1"/>
-                                </Path.RenderTransform>
-                            </Path>
+                            <Grid>
+                                <!-- لمعة زجاجية علوية خفيفة -->
+                                <Border Height="15" Margin="1,1,1,0" VerticalAlignment="Top" CornerRadius="16,16,0,0" IsHitTestVisible="False">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                            <GradientStop Color="#2EFFFFFF" Offset="0"/>
+                                            <GradientStop Color="#00FFFFFF" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                </Border>
+                                <Path x:Name="IslandArrow" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      Data="M21,4 L13,12 L21,20 M13,4 L5,12 L13,20" StrokeThickness="2.4"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      Width="26" Height="24" Stretch="Uniform" RenderTransformOrigin="0.5,0.5">
+                                    <Path.Stroke>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                            <GradientStop Color="#FFFFFF" Offset="0"/>
+                                            <GradientStop Color="#A9BEC6" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </Path.Stroke>
+                                    <Path.RenderTransform>
+                                        <RotateTransform x:Name="IslandSpin"/>
+                                    </Path.RenderTransform>
+                                </Path>
+                            </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="pill" Property="Background" Value="#1D2B32"/>
                                 <Setter TargetName="IslandArrow" Property="Stroke" Value="#FF8A3D"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="pill" Property="BorderBrush" Value="#FF8A3D"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -352,7 +378,11 @@
         <!-- كبسولة Dynamic Island: تطفو فوق حدّ القائمة الجانبية لطيّها وإظهارها -->
         <Canvas Grid.ColumnSpan="2" Panel.ZIndex="20">
             <Button x:Name="IslandButton" Style="{StaticResource IslandButton}" Canvas.Left="164" Canvas.Top="60"
-                    Width="62" Height="36" ToolTip="إخفاء القائمة الجانبية"/>
+                    Width="62" Height="36" ToolTip="إخفاء القائمة الجانبية" RenderTransformOrigin="0.5,0.5">
+                <Button.RenderTransform>
+                    <ScaleTransform x:Name="IslandScale"/>
+                </Button.RenderTransform>
+            </Button>
         </Canvas>
     </Grid>
 </Window>
