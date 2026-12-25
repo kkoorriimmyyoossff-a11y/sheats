@@ -927,7 +927,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                         {
                             var members = byGrade[g].Where(s => s.Committee == committee)
                                 .OrderBy(s => s.SeatNumber).ToList();
-                            var cell = row.RelativeColumn();
+                            var cell = row.RelativeItem();
                             if (gradesHere.Count > 1) cell = cell.PaddingRight(10);
                             cell.Column(c =>
                             {
