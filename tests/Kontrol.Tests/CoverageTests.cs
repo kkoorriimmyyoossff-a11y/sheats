@@ -79,6 +79,30 @@ namespace Kontrol.Tests
             rows.Single(r => r.Student.Name == name);
 
         [Fact]
+        public void PartialCourseworkShownIsSumOfEnteredParts()
+        {
+            using (var db = Setup(out var school))
+            {
+                AddStudent(db, school, "رصد جزئي", "منقول", s =>
+                {
+                    // بدون الإجمالي المباشر: واجب 5 + حصة 2.5 فقط، وبقية المكونات فارغة
+                    db.SetMark(s.Id, "arabic", 1, Components.Total, Mark.Empty);
+                    db.SetMark(s.Id, "arabic", 1, "hw", Mark.Of(5));
+                    db.SetMark(s.Id, "arabic", 1, "cw", Mark.Of(2.5m));
+                    // عملى العلوم بنصف العام
+                    db.SetMark(s.Id, "science", 1, Components.Practical, Mark.Of(6));
+                });
+                var row = Row(Results.Build(db, Grade, Period.MidYear), "رصد جزئي");
+                var arabic = row.Result.Subjects.First(s => s.Subject.Key == "arabic");
+                // كما في SUM(F:J) بصفحات المواد بالإكسل: مجموع ما رُصد فعلاً، للعرض في الشيت
+                Assert.Equal("7.5", arabic.First.CourseworkShown.ToString());
+                Assert.False(arabic.First.Complete);
+                var science = row.Result.Subjects.First(s => s.Subject.Key == "science");
+                Assert.Equal("6", science.First.Practical.ToString());
+            }
+        }
+
+        [Fact]
         public void EveryPeriodBuildsCorrectRows()
         {
             using (var db = Setup(out var school))

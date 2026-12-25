@@ -67,6 +67,10 @@ namespace Kontrol.Core
     public sealed class TermScore
     {
         public Mark Coursework;
+        /// <summary>أعمال السنة كما تُعرض في الشيت: مجموع ما رُصد فعلاً من المكونات (كمعادلة SUM في صفحات المواد بالإكسل)، للعرض فقط.</summary>
+        public Mark CourseworkShown;
+        /// <summary>درجة عملى العلوم (تُحسب في المجموع بنصف العام للصفوف 4–6 فقط).</summary>
+        public Mark Practical;
         public Mark Exam;
         public Mark Total;
         public bool Complete;
@@ -156,6 +160,13 @@ namespace Kontrol.Core
             else if (parts.All(p => p.IsAbsent)) t.Coursework = Mark.Absent;
             else if (parts.All(p => !p.IsEmpty)) t.Coursework = Mark.Of(parts.Sum(p => p.Value));
             else t.Coursework = Mark.Empty; // خانات ناقصة
+
+            // للعرض في الشيت: مجموع المكونات المرصودة فعلاً كما في SUM(F:J) بصفحات المواد
+            t.CourseworkShown = parts.All(p => p.IsEmpty) ? direct
+                : parts.All(p => p.IsAbsent) ? Mark.Absent
+                : parts.Any(p => p.IsNumber) ? Mark.Of(parts.Where(p => p.IsNumber).Sum(p => p.Value))
+                : Mark.Of(0);
+            t.Practical = scores[subject.Key, term, Components.Practical];
 
             t.Exam = scores[subject.Key, term, Components.Exam];
             t.Total = Sum(t.Coursework, t.Exam);

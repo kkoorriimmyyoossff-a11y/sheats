@@ -111,31 +111,453 @@ namespace Kontrol.Core
 
         private static string Percent(decimal value) => value.ToString("0.#") + "٪";
 
-        public static IDocument ResultSheet(SchoolInfo school, int grade, Period period, IReadOnlyList<ResultRow> rows) =>
-            Document(school, $"شيت {PeriodName(period)} - {Grades.Name(grade)}", PageSizes.A3.Landscape(), column =>
+        private static readonly float[] Widths_mid_13 = { 4.71, 23.57, 6.86, 7.86, 4.71, 6.86, 5.71, 11.57, 5.43, 4.43, 4.57, 6.57, 11.71, 5.57, 4.14, 4.14, 4.57, 9.43, 7.57, 4.00, 4.00, 4.57, 9.43, 7.57, 4.00, 4.00, 4.57, 9.43, 7.57, 4.57, 4.57, 4.57, 4.57, 9.43, 7.57, 4.57, 4.57, 4.57, 8.57, 7.57, 4.57, 4.57, 4.57, 8.57, 5.57, 4.57, 4.57, 4.57, 8.57, 7.57, 10.00, 12.14, 6.71, 4.43, 3.71, 4.43, 6.86, 7.57, 4.57, 8.57, 7.57, 4.57, 8.57, 6.71, 4.57, 8.57, 6.43, 4.57, 8.57, 6.29, 4.57, 8.57, 5.14, 5.14, 5.14, 5.14, 5.14, 5.14, 5.14, 5.14, 5.14, 5.14, 5.14 };
+private static readonly float[] Widths_year_13 = { 3.57, 4.71, 25.00, 4.86, 4.29, 4.29, 4.86, 4.86, 8.86, 3.14, 3.43, 3.43, 5.00, 4.71, 11.43, 4.71, 3.57, 3.57, 3.57, 3.57, 3.57, 3.57, 3.57, 5.57, 3.57, 10.71, 8.14, 4.57, 4.57, 4.57, 4.57, 4.57, 4.57, 3.57, 5.57, 3.57, 10.43, 8.71, 3.86, 3.86, 3.86, 3.86, 3.86, 3.86, 3.57, 4.57, 3.57, 9.71, 6.86, 8.43, 8.29, 7.29, 4.57, 4.57, 3.86, 4.57, 3.86, 4.57, 3.57, 4.57, 3.57, 9.00, 7.71, 4.14, 4.14, 4.14, 4.14, 4.14, 4.14, 3.57, 5.14, 3.57, 10.86, 8.00, 4.14, 4.14, 4.14, 4.14, 4.14, 4.14, 3.57, 5.14, 3.57, 10.43, 2.71, 3.57, 3.57, 3.57, 3.57, 3.57, 3.57, 3.57, 3.57, 3.57, 6.43, 8.14, 7.71, 8.29, 9.14, 3.57, 3.57, 3.57, 3.57, 3.57, 3.57, 3.57, 3.57, 3.57, 7.00, 8.14, 3.43, 3.43, 3.57, 3.57, 3.57, 5.57, 6.43, 3.43, 3.43, 3.57, 3.57, 3.57, 4.86, 5.57, 3.43, 3.43, 3.57, 3.57, 3.57, 5.57, 5.57, 3.43, 3.43, 3.57, 3.57, 3.57, 5.57, 3.14, 3.43, 3.43, 3.57, 3.57, 5.57, 6.29, 3.57, 3.57, 3.57, 3.57, 3.57, 3.57, 3.57, 3.57, 3.57, 7.86, 7.14, 3.57, 3.57, 3.57, 3.57, 3.57, 3.57, 5.29, 5.29, 5.29 };
+private static readonly float[] Widths_mid_46 = { 4.75, 23.62, 6.88, 7.88, 4.75, 6.88, 5.75, 11.62, 5.38, 4.38, 4.62, 6.62, 11.75, 5.62, 4.12, 4.12, 4.62, 9.38, 7.62, 4.00, 4.00, 4.62, 9.38, 7.62, 4.00, 4.00, 4.62, 9.38, 7.62, 4.62, 4.62, 4.62, 4.62, 9.50, 7.62, 4.62, 4.62, 4.62, 8.62, 7.62, 8.62, 9.12, 9.62, 8.62, 5.62, 4.62, 4.62, 4.62, 8.62, 7.62, 10.00, 12.12, 6.75, 4.38, 3.75, 4.50, 6.88, 7.62, 4.62, 8.62, 7.62, 4.62, 8.62, 6.75, 4.62, 8.62, 6.50, 4.62, 8.62, 6.25, 4.62, 8.62, 5.12, 5.12, 5.12, 5.12, 5.12, 5.12, 5.12, 5.12, 5.12, 5.12, 5.12 };
+private static readonly float[] Widths_year_46 = { 3.62, 4.75, 25.00, 4.88, 4.25, 4.25, 4.88, 4.88, 8.88, 3.12, 3.50, 3.38, 5.00, 4.75, 11.50, 4.75, 3.62, 3.62, 3.62, 3.62, 3.62, 3.62, 3.62, 5.62, 3.62, 10.75, 8.12, 4.62, 4.62, 4.62, 4.62, 4.62, 4.62, 3.62, 5.62, 3.62, 10.50, 8.75, 3.88, 3.88, 3.88, 3.88, 3.88, 3.88, 3.62, 4.62, 3.62, 9.75, 6.88, 4.62, 3.88, 4.62, 4.62, 4.62, 3.88, 4.62, 3.88, 4.62, 3.62, 4.62, 3.62, 9.00, 7.75, 4.12, 4.12, 4.12, 4.12, 4.12, 4.12, 3.62, 5.12, 3.62, 10.88, 8.00, 7.88, 9.38, 6.75, 4.12, 4.12, 4.12, 3.62, 5.12, 3.62, 10.50, 2.75, 3.62, 3.62, 3.62, 3.62, 3.62, 3.62, 3.62, 3.62, 3.62, 6.50, 8.12, 7.75, 8.25, 9.12, 3.62, 3.62, 3.62, 3.62, 3.62, 3.62, 3.62, 3.62, 3.62, 7.00, 8.12, 3.38, 3.38, 3.62, 3.62, 3.62, 5.62, 6.50, 3.38, 3.38, 3.62, 3.62, 3.62, 4.88, 5.62, 3.38, 3.38, 3.62, 3.62, 3.62, 5.62, 5.62, 3.38, 3.38, 3.62, 3.62, 3.62, 5.62, 3.12, 3.38, 3.38, 3.62, 3.62, 5.62, 6.25, 3.62, 3.62, 3.62, 3.62, 3.62, 3.62, 3.62, 3.62, 3.62, 7.88, 7.12, 3.62, 3.62, 3.62, 3.62, 3.62, 3.62, 5.25, 5.25, 5.25 };
+
+        /// <summary>
+        /// شيت النتائج الكبير (100×60 سم) مطابق لشيت نصف العام وآخر العام في ملفات الإكسل:
+        /// نفس أعمدة البيانات بالترتيب والعروض نفسها والترويسات والنهايات العظمى والصغرى.
+        /// تُحسب قيم العرض من درجات الفصلين مباشرة كما في الشيت، فلا يغيّرها رصد الدور الثاني.
+        /// </summary>
+        public static IDocument ResultSheet(SchoolInfo school, int grade, Period period, IReadOnlyList<ResultRow> rows)
+        {
+            Setup();
+            var mid = period == Period.MidYear;
+            var cols = mid ? MidSheetColumns(school, grade) : YearSheetColumns(school, grade);
+            var font = mid ? 7.5f : 6.5f;
+            return QuestPDF.Fluent.Document.Create(doc => doc.Page(page =>
             {
-                var subjects = Grades.DisplaySubjects(grade, school);
-                var columns = new List<(string, float)> { ("م", 0.5f), ("رقم الجلوس", 1f), ("الاسم", 3.2f) };
-                columns.AddRange(subjects.Select(s => (s.Name, 1.25f)));
-                columns.AddRange(new[] { ("المجموع", 1f), ("التقدير العام", 1.1f), ("الإجراء العام", 1.4f), ("النتيجة", 1.4f), ("القرار النهائي", 1.6f), ("الترتيب", 0.8f) });
-                column.Item().Element(c => Table(c, columns, rows.Select((row, i) =>
+                page.Size(new PageSize(100, 60, Unit.Centimetre));
+                page.Margin(20);
+                page.ContentFromRightToLeft();
+                page.DefaultTextStyle(t => t.FontFamily(Font).FontSize(font));
+                page.Content().Column(column =>
                 {
-                    var r = row.Result;
-                    var values = new List<string> { (i + 1).ToString(), row.Student.SeatNumber.ToString(), row.Student.Name };
-                    values.AddRange(subjects.Select(d =>
+                    column.Item().PaddingBottom(6).Row(row =>
                     {
-                        var s = Grades.FindResult(r, d);
-                        return s == null || !s.Complete ? "—" : d.Counted ? $"{s.Score}\n{s.Level}" : s.Level;
-                    }));
-                    values.AddRange(new[]
-                    {
-                        r.Total.ToString(), r.TotalLevel, r.GeneralProcedure, r.OutcomeText,
-                        row.FinalDecision, r.Rank == 0 ? "" : r.Rank.ToString()
+                        row.RelativeItem().Column(c =>
+                        {
+                            c.Item().Text("محافظة " + school.Governorate).FontSize(12).Bold();
+                            c.Item().Text("إدارة " + school.Administration).FontSize(12).Bold();
+                            c.Item().Text("مدرسة " + school.School).FontSize(12).Bold();
+                        });
+                        row.RelativeItem(4).AlignCenter().Column(c =>
+                        {
+                            c.Item().AlignCenter().Text((mid ? "شيت نصف العام لتلاميذ " : "شيت آخر العام لتلاميذ ") + Grades.Name(grade))
+                                .FontSize(17).Bold().FontColor(Primary);
+                            c.Item().AlignCenter().Text("العام الدراسى " + school.Year + "م").FontSize(12);
+                        });
+                        row.RelativeItem();
                     });
-                    return values.ToArray();
-                })));
-                Signatures(column, school);
+                    column.Item().Element(c => SheetTable(c, cols, rows, font));
+                });
+                page.Footer().PaddingTop(4).Row(row =>
+                {
+                    row.RelativeItem().Text(Branding.Credit).FontSize(8).FontColor(Colors.Grey.Darken2);
+                    row.ConstantItem(90).Text(t =>
+                    {
+                        t.DefaultTextStyle(s => s.FontSize(8));
+                        t.Span("صفحة ");
+                        t.CurrentPageNumber();
+                        t.Span(" من ");
+                        t.TotalPages();
+                    });
+                });
+            }));
+        }
+
+        private sealed class SheetCol
+        {
+            public string Group = "";
+            public string Subject = "";
+            public string Title = "";
+            public string Max = "";
+            public string Min = "";
+            public float Width;
+            public Func<ResultRow, int, string> Value;
+        }
+
+        private static IContainer SheetHead(IContainer c, string bg) =>
+            c.Border(0.5f).BorderColor(Primary).Background(bg).Padding(2).AlignCenter().AlignMiddle();
+
+        private static void SheetTable(IContainer container, List<SheetCol> cols, IReadOnlyList<ResultRow> rows, float font)
+        {
+            container.Table(table =>
+            {
+                table.ColumnsDefinition(d => { foreach (var c in cols) d.RelativeColumn(c.Width); });
+                table.Header(h =>
+                {
+                    void HeadRow(Func<SheetCol, string> pick, bool merge, string bg, bool whiteText)
+                    {
+                        var size = bg == "#FFFFFF" ? font * 0.9f : font;
+                        var i = 0;
+                        while (i < cols.Count)
+                        {
+                            var text = pick(cols[i]);
+                            var span = 1;
+                            if (merge && text != "")
+                                while (i + span < cols.Count && pick(cols[i + span]) == text) span++;
+                            var cell = h.Cell();
+                            if (span > 1) cell = cell.ColumnSpan(span);
+                            var t = cell.Element(c => SheetHead(c, bg)).Text(text).FontSize(size).Bold();
+                            if (whiteText) t.FontColor(Colors.White);
+                            i += span;
+                        }
+                    }
+                    HeadRow(c => c.Group, true, Primary, true);
+                    HeadRow(c => c.Subject, true, "#DCEEF2", false);
+                    HeadRow(c => c.Title, false, "#E8F3F5", false);
+                    HeadRow(c => c.Max, false, "#FFFFFF", false);
+                    HeadRow(c => c.Min, false, "#FFFFFF", false);
+                });
+                var i = 0;
+                foreach (var row in rows)
+                {
+                    var shade = i % 2 == 1;
+                    var seq = i + 1;
+                    foreach (var col in cols)
+                    {
+                        var value = col.Value != null ? col.Value(row, seq) : "";
+                        table.Cell().ShowEntire().Element(c =>
+                            c.Border(0.5f).BorderColor(Colors.Grey.Lighten1).Background(shade ? Light : "#FFFFFF").Padding(2).AlignCenter().AlignMiddle())
+                            .Text(value).FontSize(font);
+                    }
+                    i++;
+                }
             });
+        }
+
+        private static string SheetName(string key) => key switch
+        {
+            "arabic" => "عربى", "math" => "رياضيات", "english" => "لغة انجليزية",
+            "science" => "علوم", "social" => "دراسات اجتماعية", "ict" => "ICT",
+            "pe" => "تربية بدنية", "art" => "تربية فنية", "fields" => "مجالات",
+            "music" => "تربية موسيقية", "tokkatsu" => "توكاتسو",
+            _ => null
+        };
+
+        private static SubjectResult ByKey(ResultRow r, string key) =>
+            r.Result.Subjects.First(s => s.Subject.Key == key);
+
+        private static SubjectResult ByKind(ResultRow r, SubjectKind kind) =>
+            r.Result.Subjects.First(s => s.Subject.Kind == kind);
+
+        private static string Fmt(Mark m) => m.IsAbsent ? "غ" : m.IsEmpty ? "" : m.ToString();
+
+        private static bool PassFail(SubjectResult s) =>
+            s.Subject.Kind == SubjectKind.Religion || s.Subject.Kind == SubjectKind.Activity;
+
+        /// <summary>مجموع الفصل كما يُحسب في الشيت: SUM(ملف:امتحان) مع تجاهل النصوص، والعملى للعلوم بنصف العام.</summary>
+        private static (bool Absent, decimal Value) TermShown(TermScore t, bool practical)
+        {
+            if (t.CourseworkShown.IsAbsent && t.Exam.IsAbsent) return (true, 0m);
+            return (false, t.CourseworkShown.Value + t.Exam.Value + (practical ? t.Practical.Value : 0m));
+        }
+
+        private static string TermTotalText(TermScore t, bool practical)
+        {
+            var d = TermShown(t, practical);
+            return d.Absent ? "غ" : Mark.Of(d.Value).ToString();
+        }
+
+        private static string MidLevel(SubjectResult s, bool practical)
+        {
+            if (!s.Subject.HasExam)
+            {
+                var t = s.First.Total;
+                return t.IsAbsent ? Levels.Absent
+                    : t.IsNumber ? (t.Value < s.Subject.PassMark ? Levels.NotPassed : Levels.Passed) : "";
+            }
+            var d = TermShown(s.First, practical);
+            if (d.Absent) return Levels.Absent;
+            return PassFail(s)
+                ? (d.Value < s.Subject.PassMark ? Levels.NotPassed : Levels.Passed)
+                : Levels.Of(d.Value, 100m);
+        }
+
+        private static string MidProcedure(SubjectResult s, bool practical) =>
+            Levels.ProcedureOf(MidLevel(s, practical), PassFail(s));
+
+        /// <summary>مجموع الفصلين ومتوسطهما كما في الشيت: SUM مع تجاهل النصوص، والعملى لا يدخل آخر العام.</summary>
+        private static (bool Absent, decimal Sum, decimal Avg) YearShown(SubjectResult s)
+        {
+            if (!s.Subject.HasExam)
+            {
+                if (s.First.Total.IsAbsent && s.Second.Total.IsAbsent) return (true, 0m, 0m);
+                var sumA = s.First.Total.Value + s.Second.Total.Value;
+                return (false, sumA, sumA / 2m);
+            }
+            var t1 = TermShown(s.First, false);
+            var t2 = TermShown(s.Second, false);
+            if (t1.Absent && t2.Absent) return (true, 0m, 0m);
+            var sum = t1.Value + t2.Value;
+            return (false, sum, sum / 2m);
+        }
+
+        private static string YearLevel(SubjectResult s)
+        {
+            var y = YearShown(s);
+            if (y.Absent) return Levels.Absent;
+            if (!s.Subject.HasExam)
+                return y.Avg < s.Subject.PassMark ? Levels.NotPassed : Levels.Passed;
+            if (s.Second.Exam.IsAbsent) return Levels.Absent;
+            if (s.Subject.Kind == SubjectKind.Religion)
+                return s.First.Exam.IsAbsent || s.Second.Exam.Value < 18m || y.Avg < 70m ? Levels.NotPassed : Levels.Passed;
+            if (s.First.Exam.IsAbsent || s.Second.Exam.Value < 18m) return Levels.Fail;
+            return Levels.Of(y.Avg, 100m);
+        }
+
+        private static string YearProcedure(SubjectResult s) =>
+            Levels.ProcedureOf(YearLevel(s), PassFail(s));
+
+        private static bool DisplayComplete(SubjectResult s) => s.First.Complete && s.Second.Complete;
+
+        private static bool YearFailedDisplay(SubjectResult s) =>
+            DisplayComplete(s) && Levels.IsFailure(YearLevel(s));
+
+        private static string BirthText(Student s) =>
+            Student.BirthDate(s.NationalId)?.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture) ?? "";
+
+        private static DateTime AgeOnDate(SchoolInfo school)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(school.Year ?? "", "\\d{4}");
+            var year = m.Success && int.TryParse(m.Value, out var y) && y >= 1900 && y <= 2100 ? y : DateTime.Today.Year;
+            return new DateTime(year, 10, 1);
+        }
+
+        private static string AgeText(Student s, DateTime on, int part)
+        {
+            var age = Student.Age(s.NationalId, on);
+            if (age == null) return "";
+            var a = age.Value;
+            return part == 0 ? a.Years.ToString() : part == 1 ? a.Months.ToString() : a.Days.ToString();
+        }
+
+        /// <summary>نص عمود «النتيجة النهائية» في نصف العام (CN = CP والحضور).</summary>
+        private static string MidFinalText(ResultRow row)
+        {
+            var r = row.Result;
+            var core = r.Outcome == Outcome.Passed ? "ناجح فى جميع مواد الترم الأول"
+                : r.Outcome == Outcome.Remedial ? "برنامج علاجى فى " + string.Join("، ", r.FailedSubjects)
+                : "غير مكتمل";
+            return core + (r.AttendanceFailed ? " ( عدم تحقيق نسبة الحضور )" : "");
+        }
+
+        /// <summary>نص «النتيجة النهائية» في آخر العام (FS): نص الحضور إن وُجد، وإلا نتيجة آخر العام (FU).</summary>
+        private static string YearFinalText(ResultRow row)
+        {
+            var r = row.Result;
+            if (r.AttendanceFailed) return "(دور ثان بسبب عدم تحقيق نسبة الحضور )";
+            var failed = r.Subjects.Where(YearFailedDisplay).ToList();
+            if (failed.Count == 0) return "ناجح";
+            return "دور ثان فى " + string.Join("، ", failed.Select(s => SheetName(s.Subject.Key) ?? s.Subject.Name));
+        }
+
+        private static string YearOutcomeText(ResultRow row) =>
+            row.Result.AttendanceFailed || row.Result.Subjects.Any(YearFailedDisplay) ? "دور ثان" : "ناجح";
+
+        private static List<SheetCol> MidSheetColumns(SchoolInfo school, int grade)
+        {
+            var upper = grade >= 4;
+            var widths = upper ? Widths_mid_46 : Widths_mid_13;
+            var cols = new List<SheetCol>();
+            var ageOn = AgeOnDate(school);
+            void Add(string title, int col, Func<ResultRow, int, string> get, string group = "", string subject = "", string max = "", string min = "") =>
+                cols.Add(new SheetCol { Group = group, Subject = subject, Title = title, Max = max, Min = min, Width = widths[col - 1], Value = get });
+
+            Add("م", 1, (r, i) => i.ToString());
+            Add("اسم التلميذ", 2, (r, i) => r.Student.Name);
+            Add("رقم الجلوس", 3, (r, i) => r.Student.SeatNumber == 0 ? "" : r.Student.SeatNumber.ToString());
+            Add("الفصل", 4, (r, i) => r.Student.Class);
+            Add("النوع", 5, (r, i) => r.Student.Gender);
+            Add("الديانة", 6, (r, i) => r.Student.Religion);
+            Add("حالة القيد", 7, (r, i) => r.Student.Status);
+            Add("تاريخ الميلاد", 8, (r, i) => BirthText(r.Student));
+            Add("يوم", 9, (r, i) => AgeText(r.Student, ageOn, 2));
+            Add("شهر", 10, (r, i) => AgeText(r.Student, ageOn, 1));
+            Add("سنة", 11, (r, i) => AgeText(r.Student, ageOn, 0));
+            Add("الرقم السرى", 12, (r, i) => r.Student.Code);
+            Add("نتيجة التلميذ", 13, (r, i) => r.Result.Outcome == Outcome.Passed ? "ناجح"
+                : r.Result.Outcome == Outcome.Remedial ? "برنامج علاجي" : "غير مكتمل");
+            Add("الترتيب", 14, (r, i) => r.Result.Rank == 0 ? "" : r.Result.Rank.ToString());
+
+            void ExamSubject(Func<ResultRow, SubjectResult> pick, string name, int c1, string group, bool practical, string minTotal)
+            {
+                void S(string title, string max, string min, Func<SubjectResult, string> get)
+                {
+                    var col = c1++;
+                    Add(title, col, (r, i) => get(pick(r)), group, name, max, min);
+                }
+                S("ملف التقييم", "40", "", s => Fmt(s.First.CourseworkShown));
+                if (practical) S("عملى", "6", "", s => Fmt(s.First.Practical));
+                S("امتحان", "60", "", s => Fmt(s.First.Exam));
+                S("المجموع", "100", minTotal, s => TermTotalText(s.First, practical));
+                S("التقدير", "", "", s => MidLevel(s, practical));
+                S("الإجراء", "", "", s => MidProcedure(s, practical));
+            }
+
+            void Activity(string key, int c1)
+            {
+                void S(string title, string max, string min, Func<SubjectResult, string> get)
+                {
+                    var col = c1++;
+                    Add(title, col, (r, i) => get(ByKey(r, key)), "مواد و أنشطة غير مضافة للمجموع", SheetName(key), max, min);
+                }
+                S("الدرجة", "100", "50", s => Fmt(s.First.Total));
+                S("التقدير", "", "", s => MidLevel(s, false));
+                S("الإجراء", "", "", s => MidProcedure(s, false));
+            }
+
+            ExamSubject(r => ByKey(r, "arabic"), "عربى", 15, "مواد مضافة للمجموع", false, "50");
+            ExamSubject(r => ByKey(r, "math"), "رياضيات", 20, "مواد مضافة للمجموع", false, "50");
+            ExamSubject(r => ByKey(r, "english"), "لغة انجليزية", 25, "مواد مضافة للمجموع", false, "50");
+            if (upper)
+            {
+                ExamSubject(r => ByKey(r, "science"), "علوم", 30, "مواد مضافة للمجموع", true, "50");
+                ExamSubject(r => ByKey(r, "social"), "دراسات اجتماعية", 36, "مواد مضافة للمجموع", false, "50");
+            }
+
+            var (tc1, tc2, tc3) = upper ? (41, 42, 43) : (51, 52, 53);
+            Add("المجموع الكلى", tc1, (r, i) => r.Result.Total.IsAbsent ? "غ" : r.Result.Total.IsNumber ? r.Result.Total.ToString() : "",
+                "", "", upper ? "500" : "300", upper ? "250" : "150");
+            Add("التقدير العام", tc2, (r, i) => r.Result.TotalLevel);
+            Add("الإجراء العام", tc3, (r, i) => r.Result.GeneralProcedure);
+
+            if (upper)
+                ExamSubject(r => ByKey(r, "ict"), "ICT", 46, "مواد و أنشطة غير مضافة للمجموع", false, "50");
+            ExamSubject(r => ByKind(r, SubjectKind.Religion), "تربية دينية", 54, "مواد و أنشطة غير مضافة للمجموع", false, "70");
+
+            if (upper)
+            {
+                Activity("art", 59);
+                Activity("pe", 62);
+                Activity("fields", 65);
+                Activity("music", 68);
+            }
+            else
+            {
+                Activity("pe", 62);
+                Activity("tokkatsu", 65);
+            }
+
+            var display = Grades.DisplaySubjects(grade, school);
+            if (display.Any(s => s.Key == "level1"))
+                ExamSubject(r => ByKey(r, "level1"), display.First(s => s.Key == "level1").Name, 74, "مواد و أنشطة غير مضافة للمجموع", false, "50");
+            if (display.Any(s => s.Key == "level2"))
+                ExamSubject(r => ByKey(r, "level2"), display.First(s => s.Key == "level2").Name, 79, "مواد و أنشطة غير مضافة للمجموع", false, "50");
+
+            cols.Add(new SheetCol { Title = "النتيجة النهائية", Width = 26, Value = (r, i) => MidFinalText(r) });
+            return cols;
+        }
+
+        private static List<SheetCol> YearSheetColumns(SchoolInfo school, int grade)
+        {
+            var upper = grade >= 4;
+            var widths = upper ? Widths_year_46 : Widths_year_13;
+            var cols = new List<SheetCol>();
+            var ageOn = AgeOnDate(school);
+            void Add(string title, int col, Func<ResultRow, int, string> get, string group = "", string subject = "", string max = "", string min = "") =>
+                cols.Add(new SheetCol { Group = group, Subject = subject, Title = title, Max = max, Min = min, Width = widths[col - 1], Value = get });
+
+            Add("م", 1, (r, i) => i.ToString());
+            Add("", 2, (r, i) => r.Student.SeatNumber == 0 ? "" : r.Student.SeatNumber.ToString());
+            Add("اسم التلميذ", 3, (r, i) => r.Student.Name);
+            Add("رقم الجلوس", 4, (r, i) => r.Student.SeatNumber == 0 ? "" : r.Student.SeatNumber.ToString());
+            Add("الفصل", 5, (r, i) => r.Student.Class);
+            Add("النوع", 6, (r, i) => r.Student.Gender);
+            Add("الديانة", 7, (r, i) => r.Student.Religion);
+            Add("حالة القيد", 8, (r, i) => r.Student.Status);
+            Add("تاريخ الميلاد", 9, (r, i) => BirthText(r.Student));
+            Add("يوم", 10, (r, i) => AgeText(r.Student, ageOn, 2));
+            Add("شهر", 11, (r, i) => AgeText(r.Student, ageOn, 1));
+            Add("سنة", 12, (r, i) => AgeText(r.Student, ageOn, 0));
+            Add("الرقم السرى نصف العام", 13, (r, i) => r.Student.Code);
+            Add("الرقم السرى آخر العام", 14, (r, i) => r.Student.Code);
+            Add("نتيجة التلميذ", 15, (r, i) => YearOutcomeText(r));
+            Add("الترتيب", 16, (r, i) => r.Result.Rank == 0 ? "" : r.Result.Rank.ToString());
+
+            void ExamSubject(Func<ResultRow, SubjectResult> pick, string name, int[] idx, string minTotal, string minAvg)
+            {
+                var p = 0;
+                void S(string subjectRow, string title, string max, string min, Func<SubjectResult, string> get)
+                {
+                    var col = idx[p++];
+                    Add(title, col, (r, i) => get(pick(r)), name, subjectRow, max, min);
+                }
+                S("نصف العام", "ملف التقييم", "40", "", s => Fmt(s.First.CourseworkShown));
+                S("نصف العام", "امتحان", "60", "", s => Fmt(s.First.Exam));
+                S("نصف العام", "المجموع", "100", minTotal, s => TermTotalText(s.First, false));
+                S("آخر العام", "ملف التقييم", "40", "", s => Fmt(s.Second.CourseworkShown));
+                S("آخر العام", "امتحان", "60", "18", s => Fmt(s.Second.Exam));
+                S("آخر العام", "المجموع", "100", minTotal, s => TermTotalText(s.Second, false));
+                S("مجموع الفصلين", "", "200", "", s => { var y = YearShown(s); return y.Absent ? "غ" : Mark.Of(y.Sum).ToString(); });
+                S("متوسط الفصلين", "", "100", minAvg, s => { var y = YearShown(s); return y.Absent ? "غ" : Mark.Of(y.Avg).ToString(); });
+                S("التقدير", "", "", "", s => YearLevel(s));
+                S("الإجراء", "", "", "", s => YearProcedure(s));
+            }
+
+            void Activity(string key, int[] idx)
+            {
+                var p = 0;
+                void S(string subjectRow, string title, string max, string min, Func<SubjectResult, string> get)
+                {
+                    var col = idx[p++];
+                    Add(title, col, (r, i) => get(ByKey(r, key)), SheetName(key), subjectRow, max, min);
+                }
+                S("نصف العام", "", "100", "50", s => Fmt(s.First.Total));
+                S("آخر العام", "", "100", "50", s => Fmt(s.Second.Total));
+                S("مجموع الفصلين", "", "", "", s => { var y = YearShown(s); return y.Absent ? "غ" : Mark.Of(y.Sum).ToString(); });
+                S("متوسط الفصلين", "", "100", "50", s => { var y = YearShown(s); return y.Absent ? "غ" : Mark.Of(y.Avg).ToString(); });
+                S("التقدير", "", "", "", s => YearLevel(s));
+                S("الإجراء", "", "", "", s => YearProcedure(s));
+            }
+
+            ExamSubject(r => ByKey(r, "arabic"), "عربى", new[] { 17, 18, 19, 20, 21, 22, 23, 24, 26, 27 }, "50", "50");
+            ExamSubject(r => ByKey(r, "math"), "رياضيات", new[] { 28, 29, 30, 31, 32, 33, 34, 35, 37, 38 }, "50", "50");
+            ExamSubject(r => ByKey(r, "english"), "لغة انجليزية", new[] { 39, 40, 41, 42, 43, 44, 45, 46, 48, 49 }, "50", "50");
+            if (upper)
+            {
+                ExamSubject(r => ByKey(r, "science"), "علوم", new[] { 50, 52, 53, 54, 56, 58, 59, 60, 62, 63 }, "50", "50");
+                ExamSubject(r => ByKey(r, "social"), "دراسات اجتماعية", new[] { 64, 65, 66, 67, 68, 69, 70, 71, 73, 74 }, "50", "50");
+            }
+
+            var (tc1, tc2, tc3) = upper ? (75, 76, 77) : (50, 51, 52);
+            Add("المجموع الكلى", tc1, (r, i) => r.Result.Total.IsAbsent ? "غ" : r.Result.Total.IsNumber ? r.Result.Total.ToString() : "",
+                "", "", upper ? "500" : "300", upper ? "250" : "150");
+            Add("التقدير العام", tc2, (r, i) => r.Result.TotalLevel);
+            Add("الإجراء العام", tc3, (r, i) => r.Result.GeneralProcedure);
+
+            if (upper)
+                ExamSubject(r => ByKey(r, "ict"), "ICT", new[] { 86, 87, 88, 89, 90, 91, 92, 93, 95, 96 }, "50", "50");
+            ExamSubject(r => ByKind(r, SubjectKind.Religion), "تربية دينية",
+                new[] { 100, 101, 102, 103, 104, 105, 106, 107, 109, 110 }, "70", "70");
+
+            if (upper)
+            {
+                Activity("art", new[] { 111, 112, 113, 114, 116, 117 });
+                Activity("pe", new[] { 118, 119, 120, 121, 123, 124 });
+                Activity("fields", new[] { 125, 126, 127, 128, 130, 131 });
+                Activity("music", new[] { 135, 136, 137, 138, 139, 140 });
+            }
+            else
+            {
+                Activity("pe", new[] { 118, 119, 120, 121, 123, 124 });
+                Activity("tokkatsu", new[] { 125, 126, 127, 128, 130, 131 });
+            }
+
+            var display = Grades.DisplaySubjects(grade, school);
+            if (display.Any(s => s.Key == "level1"))
+                ExamSubject(r => ByKey(r, "level1"), display.First(s => s.Key == "level1").Name,
+                    new[] { 141, 142, 143, 144, 145, 146, 147, 148, 150, 151 }, "50", "50");
+            if (display.Any(s => s.Key == "level2"))
+                ExamSubject(r => ByKey(r, "level2"), display.First(s => s.Key == "level2").Name,
+                    new[] { 152, 153, 154, 155, 156, 157, 158, 159, 161, 162 }, "50", "50");
+
+            cols.Add(new SheetCol { Title = "النتيجة النهائية", Width = 34, Value = (r, i) => YearFinalText(r) });
+            return cols;
+        }
 
         public static IDocument Certificates(SchoolInfo school, int grade, Period period, IReadOnlyList<ResultRow> rows) =>
             Document(school, $"شهادة {PeriodName(period)} - {Grades.Name(grade)}", PageSizes.A4, column =>

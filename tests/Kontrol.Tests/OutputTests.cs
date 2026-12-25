@@ -54,6 +54,7 @@ namespace Kontrol.Tests
                 var documents = new (string, IDocument)[]
                 {
                     ("sheet", Pdf.ResultSheet(school, 4, Period.Annual, rows)),
+                    ("sheet-mid", Pdf.ResultSheet(school, 4, Period.MidYear, rowsMid)),
                     ("certificate", Pdf.Certificates(school, 4, Period.Annual, rows.Take(2).ToList())),
                     ("seats", Pdf.SeatLabels(school, 4, students)),
                     ("committees", Pdf.CommitteeList(school, 4, students)),
