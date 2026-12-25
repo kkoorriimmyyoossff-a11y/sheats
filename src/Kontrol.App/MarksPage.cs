@@ -20,6 +20,7 @@ namespace Kontrol.App
         private string _secondRoundFilter;
         private bool _syncing;
         private bool _editingCell;
+        private readonly Dictionary<DataGridColumn, decimal> _columnMax = new Dictionary<DataGridColumn, decimal>();
 
         public sealed class SubjectItem
         {
@@ -214,6 +215,7 @@ namespace Kontrol.App
         private void BuildMarkColumns(Subject subject, int term, bool detailed)
         {
             MarksGrid.Columns.Clear();
+            _columnMax.Clear();
             void Add(string key, string header, DataGridLength width, bool readOnly, decimal? max, bool start = false)
             {
                 var column = new DataGridTextColumn
@@ -233,7 +235,7 @@ namespace Kontrol.App
                     style.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.Bold));
                 }
                 column.CellStyle = style;
-                column.Tag = max;
+                if (max != null) _columnMax[column] = max.Value;
                 MarksGrid.Columns.Add(column);
             }
             DataGridLength Share() => new DataGridLength(1, DataGridLengthUnitType.Star);
@@ -309,7 +311,7 @@ namespace Kontrol.App
                 tb.PreviewKeyDown += (s2, e2) =>
                 {
                     if (e2.Key != Key.Left && e2.Key != Key.Right && e2.Key != Key.Up && e2.Key != Key.Down) return;
-                    if (e.Column.Tag is decimal cellMax && !Mark.TryParseEntry(tb.Text, cellMax, out _, out var entryError))
+                    if (_columnMax.TryGetValue(e.Column, out var cellMax) && !Mark.TryParseEntry(tb.Text, cellMax, out _, out var entryError))
                     { Ui.Error(entryError); e2.Handled = true; return; }
                     e2.Handled = true;
                     MarksGrid.CommitEdit(DataGridEditingUnit.Cell, true);
@@ -318,7 +320,7 @@ namespace Kontrol.App
             };
             MarksGrid.CellEditEnding += (s, e) =>
             {
-                if (e.EditAction == DataGridEditAction.Commit && e.EditingElement is TextBox tb && e.Column.Tag is decimal cellMax
+                if (e.EditAction == DataGridEditAction.Commit && e.EditingElement is TextBox tb && _columnMax.TryGetValue(e.Column, out var cellMax)
                     && !Mark.TryParseEntry(tb.Text, cellMax, out _, out var entryError))
                 {
                     e.Cancel = true;
