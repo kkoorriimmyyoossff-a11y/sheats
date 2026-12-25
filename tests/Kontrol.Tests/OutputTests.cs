@@ -28,7 +28,7 @@ namespace Kontrol.Tests
             var random = new Random(7);
             for (var i = 0; i < 24; i++)
             {
-                var s = new Student { Grade = 4, Name = $"{first[i % 12]} {first[(i * 5 + 1) % 12 / 2 * 2]} {first[(i * 3 + 3) % 12 / 2 * 2 + 1 - 1]}", Class = "أ" };
+                var s = new Student { Grade = 4, Gender = i % 2 == 0 ? "ذكر" : "أنثى", Name = $"{first[i % 12]} {first[(i * 5 + 1) % 12 / 2 * 2]} {first[(i * 3 + 3) % 12 / 2 * 2 + 1 - 1]}", Class = "أ" };
                 db.Save(s);
                 foreach (var subject in Grades.Subjects(4))
                     for (var term = 1; term <= 2; term++)
@@ -36,6 +36,8 @@ namespace Kontrol.Tests
                         {
                             db.SetMark(s.Id, subject.Key, term, Components.Total, Mark.Of(random.Next(24, 41)));
                             db.SetMark(s.Id, subject.Key, term, Components.Exam, Mark.Of(random.Next(i == 3 ? 8 : 28, 61)));
+                            if (subject.Key == "science" && term == 1)
+                                db.SetMark(s.Id, subject.Key, term, Components.Practical, Mark.Of(3 + i % 4));
                         }
                         else db.SetMark(s.Id, subject.Key, term, Components.Total, Mark.Of(random.Next(55, 101)));
             }

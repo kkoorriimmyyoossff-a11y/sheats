@@ -299,9 +299,9 @@
                     <!-- التقارير والإحصاءات -->
                     <TabItem>
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
-                            <StackPanel>
+                            <StackPanel MaxWidth="920" HorizontalAlignment="Center">
                                 <DockPanel Margin="0,0,0,12">
-                                    <TextBlock DockPanel.Dock="Right" Text="كل التقارير التالية للصف الحالي والفترة المحددة هنا (متزامنة مع اختيار تبويب النتائج)" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Margin="12,0,0,0"/>
+                                    <TextBlock DockPanel.Dock="Right" Text="تُطبع تقارير الصف الحالي حسب الفترة المحددة" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Margin="12,0,0,0"/>
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="فترة التقرير:" VerticalAlignment="Center" Margin="4,0,8,0" FontWeight="Bold"/>
                                         <ListBox x:Name="ReportsPeriod" Style="{StaticResource Segmented}"/>

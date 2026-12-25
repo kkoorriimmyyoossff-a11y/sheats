@@ -709,12 +709,12 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                     {
                         c.Item().Text("اسم التلميذ / " + row.Student.Name).FontSize(15).Bold();
                         var birth = Student.BirthDate(row.Student.NationalId);
-                        c.Item().Text($"{Grades.Name(grade)}    |    رقم الجلوس: {row.Student.SeatNumber}    |    الفصل: {row.Student.Class}" +
-                            (birth == null ? "" : $"    |    تاريخ الميلاد: {birth.Value:dd/MM/yyyy}"));
+                        c.Item().Text($"{Grades.Name(grade)} | رقم الجلوس: {row.Student.SeatNumber} | الفصل: {row.Student.Class}" +
+                            (birth == null ? "" : $" | تاريخ الميلاد: {birth.Value:dd/MM/yyyy}"));
                         var extra = new List<string>();
                         if (r.Rank > 0) extra.Add("الترتيب: " + r.Rank);
                         if (r.AttendancePercent.HasValue) extra.Add("نسبة الحضور: " + Percent(r.AttendancePercent.Value));
-                        if (extra.Count > 0) c.Item().Text(string.Join("    |    ", extra));
+                        if (extra.Count > 0) c.Item().Text(string.Join(" | ", extra));
                     });
                     column.Item().PaddingTop(12).Element(e => CertificateTable(e, period, row, showPractical));
                     column.Item().PaddingTop(12).Border(1.5f).BorderColor(Primary).Padding(10).Column(x =>
@@ -764,8 +764,8 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                     column.Item().PaddingTop(10).Background(Light).Padding(10).Column(c =>
                     {
                         c.Item().Text("اسم التلميذ / " + row.Student.Name).FontSize(15).Bold();
-                        c.Item().Text($"{Grades.Name(grade)}    |    رقم الجلوس: {row.Student.SeatNumber}    |    الفصل: {row.Student.Class}" +
-                            (birth == null ? "" : $"    |    تاريخ الميلاد: {birth.Value:dd/MM/yyyy}"));
+                        c.Item().Text($"{Grades.Name(grade)} | رقم الجلوس: {row.Student.SeatNumber} | الفصل: {row.Student.Class}" +
+                            (birth == null ? "" : $" | تاريخ الميلاد: {birth.Value:dd/MM/yyyy}"));
                     });
                     column.Item().PaddingTop(10).Text(
                         $"بالكشف في سجلات المدرسة وُجد أن التلميذ مقيد بالمدرسة بال{Grades.Name(grade)}، وبيان نتيجته ({PeriodName(period)}) كالآتي:");
@@ -803,9 +803,9 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 c.Item().AlignCenter().Text(school.School).FontSize(9);
                 c.Item().AlignCenter().Text(name).FontSize(12).Bold();
                 c.Item().AlignCenter().Text(seat.ToString()).FontSize(28).Bold().FontColor(Primary);
-                c.Item().AlignCenter().Text($"لجنة رقم {committee}" + (klass == "" ? "" : $"    |    فصل {klass}") +
-                    (secondRound ? "    |    الدور الثاني" : "") +
-                    (school.CommitteeLocation == "" ? "" : $"    |    مقر اللجنة: {school.CommitteeLocation}"));
+                c.Item().AlignCenter().Text($"لجنة رقم {committee}" + (klass == "" ? "" : $" | فصل {klass}") +
+                    (secondRound ? " | الدور الثاني" : "") +
+                    (school.CommitteeLocation == "" ? "" : $" | مقر اللجنة: {school.CommitteeLocation}"));
             });
         }
 
