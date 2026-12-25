@@ -452,7 +452,7 @@ namespace Kontrol.App
                 if (byGrade.Values.All(v => v.All(s => s.Committee == 0))) { Ui.Error("وزّع اللجان والأدراج أولاً من زر «توزيع اللجان والأدراج»"); return; }
                 ExportPdf("كشوف المناداة", Pdf.CommitteeCallLists(_db.School, _db.ExamSchedule(), byGrade));
             }
-            void PrintSecondRound()
+            void PrintSecondPack()
             {
                 var rows = Results.Build(_db, Grade, Period.Annual);
                 if (!rows.Any(r => r.Result.Outcome == Outcome.SecondRound)) { Ui.Info("لا يوجد تلاميذ دور ثان"); return; }
@@ -462,7 +462,7 @@ namespace Kontrol.App
             }
             Click(PdfLabels, PrintLabels); Click(RepLabels, PrintLabels);
             Click(PdfCommittees, PrintCommittees); Click(RepCommittees, PrintCommittees);
-            Click(PdfSecondRound, PrintSecondRound); Click(RepSecondRound, PrintSecondRound);
+            Click(PdfSecondPack, PrintSecondPack); Click(RepSecondPack, PrintSecondPack);
 
             Click(Backup, () =>
             {
