@@ -89,7 +89,7 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);");
                 var d = new SchoolInfo();
                 return new SchoolInfo
                 {
-                    Governorate = Get("governorate"), Administration = Get("administration"), School = Get("school"),
+                    Governorate = Get("governorate"), Administration = Get("administration"), Directorate = Get("directorate"), School = Get("school"),
                     Manager = Get("manager"), ControlHead = Get("controlHead"), ComputerTeacher = Get("computerTeacher"),
                     Year = Get("year", d.Year),
                     SchoolDaysTerm1 = int.Parse(Get("days1", d.SchoolDaysTerm1.ToString())),
@@ -103,7 +103,7 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);");
             }
             set => Transaction(() =>
             {
-                Set("governorate", value.Governorate); Set("administration", value.Administration); Set("school", value.School);
+                Set("governorate", value.Governorate); Set("administration", value.Administration); Set("directorate", value.Directorate); Set("school", value.School);
                 Set("manager", value.Manager); Set("controlHead", value.ControlHead); Set("computerTeacher", value.ComputerTeacher);
                 Set("year", value.Year);
                 Set("days1", value.SchoolDaysTerm1.ToString()); Set("days2", value.SchoolDaysTerm2.ToString());

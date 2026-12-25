@@ -47,6 +47,7 @@ namespace Kontrol.Core
     {
         public string Governorate { get; set; } = "";
         public string Administration { get; set; } = "";
+        public string Directorate { get; set; } = "";
         public string School { get; set; } = "";
         public string Manager { get; set; } = "";
         public string ControlHead { get; set; } = "";

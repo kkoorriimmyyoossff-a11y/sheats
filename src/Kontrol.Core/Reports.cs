@@ -100,11 +100,10 @@ namespace Kontrol.Core
             Add("name", "الاسم");
             var display = Grades.DisplaySubjects(grade, school);
             foreach (var s in display) Add(s.Key, s.Name);
-            Add("total", $"المجموع ({Grades.TotalMax(grade):0})");
+            Add("total", $"المجموع\n{Grades.TotalMax(grade):0}");
             Add("level", "التقدير العام");
             Add("procedure", "الإجراء العام");
             Add("outcome", "النتيجة");
-            Add("final", "القرار النهائي");
             Add("rank", "الترتيب");
             Add("notes", "ملاحظات");
             foreach (var row in rows)
@@ -120,7 +119,6 @@ namespace Kontrol.Core
                 values.Add(r.TotalLevel);
                 values.Add(r.GeneralProcedure);
                 values.Add(r.OutcomeText);
-                values.Add(row.FinalDecision);
                 values.Add(r.Rank == 0 ? "" : r.Rank.ToString());
                 var notes = r.Outcome == Outcome.Incomplete ? "ناقص: " + string.Join("، ", r.MissingSubjects)
                     : string.Join("، ", r.FailedSubjects);

@@ -159,7 +159,7 @@ namespace Kontrol.Tests
                 }
 
                 var midTable = Results.ToTable(Grade, mid, school);
-                Assert.Contains(midTable.Columns.Cast<DataColumn>(), c => c.Caption == "المجموع (500)");
+                Assert.Contains(midTable.Columns.Cast<DataColumn>(), c => c.Caption == "المجموع\n500");
                 Assert.Equal("500", Cell(midTable, "ناجح كامل", "total"));
                 Assert.Contains("عدم تحقيق نسبة الحضور", Cell(midTable, "حضور ضعيف", "notes"));
                 Assert.Contains("علاج", Cell(midTable, "غائب منقطع", "outcome"));
@@ -170,7 +170,7 @@ namespace Kontrol.Tests
                 Assert.StartsWith("ناقص:", Cell(annualTable, "ناقص الدرجات", "notes"));
 
                 var secondTable = Results.ToTable(Grade, second, school);
-                Assert.StartsWith("ناجح و منقول", Cell(secondTable, "يحتاج دور ثان", "final"));
+                Assert.StartsWith("ناجح و منقول", Row(second, "يحتاج دور ثان").FinalDecision);
                 Assert.Contains("64", Cell(secondTable, "يحتاج دور ثان", "science"));
             }
         }
@@ -191,8 +191,7 @@ namespace Kontrol.Tests
                     Assert.Equal("نتيجة آخر العام", sheet.Cell(1, 1).GetString());
                     var headers = Enumerable.Range(1, table.Columns.Count).Select(c => sheet.Cell(3, c).GetString()).ToList();
                     Assert.Contains("رقم الجلوس", headers);
-                    Assert.Contains("المجموع (500)", headers);
-                    Assert.Contains("القرار النهائي", headers);
+                    Assert.Contains("المجموع\n500", headers);
                     Assert.Contains("ملاحظات", headers);
 
                     int RowOf(string name)
@@ -204,10 +203,9 @@ namespace Kontrol.Tests
 
                     var row = RowOf("ناجح كامل");
                     Assert.True(row > 0);
-                    Assert.Equal("500", sheet.Cell(row, headers.IndexOf("المجموع (500)") + 1).GetString());
+                    Assert.Equal("500", sheet.Cell(row, headers.IndexOf("المجموع\n500") + 1).GetString());
                     Assert.Equal("ناجح", sheet.Cell(row, headers.IndexOf("النتيجة") + 1).GetString());
-                    Assert.Equal("موقوف قيده",
-                        sheet.Cell(RowOf("غائب منقطع"), headers.IndexOf("القرار النهائي") + 1).GetString());
+                    Assert.Equal("موقوف قيده", Row(annual, "غائب منقطع").FinalDecision);
                     Assert.Contains("الدور الثاني:",
                         sheet.Cell(RowOf("يحتاج دور ثان"), headers.IndexOf("ملاحظات") + 1).GetString());
                 }

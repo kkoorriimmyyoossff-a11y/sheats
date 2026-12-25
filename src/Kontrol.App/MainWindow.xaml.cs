@@ -171,7 +171,7 @@ namespace Kontrol.App
             Nav.SelectionChanged += (s, e) => { if (Nav.SelectedIndex >= 0) Tabs.SelectedIndex = Nav.SelectedIndex; };
             GradeBar.SelectionChanged += (s, e) => { if (!_loading) ChangeGrade(); };
             ResultPeriod.SelectionChanged += (s, e) => { if (!_loading) LoadResults(); };
-            MarkTerm.SelectionChanged += (s, e) => { if (!_loading) ChangeMarks(true); };
+            MarkTerm.SelectionChanged += (s, e) => { if (!_loading) { ChangeMarks(true); SyncTermButtons(); } };
             MarkSubject.SelectionChanged += (s, e) => { if (!_loading && MarkSubject.SelectedItem != null) ChangeMarks(false); };
             EntryMode.SelectionChanged += (s, e) =>
             {
@@ -196,6 +196,7 @@ namespace Kontrol.App
             {
                 var selected = StudentsGrid.SelectedItems.OfType<Student>().ToList();
                 if (selected.Count == 0 || !Ui.Confirm($"حذف {selected.Count} تلميذ وكل درجاتهم؟")) return;
+                if (!ConfirmPassword($"حذف {selected.Count} تلميذ وكل درجاتهم")) return;
                 _db.AutoBackup("قبل-الحذف");
                 foreach (var s in selected) _db.Delete(s);
                 LoadStudents();
@@ -240,7 +241,30 @@ namespace Kontrol.App
                 }));
             };
 
+            SetupMarksGrid();
+            Click(Term1Button, () => { ResultPeriod.SelectedIndex = 0; MarkTerm.SelectedIndex = 0; });
+            Click(Term2Button, () => { ResultPeriod.SelectedIndex = 1; MarkTerm.SelectedIndex = 1; });
             Click(SaveMarks, () => SaveFromUser());
+            Click(ClearAllMarks, () =>
+            {
+                if (!SaveIfDirty()) return;
+                var (grade, term, subject) = _markContext;
+                var what = subject == null ? "أيام غياب الترم" : $"درجات {subject.Name} ({(term == 3 ? "الدور الثاني" : "الترم " + term)})";
+                if (!ConfirmPassword("مسح " + what + " لكل التلاميذ")) return;
+                _db.AutoBackup("قبل-مسح-الدرجات");
+                _db.Transaction(() =>
+                {
+                    foreach (var s in _db.Students(grade))
+                    {
+                        if (subject == null) _db.SetAbsence(s.Id, term, null);
+                        else foreach (var (key, _) in ExcelIO.MarkColumns(subject, term))
+                            _db.SetMark(s.Id, subject.Key, term, key, Mark.Empty);
+                    }
+                });
+                _db.Log("مسح " + what);
+                ReloadMarks();
+                Notify("تم المسح");
+            });
             PreviewKeyDown += (s, e) =>
             {
                 if (e.Key != Key.S || Keyboard.Modifiers != ModifierKeys.Control || Tabs.SelectedIndex != 2) return;
@@ -525,11 +549,38 @@ namespace Kontrol.App
             _ => Period.Annual
         };
 
+        /// <summary>زران بارزان أعلى الشاشة للفصلين بلونين مختلفين كي لا يختلطا على المستخدم.</summary>
+        private void SyncTermButtons()
+        {
+            var mid = ResultPeriod.SelectedIndex == 0;
+            var annual = ResultPeriod.SelectedIndex != 0 && ResultPeriod.SelectedIndex != 2;
+            Term1Button.Background = Ui.Brush(mid ? "#0F4C5C" : "#E3EEF1");
+            Term1Button.Foreground = Ui.Brush(mid ? "#FFFFFF" : "#0F4C5C");
+            Term2Button.Background = Ui.Brush(annual ? "#C56A00" : "#FBEEDC");
+            Term2Button.Foreground = Ui.Brush(annual ? "#FFFFFF" : "#8A4A00");
+        }
+
+        /// <summary>تأكيد كلمة السر قبل أي عملية مسح أو حذف.</summary>
+        private bool ConfirmPassword(string what)
+        {
+            var entered = Ui.AskPassword(what + ". أدخل كلمة السر للتأكيد:");
+            if (entered == null) return false;
+            if (!Core.Password.Verify(entered, _db.Get("password")))
+            {
+                _db.Log("محاولة مسح بكلمة سر خاطئة: " + what);
+                Ui.Error("كلمة السر خاطئة — أُلغي المسح");
+                return false;
+            }
+            return true;
+        }
+
         private List<ResultRow> CurrentResults() => Results.Build(_db, Grade, CurrentPeriod);
 
         private void LoadResults()
         {
+            PdfPrep.Visibility = Grade == 6 ? Visibility.Visible : Visibility.Collapsed;
             var rows = CurrentResults();
+            SyncTermButtons();
             Show(ResultsGrid, Results.ToTable(Grade, rows, _db.School));
             Stats.Children.Clear();
             void Stat(string title, int value, string color)
@@ -641,6 +692,7 @@ namespace Kontrol.App
             }
             var governorate = Field("المحافظة", school.Governorate);
             var administration = Field("الإدارة التعليمية", school.Administration);
+            var directorate = Field("مديرية التعليم", school.Directorate);
             var name = Field("اسم المدرسة", school.School);
             var year = Field("العام الدراسي", school.Year);
             var manager = Field("مدير المدرسة", school.Manager);
@@ -670,7 +722,7 @@ namespace Kontrol.App
                 { Ui.Error("تاريخ بداية الدور الثاني غير صحيح (اكتبه بصيغة 2026-09-01)"); return; }
                 _db.School = new SchoolInfo
                 {
-                    Governorate = governorate.Text, Administration = administration.Text, School = name.Text, Manager = manager.Text,
+                    Governorate = governorate.Text, Directorate = directorate.Text, Administration = administration.Text, School = name.Text, Manager = manager.Text,
                     ControlHead = head.Text, ComputerTeacher = computer.Text, Year = year.Text,
                     SchoolDaysTerm1 = d1, SchoolDaysTerm2 = d2,
                     Optional1Name = opt1.Text.Trim(), Optional2Name = opt2.Text.Trim(), CommitteeLocation = location.Text.Trim(),

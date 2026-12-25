@@ -133,6 +133,10 @@
             <DockPanel Margin="20,14,20,16">
                 <!-- رأس الصفحة -->
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                        <Button x:Name="Term1Button" Content="الفصل الدراسي الأول" FontWeight="Bold" FontSize="14" Padding="14,7" Margin="4,0"/>
+                        <Button x:Name="Term2Button" Content="الفصل الدراسي الثاني" FontWeight="Bold" FontSize="14" Padding="14,7" Margin="4,0"/>
+                    </StackPanel>
                     <ListBox x:Name="GradeBar" DockPanel.Dock="Right" Style="{StaticResource Segmented}" VerticalAlignment="Center"/>
                     <StackPanel>
                         <TextBlock x:Name="PageTitle" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource Primary}"/>
@@ -165,6 +169,7 @@
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                     <Button x:Name="ExportStudents" Content="تصدير Excel"/>
                                     <Button x:Name="ImportStudents" Content="استيراد من Excel"/>
+                                    <Button x:Name="StudentsTemplate" Content="قالب Excel"/>
                                     <Button x:Name="AddStudent" Content="+ تلميذ جديد" Style="{StaticResource AccentButton}"/>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal">
@@ -247,14 +252,15 @@
                                     </WrapPanel>
                                 </DockPanel>
                                 <DockPanel DockPanel.Dock="Bottom" Margin="0,8,-4,-4">
+                                    <Button x:Name="ClearAllMarks" DockPanel.Dock="Right" Content="مسح كل الدرجات" Background="#B3261E" Foreground="White" FontWeight="Bold" Padding="14,7" Margin="4,0"/>
                                     <Button x:Name="SaveMarks" DockPanel.Dock="Right" Content="حفظ الدرجات   Ctrl+S" Style="{StaticResource AccentButton}" MinWidth="190"/>
                                     <TextBlock x:Name="DirtyText" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0" Foreground="{DynamicResource Accent}" FontWeight="Bold"/>
                                     <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap"
-                                               Text="اكتب الدرجة ثم Enter للتلميذ التالي  •  غ للغائب  •  الخانة الفارغة = لم يرصد"/>
+                                               Text="اكتب الدرجة ثم Enter أو الأسهم للتنقل  •  غ للغائب  •  مقبول أيضاً: اجتاز / لم يجتز  •  حدد خلايا ثم انسخ والصق  •  Delete يمسح المحدد  •  الفارغ = لم يرصد"/>
                                 </DockPanel>
                                 <Border Style="{StaticResource Card}" Padding="1">
                                     <Grid>
-                                        <DataGrid x:Name="MarksGrid" SelectionUnit="Cell" FrozenColumnCount="2" RowHeight="36" FontSize="15"/>
+                                        <DataGrid x:Name="MarksGrid" SelectionUnit="Cell" SelectionMode="Extended" ClipboardCopyMode="ExcludeHeader" FrozenColumnCount="2" RowHeight="36" FontSize="15"/>
                                         <TextBlock x:Name="MarksEmpty" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16" Foreground="{DynamicResource Muted}" IsHitTestVisible="False"/>
                                     </Grid>
                                 </Border>
@@ -378,7 +384,7 @@
 
         <!-- كبسولة Dynamic Island: تطفو فوق حدّ القائمة الجانبية لطيّها وإظهارها -->
         <Canvas Grid.ColumnSpan="2" Panel.ZIndex="20">
-            <Button x:Name="IslandButton" Style="{StaticResource IslandButton}" Canvas.Left="164" Canvas.Top="60"
+            <Button x:Name="IslandButton" Style="{StaticResource IslandButton}" Canvas.Left="164" Canvas.Bottom="18"
                     Width="62" Height="36" ToolTip="إخفاء القائمة الجانبية" RenderTransformOrigin="0.5,0.5">
                 <Button.RenderTransform>
                     <ScaleTransform x:Name="IslandScale"/>

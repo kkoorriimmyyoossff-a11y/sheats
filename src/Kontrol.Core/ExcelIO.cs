@@ -124,6 +124,8 @@ namespace Kontrol.Core
                 range.Style.Border.SetInsideBorder(XLBorderStyleValues.Thin).Border.SetOutsideBorder(XLBorderStyleValues.Thin);
                 range.Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
                 sheet.Range(3, 1, 3, table.Columns.Count).Style.Font.SetBold().Fill.SetBackgroundColor(XLColor.FromHtml("#DCEEF2"));
+                sheet.Range(3, 1, 3, table.Columns.Count).Style.Alignment.SetWrapText(true);
+                sheet.Row(3).Height = 30;
                 sheet.Cell(table.Rows.Count + 5, 1).Value = Branding.Credit;
                 sheet.Columns().AdjustToContents(3, 200);
                 sheet.SheetView.FreezeRows(3);
@@ -146,6 +148,8 @@ namespace Kontrol.Core
                     for (var c = 0; c < table.Columns.Count; c++)
                         sheet.Cell(r + 3, c + 1).Value = Convert.ToString(table.Rows[r][c]);
                 sheet.Row(2).Style.Font.SetBold();
+                sheet.Row(2).Style.Alignment.SetWrapText(true);
+                sheet.Row(2).Height = 30;
                 sheet.Columns().AdjustToContents(2, 100);
                 book.SaveAs(path);
             }
@@ -158,7 +162,7 @@ namespace Kontrol.Core
             table.Columns.Add("name").Caption = "الاسم";
             table.Columns.Add("seat").Caption = "رقم الجلوس";
             foreach (var (key, caption) in MarkColumns(subject, term))
-                table.Columns.Add(key).Caption = $"{caption} ({Components.Max(subject, term, key):0})";
+                table.Columns.Add(key).Caption = $"{caption}\n{Components.Max(subject, term, key):0}";
             var scores = db.Scores(grade);
             foreach (var s in db.Students(grade))
             {

@@ -40,6 +40,7 @@ namespace Kontrol.Core
                     row.RelativeItem().Column(c =>
                     {
                         c.Item().Text("محافظة " + school.Governorate);
+                        c.Item().Text("مديرية التربية والتعليم " + school.Directorate);
                         c.Item().Text("إدارة " + school.Administration);
                         c.Item().Text("مدرسة " + school.School);
                     });
@@ -140,6 +141,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                         row.RelativeItem().Column(c =>
                         {
                             c.Item().Text("محافظة " + school.Governorate).FontSize(12).Bold();
+                            c.Item().Text("مديرية التربية والتعليم " + school.Directorate).FontSize(12).Bold();
                             c.Item().Text("إدارة " + school.Administration).FontSize(12).Bold();
                             c.Item().Text("مدرسة " + school.School).FontSize(12).Bold();
                         });
@@ -179,50 +181,61 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             public Func<ResultRow, int, string> Value;
         }
 
-        private static IContainer SheetHead(IContainer c, string bg) =>
-            c.Border(0.5f).BorderColor(Primary).Background(bg).Padding(2).AlignCenter().AlignMiddle();
+        private static IContainer SheetHead(IContainer c, string bg, bool rotate = false)
+        {
+            var cont = c.Border(0.5f).BorderColor(Primary).Background(bg).Padding(2).AlignCenter().AlignMiddle();
+            return rotate ? cont.RotateLeft() : cont;
+        }
 
         private static void SheetTable(IContainer container, List<SheetCol> cols, IReadOnlyList<ResultRow> rows, float font)
         {
+            // تُحسب القيم مقدماً لحذف أي عمود فارغ تماماً من الشيت المطبوع (لا خلايا فارغة غير مستخدمة)
+            var values = new List<string[]>();
+            for (var i = 0; i < rows.Count; i++)
+                values.Add(cols.Select(c => c.Value != null ? c.Value(rows[i], i + 1) : "").ToArray());
+            var keep = new List<int>();
+            for (var ci = 0; ci < cols.Count; ci++)
+                if (cols[ci].Title == "م" || cols[ci].Title == "اسم التلميذ" || values.Any(v => v[ci] != "")) keep.Add(ci);
+            var shown = keep.Select(i => cols[i]).ToList();
+
             container.Table(table =>
             {
-                table.ColumnsDefinition(d => { foreach (var c in cols) d.RelativeColumn(c.Width); });
+                table.ColumnsDefinition(d => { foreach (var c in shown) d.RelativeColumn(c.Width); });
                 table.Header(h =>
                 {
-                    void HeadRow(Func<SheetCol, string> pick, bool merge, string bg, bool whiteText)
+                    void HeadRow(Func<SheetCol, string> pick, bool merge, string bg, bool whiteText, bool rotateLong = false)
                     {
                         var size = bg == "#FFFFFF" ? font * 0.9f : font;
                         var i = 0;
-                        while (i < cols.Count)
+                        while (i < shown.Count)
                         {
-                            var text = pick(cols[i]);
+                            var text = pick(shown[i]);
                             var span = 1;
                             if (merge && text != "")
-                                while (i + span < cols.Count && pick(cols[i + span]) == text) span++;
-                            var t = h.Cell().ColumnSpan((uint)span).Element(c => SheetHead(c, bg)).Text(text).FontSize(size).Bold();
+                                while (i + span < shown.Count && pick(shown[i + span]) == text) span++;
+                            // عناوين طويلة في عمود ضيق تميل 90° كي تُقرأ بوضوح كما في شيتات الورق
+                            var rotate = rotateLong && span == 1 && text.Length > 7 && shown[i].Width < 8.5f;
+                            var t = h.Cell().ColumnSpan((uint)span).Element(c => SheetHead(c, bg, rotate)).Text(text).FontSize(size).Bold();
                             if (whiteText) t.FontColor(Colors.White);
                             i += span;
                         }
                     }
                     HeadRow(c => c.Group, true, Primary, true);
                     HeadRow(c => c.Subject, true, "#DCEEF2", false);
-                    HeadRow(c => c.Title, false, "#E8F3F5", false);
+                    HeadRow(c => c.Title, false, "#E8F3F5", false, true);
                     HeadRow(c => c.Max, false, "#FFFFFF", false);
                     HeadRow(c => c.Min, false, "#FFFFFF", false);
                 });
-                var i = 0;
-                foreach (var row in rows)
+                for (var ri = 0; ri < rows.Count; ri++)
                 {
-                    var shade = i % 2 == 1;
-                    var seq = i + 1;
-                    foreach (var col in cols)
+                    var shade = ri % 2 == 1;
+                    foreach (var ci in keep)
                     {
-                        var value = col.Value != null ? col.Value(row, seq) : "";
+                        var value = values[ri][ci];
                         table.Cell().ShowEntire().Element(c =>
                             c.Border(0.5f).BorderColor(Colors.Grey.Lighten1).Background(shade ? Light : "#FFFFFF").Padding(2).AlignCenter().AlignMiddle())
                             .Text(value).FontSize(font);
                     }
-                    i++;
                 }
             });
         }

@@ -60,6 +60,18 @@ namespace Kontrol.Core
             return false;
         }
 
+        /// <summary>تحليل خانة الرصد: رقم أو «غ» أو «اجتاز»/«لم يجتز» فقط، وما عداها مرفوض.</summary>
+        public static bool TryParseEntry(string text, decimal max, out Mark mark, out string error)
+        {
+            error = null;
+            mark = Empty;
+            var s = NormalizeDigits((text ?? "").Trim());
+            if (s.Length == 0) return true;
+            if (s == "اجتاز") { mark = Of(max); return true; }
+            if (s == "لم يجتز" || s == "لم يجتاز") { mark = Of(0); return true; }
+            return TryParse(s, max, out mark, out error);
+        }
+
         public static Mark FromStorage(string s) =>
             string.IsNullOrEmpty(s) ? Empty : s == AbsentText ? Absent : Of(decimal.Parse(s, CultureInfo.InvariantCulture));
     }
