@@ -687,7 +687,7 @@ namespace Kontrol.App
                     ElementStyle = Ui.CellText(c.ColumnName == "name" || c.ColumnName == "notes" || c.ColumnName == "action"),
                     Width = c.ColumnName == "seq" ? new DataGridLength(40)
                         : c.ColumnName == "name" && !table.Columns.Contains("committee") ? new DataGridLength(230)
-                        : c.ColumnName == "action" || c.ColumnName == "name" ? new DataGridLength(1, DataGridUnitType.Star) : DataGridLength.Auto,
+                        : c.ColumnName == "action" || c.ColumnName == "name" ? new DataGridLength(1, DataGridLengthUnitType.Star) : DataGridLength.Auto,
                     MinWidth = c.ColumnName == "seq" ? 30 : 76
                 };
                 if (c.ColumnName == "outcome")
