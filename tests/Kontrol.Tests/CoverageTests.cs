@@ -102,7 +102,8 @@ namespace Kontrol.Tests
                 // آخر العام
                 var annual = Results.Build(db, Grade, Period.Annual);
                 Assert.Equal(Outcome.Passed, Row(annual, "ناجح كامل").Result.Outcome);
-                Assert.StartsWith("ناجح و منقول", Row(annual, "ناجح كامل").FinalDecision);
+                // الناجح من أول مرة لا قرار دور ثانٍ له: الخانة فارغة كما في الشيت
+                Assert.Equal("", Row(annual, "ناجح كامل").FinalDecision);
                 var retry = Row(annual, "يحتاج دور ثان");
                 Assert.Equal(Outcome.SecondRound, retry.Result.Outcome);
                 Assert.Contains(retry.Result.Subjects, s => s.Subject.Key == "science" && s.Failed);

@@ -181,8 +181,10 @@ namespace Kontrol.Tests
                         Assert.Equal(beforeAdd + 1, db.Students(4).Count);
                         var studentSearch = (System.Windows.Controls.TextBox)main.FindName("StudentSearch");
                         studentSearch.Text = "تلميذ جديد";
-                        Assert.Single((System.Collections.Generic.List<Student>)studentsGrid.ItemsSource);
+                        var studentsView = System.Windows.Data.CollectionViewSource.GetDefaultView(studentsGrid.ItemsSource);
+                        Assert.Single(studentsView.Cast<Student>());
                         studentSearch.Text = "";
+                        Assert.Equal(beforeAdd + 1, studentsView.Cast<Student>().Count());
 
                         // الإعدادات من الواجهة: تعديل اسم المدرسة وحفظه بالزر يصل إلى قاعدة البيانات
                         tabs.SelectedIndex = 6;
