@@ -9,6 +9,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
 using Kontrol.Core;
@@ -41,6 +43,7 @@ namespace Kontrol.App
         private (int Grade, int Term, Subject Subject) _markContext;
         private bool _loading;
         private int _seatGrade;
+        private bool _sidebarOpen = true;
 
         private int Grade => GradeBar.SelectedIndex + 1;
 
@@ -53,6 +56,18 @@ namespace Kontrol.App
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Title = Branding.AppName + " - " + Branding.Credit;
             CreditText.Text = Branding.Credit;
+
+            // استعادة حالة القائمة الجانبية (مخفية/ظاهرة) من المرة السابقة دون وميض
+            if (_db.Get("sidebarCollapsed") == "1")
+            {
+                _sidebarOpen = false;
+                SideBar.Width = 0;
+                SideContent.Opacity = 0;
+                Canvas.SetLeft(IslandButton, 10);
+                IslandButton.ToolTip = "إظهار القائمة الجانبية";
+                IslandButton.Loaded += (s, e) => ApplySidebar(false, false);
+            }
+            Click(IslandButton, ToggleSidebar);
 
             _loading = true;
             Fill(GradeBar, ShortGrades);
@@ -71,6 +86,40 @@ namespace Kontrol.App
             Tabs.SelectedIndex = 0;
             Nav.SelectedIndex = 0;
             RefreshTab();
+        }
+
+        // طيّ/إظهار القائمة الجانبية بحركة انسيابية، مع بقاء كبسولة Dynamic Island عائمة فوق الحافة
+        private void ToggleSidebar()
+        {
+            _sidebarOpen = !_sidebarOpen;
+            _db.Set("sidebarCollapsed", _sidebarOpen ? "0" : "1");
+            ApplySidebar(_sidebarOpen, true);
+        }
+
+        private void ApplySidebar(bool open, bool animate)
+        {
+            _sidebarOpen = open;
+            IslandButton.ToolTip = open ? "إخفاء القائمة الجانبية" : "إظهار القائمة الجانبية";
+            var flip = IslandButton.Template?.FindName("IslandFlip", IslandButton) as ScaleTransform;
+            if (!animate)
+            {
+                SideBar.Width = open ? 196 : 0;
+                SideContent.Opacity = open ? 1 : 0;
+                Canvas.SetLeft(IslandButton, open ? 164 : 10);
+                if (flip != null) flip.ScaleX = open ? 1 : -1;
+                return;
+            }
+            var ease = new QuadraticEase { EasingMode = EasingMode.EaseOut };
+            var slide = TimeSpan.FromMilliseconds(300);
+            SideBar.BeginAnimation(WidthProperty, new DoubleAnimation(open ? 196 : 0, slide) { EasingFunction = ease });
+            IslandButton.BeginAnimation(Canvas.LeftProperty, new DoubleAnimation(open ? 164 : 10, slide) { EasingFunction = ease });
+            SideContent.BeginAnimation(OpacityProperty, new DoubleAnimation(open ? 1 : 0, TimeSpan.FromMilliseconds(180))
+            {
+                EasingFunction = ease,
+                BeginTime = open ? TimeSpan.FromMilliseconds(110) : TimeSpan.Zero
+            });
+            flip?.BeginAnimation(ScaleTransform.ScaleXProperty,
+                new DoubleAnimation(open ? 1 : -1, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
         }
 
         private static void Fill(ListBox box, IEnumerable<string> items)

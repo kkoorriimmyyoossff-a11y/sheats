@@ -38,17 +38,48 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- كبسولة التحكم في القائمة الجانبية (Dynamic Island) -->
+        <Style x:Key="IslandButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="pill" Background="#10181C" CornerRadius="18" BorderBrush="#2B3B42" BorderThickness="1">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="12" ShadowDepth="3" Direction="270" Color="Black" Opacity="0.35"/>
+                            </Border.Effect>
+                            <Path x:Name="IslandArrow" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  Data="M21,4 L13,12 L21,20 M13,4 L5,12 L13,20" Stroke="White" StrokeThickness="2.6"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                  Width="26" Height="24" Stretch="Uniform" RenderTransformOrigin="0.5,0.5">
+                                <Path.RenderTransform>
+                                    <ScaleTransform x:Name="IslandFlip" ScaleX="1"/>
+                                </Path.RenderTransform>
+                            </Path>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="pill" Property="Background" Value="#1D2B32"/>
+                                <Setter TargetName="IslandArrow" Property="Stroke" Value="#FF8A3D"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="196"/>
+            <ColumnDefinition Width="Auto"/>
             <ColumnDefinition/>
         </Grid.ColumnDefinitions>
 
         <!-- القائمة الجانبية -->
-        <Border Background="{DynamicResource PrimaryDark}">
-            <DockPanel>
+        <Border x:Name="SideBar" Width="196" ClipToBounds="True" Background="{DynamicResource PrimaryDark}">
+            <DockPanel x:Name="SideContent">
                 <StackPanel DockPanel.Dock="Top" Margin="20,18,16,14">
                     <TextBlock Text="كنترول الامتحانات" Foreground="White" FontSize="19" FontWeight="Bold"/>
                     <TextBlock x:Name="SchoolName" Foreground="#8FB0B9" FontSize="12" TextTrimming="CharacterEllipsis"/>
@@ -317,5 +348,11 @@
                 <TextBlock x:Name="ToastText" Foreground="White" FontWeight="Bold"/>
             </Border>
         </Grid>
+
+        <!-- كبسولة Dynamic Island: تطفو فوق حدّ القائمة الجانبية لطيّها وإظهارها -->
+        <Canvas Grid.ColumnSpan="2" Panel.ZIndex="20" IsHitTestVisible="False">
+            <Button x:Name="IslandButton" Style="{StaticResource IslandButton}" Canvas.Left="164" Canvas.Top="60"
+                    Width="62" Height="36" IsHitTestVisible="True" ToolTip="إخفاء القائمة الجانبية"/>
+        </Canvas>
     </Grid>
 </Window>
