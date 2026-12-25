@@ -740,13 +740,13 @@ namespace Kontrol.App
             {
                 cfg0.TryGetValue(s.Key, out var c0);
                 var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 2, 4, 2) };
-                row.Children.Add(new TextBlock { Text = s.Name, Width = 200, VerticalAlignment = VerticalAlignment.Center });
-                var showEntry = new CheckBox { Content = "في الرصد", IsChecked = c0 == null || c0.ShowEntry, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 8, 0) };
-                var showSheet = new CheckBox { Content = "في الشيت", IsChecked = c0 == null || c0.ShowSheet, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 8, 0) };
-                var maxBox = new TextBox { Text = (c0?.MaxTotal ?? 100m).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture), Width = 80, VerticalAlignment = VerticalAlignment.Center };
+                row.Children.Add(new TextBlock { Text = s.Name, Width = 200, VerticalAlignment = System.Windows.VerticalAlignment.Center });
+                var showEntry = new CheckBox { Content = "في الرصد", IsChecked = c0 == null || c0.ShowEntry, VerticalAlignment = System.Windows.VerticalAlignment.Center, Margin = new Thickness(4, 0, 8, 0) };
+                var showSheet = new CheckBox { Content = "في الشيت", IsChecked = c0 == null || c0.ShowSheet, VerticalAlignment = System.Windows.VerticalAlignment.Center, Margin = new Thickness(4, 0, 8, 0) };
+                var maxBox = new TextBox { Text = (c0?.MaxTotal ?? 100m).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture), Width = 80, VerticalAlignment = System.Windows.VerticalAlignment.Center };
                 row.Children.Add(showEntry);
                 row.Children.Add(showSheet);
-                row.Children.Add(new TextBlock { Text = "النهاية العظمى:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 4, 0) });
+                row.Children.Add(new TextBlock { Text = "النهاية العظمى:", VerticalAlignment = System.Windows.VerticalAlignment.Center, Margin = new Thickness(8, 0, 4, 0) });
                 row.Children.Add(maxBox);
                 subjPanel.Children.Add(row);
                 rowsCfg.Add((new SubjectConfig { Key = s.Key }, showEntry, showSheet, maxBox));
