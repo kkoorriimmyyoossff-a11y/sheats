@@ -25,6 +25,7 @@ namespace Kontrol.Tests
                 SchoolDaysTerm1 = 100, SchoolDaysTerm2 = 100
             };
             db.School = school;
+            var sch = school;
             AddStudent(db, school, "ناجح كامل", "منقول", s => { });
             // امتحان علوم آخر العام 5 (< 18) فيرسب فيها، ثم ينجح في الدور الثاني بـ 64
             AddStudent(db, school, "يحتاج دور ثان", "منقول", s =>
@@ -35,7 +36,7 @@ namespace Kontrol.Tests
             // غائب كلي منقطع: كل المواد الممتحنة غ في الفصلين، والأنشطة صفر
             AddStudent(db, school, "غائب منقطع", "منقطع", s =>
             {
-                foreach (var subject in Grades.SubjectsFor(Grade, school, s.Religion))
+                foreach (var subject in Grades.SubjectsFor(Grade, sch, s.Religion))
                     for (var term = 1; term <= 2; term++)
                     {
                         if (subject.HasExam)
@@ -126,7 +127,8 @@ namespace Kontrol.Tests
 
                 // جدول العرض نفسه (ما يظهر في شاشة النتائج ويُصدَّر)
                 string Cell(DataTable t, string name, string column) =>
-                    t.AsEnumerable().Single(r => (string)r["name"] == name)[column].ToString();
+                    System.Data.DataTableExtensions.AsEnumerable(t)
+                        .Single(r => (string)r["name"] == name)[column].ToString();
 
                 var midTable = Results.ToTable(Grade, mid, school);
                 Assert.Contains(midTable.Columns.Cast<DataColumn>(), c => c.Caption == "المجموع (500)");
