@@ -301,13 +301,9 @@ namespace Kontrol.Tests
                 }
                 Mk(1, "أحمد أولى"); Mk(1, "بكر أولى"); Mk(1, "تامر أولى");
                 Mk(2, "خالد ثانية"); Mk(2, "سالم ثانية");
-                // الصفان 1 و2 يشتركان في جلسة الامتحان نفسها (نفس التاريخ والوقت)
-                db.SaveExamSchedule(new[]
-                {
-                    new ExamSlot { Grade = 1, SubjectKey = "arabic", Date = "2027-01-01", Session = "9:00" },
-                    new ExamSlot { Grade = 2, SubjectKey = "arabic", Date = "2027-01-01", Session = "9:00" }
-                });
-                var pairs = db.AssignCommittees(100, new[] { 2, 2 });
+                // الصفان 1 و2 في الجلسة نفسها (باقي الصفوف في جلسة أخرى)
+                db.SaveGradeSessions(new[] { 1, 1, 2, 2, 2, 2 });
+                var pairs = db.AssignCommittees(100, new[] { 2, 2 }, new[] { 1, 1, 2, 2, 2, 2 });
                 Assert.Equal(new[] { (1, 2) }, pairs.Select(p => (p.A, p.B)).ToArray());
                 var all = db.Students(1).Concat(db.Students(2)).ToList();
                 Assert.Equal(new[] { 100, 101, 102, 103, 104 }, all.Select(s => s.SeatNumber).OrderBy(n => n).ToArray()); // أرقام وحيدة على مستوى المدرسة
@@ -324,26 +320,31 @@ namespace Kontrol.Tests
         }
 
         [Fact]
-        public void ExamScheduleRoundTripsAndInsufficientDesksFailCleanly()
+        public void GradeSessionsRoundTripInsufficientDesksAndClear()
         {
             using (var db = new Database(Path.Combine(Temp.Folder(), "k.db")))
             {
                 db.School = new SchoolInfo { Year = "2026/2027" };
                 for (var i = 0; i < 3; i++)
                     db.Save(new Student { Grade = 4, Name = "تلميذ " + i, Religion = "مسلم", Status = "منقول" });
-                db.SaveExamSchedule(new[]
-                {
-                    new ExamSlot { Grade = 4, SubjectKey = "arabic", Date = "2027-01-02", Session = "9:00" },
-                    new ExamSlot { Grade = 4, SubjectKey = "math", Date = "2027-01-03", Session = "11:00" }
-                });
-                var loaded = db.ExamSchedule();
-                Assert.Equal(2, loaded.Count);
-                Assert.Equal("arabic", loaded[0].SubjectKey);
-                Assert.Equal("2027-01-03", loaded[1].Date);
+                db.SaveExamSessions(2);
+                db.SaveGradeSessions(new[] { 1, 2, 1, 1, 1, 1 });
+                Assert.Equal(2, db.ExamSessions());
+                Assert.Equal(new[] { 1, 2, 1, 1, 1, 1 }, db.GradeSessions());
 
                 // أدراج غير كافية: التوزيع يُرفض وتبقى أرقام الجلوس كما هي (لا توزيع جزئي)
-                Assert.Throws<InvalidOperationException>(() => db.AssignCommittees(4001, new[] { 1 }));
+                Assert.Throws<InvalidOperationException>(() => db.AssignCommittees(4001, new[] { 1 }, new[] { 1, 2, 1, 1, 1, 1 }));
                 Assert.All(db.Students(4), s => Assert.Equal(0, s.SeatNumber));
+
+                // توزيع ناجح ثم مسح كامل للتوزيع والجلسات وإعدادات الأدراج
+                db.SaveCommitteesDesks(new[] { 2 });
+                db.AssignCommittees(4001, new[] { 2 }, new[] { 1, 2, 1, 1, 1, 1 });
+                Assert.All(db.Students(4), s => Assert.True(s.SeatNumber > 0));
+                db.ClearSeatDistribution();
+                Assert.All(db.Students(4), s => Assert.Equal(0, s.SeatNumber));
+                Assert.Equal(new[] { 1, 1, 1, 1, 1, 1 }, db.GradeSessions());
+                Assert.Equal(1, db.ExamSessions());
+                Assert.Empty(db.CommitteesDesks());
             }
         }
 

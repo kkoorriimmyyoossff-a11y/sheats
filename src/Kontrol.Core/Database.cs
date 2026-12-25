@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS absence(
   student INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
   term INTEGER NOT NULL, days INTEGER NOT NULL, PRIMARY KEY(student, term));
 CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS exam_schedule(grade INTEGER NOT NULL, subject TEXT NOT NULL, exam_date TEXT NOT NULL, session TEXT NOT NULL);");
+");
             if (!Query("SELECT name FROM pragma_table_info('students')", r => r.GetString(0)).Contains("desk"))
                 Exec("ALTER TABLE students ADD COLUMN desk INTEGER NOT NULL DEFAULT 0");
         }
@@ -255,21 +255,39 @@ CREATE TABLE IF NOT EXISTS exam_schedule(grade INTEGER NOT NULL, subject TEXT NO
             Log($"توزيع الأرقام السرية: {Grades.Name(grade)} من {start} ({mode})");
         }
 
-        /// <summary>جدول الامتحانات: صف لكل مادة بصفها وتاريخها ووقتها.</summary>
-        public List<ExamSlot> ExamSchedule() => Query(
-            "SELECT grade,subject,exam_date,session FROM exam_schedule ORDER BY exam_date, session, grade, subject",
-            r => new ExamSlot { Grade = r.GetInt32(0), SubjectKey = r.GetString(1), Date = r.GetString(2), Session = r.GetString(3) });
-
-        public void SaveExamSchedule(IEnumerable<ExamSlot> rows)
+        /// <summary>عدد جلسات الامتحان الكلي (1–6).</summary>
+        public int ExamSessions()
         {
-            var list = rows.ToList();
+            var n = int.TryParse(Get("examSessions"), out var v) ? v : 1;
+            return Math.Clamp(n, 1, 6);
+        }
+
+        public void SaveExamSessions(int count) => Set("examSessions", Math.Clamp(count, 1, 6).ToString(CultureInfo.InvariantCulture));
+
+        /// <summary>جلسة الامتحان لكل صف (الصفوف 1–6 بالترتيب): الصفان في الجلسة نفسها يجلسان معاً في اللجنة.</summary>
+        public int[] GradeSessions()
+        {
+            var parts = Get("gradeSessions").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+            var result = new int[6];
+            for (var i = 0; i < 6; i++)
+                result[i] = i < parts.Length && int.TryParse(parts[i], out var n) ? Math.Clamp(n, 1, 6) : 1;
+            return result;
+        }
+
+        public void SaveGradeSessions(IEnumerable<int> sessions) =>
+            Set("gradeSessions", string.Join(",", sessions.Take(6).Select(s => Math.Clamp(s, 1, 6).ToString(CultureInfo.InvariantCulture))));
+
+        /// <summary>مسح توزيع اللجان والأدراج وأرقام الجلوس وإعداداتها (عدد أدراج اللجان والجلسات).</summary>
+        public void ClearSeatDistribution()
+        {
             Transaction(() =>
             {
-                Exec("DELETE FROM exam_schedule");
-                foreach (var r in list)
-                    Exec("INSERT INTO exam_schedule VALUES($0,$1,$2,$3)", r.Grade, r.SubjectKey, r.Date, (r.Session ?? "").Trim());
+                Exec("UPDATE students SET seat=0, committee=0, desk=0");
+                Set("committeesDesks", "");
+                Set("examSessions", "1");
+                Set("gradeSessions", "1,1,1,1,1,1");
             });
-            Log($"حفظ جدول الامتحانات ({list.Count} خانة)");
+            Log("مسح توزيع اللجان والأدراج وأرقام الجلوس");
         }
 
         /// <summary>عدد أدراج كل لجنة بالترتيب (من إعدادات تبويب اللجان).</summary>
@@ -284,36 +302,28 @@ CREATE TABLE IF NOT EXISTS exam_schedule(grade INTEGER NOT NULL, subject TEXT NO
             Set("committeesDesks", string.Join(",", desksPerCommittee));
 
         /// <summary>
-        /// توزيع اللجان والأدراج على المدرسة كلها: الصفوف المشتركة في جلسات الامتحان (حسب جدول
-        /// الامتحانات) تُقترن صفين صفين، والدرج الواحد يجمع تلميذين من الصفين المختلفين، والفيض
+        /// توزيع اللجان والأدراج على المدرسة كلها: الصفان المشتركان في جلسة الامتحان نفسها
+        /// (حسب جلسة كل صف) يجلسان معاً في اللجنة، والدرج الواحد يجمع تلميذين من الصفين المختلفين، والفيض
         /// يكمل في اللجنة التالية والأخيرة تأخذ البواقي. يثبت التوزيع وأرقام الجلوس طوال الامتحانات.
         /// </summary>
-        public List<(int A, int B)> AssignCommittees(int seatStart, IReadOnlyList<int> desksPerCommittee)
+        public List<(int A, int B)> AssignCommittees(int seatStart, IReadOnlyList<int> desksPerCommittee, IReadOnlyList<int> gradeSessions = null)
         {
             if (seatStart < 1) throw new ArgumentException("أول رقم جلوس غير صحيح");
             if (desksPerCommittee == null || desksPerCommittee.Count == 0 || desksPerCommittee.Any(d => d < 1))
                 throw new ArgumentException("حدد عدد اللجان وعدد الأدراج في كل لجنة أولاً");
-            var schedule = ExamSchedule();
+            var sessions = GradeSessions();
+            if (gradeSessions != null)
+                for (var i = 0; i < 6 && i < gradeSessions.Count; i++)
+                    sessions[i] = Math.Clamp(gradeSessions[i], 1, 6);
             var rosters = Enumerable.Range(1, 6).ToDictionary(g => g, g => Students(g));
-            var sessionsByGrade = Enumerable.Range(1, 6).ToDictionary(g => g,
-                g => new HashSet<string>(schedule.Where(s => s.Grade == g).Select(s => s.SessionKey)));
             var pool = Enumerable.Range(1, 6).Where(g => rosters[g].Count > 0).ToList();
             var groups = new List<(int A, int B)>();
-            while (pool.Count >= 2)
+            foreach (var sameSession in pool.GroupBy(g => sessions[g - 1]).OrderBy(x => x.Key))
             {
-                var bestOverlap = 0;
-                (int A, int B) best = (0, 0);
-                for (var i = 0; i < pool.Count; i++)
-                    for (var j = i + 1; j < pool.Count; j++)
-                    {
-                        var ov = sessionsByGrade[pool[i]].Count(x => sessionsByGrade[pool[j]].Contains(x));
-                        if (ov > bestOverlap) { bestOverlap = ov; best = (pool[i], pool[j]); }
-                    }
-                if (bestOverlap == 0) break;
-                groups.Add(best);
-                pool.Remove(best.A); pool.Remove(best.B);
+                var grades = sameSession.OrderBy(g => g).ToList();
+                for (var i = 0; i < grades.Count; i += 2)
+                    groups.Add((grades[i], i + 1 < grades.Count ? grades[i + 1] : 0));
             }
-            foreach (var g in pool) groups.Add((g, 0));
             groups.Sort((x, y) => x.A.CompareTo(y.A));
 
             void Place(Student s, int seatNo, int committee, int desk) =>

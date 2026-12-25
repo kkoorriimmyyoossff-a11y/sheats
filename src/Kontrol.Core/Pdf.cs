@@ -832,7 +832,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 }
             });
 
-        private static void SeatLabelCell(TableDescriptor table, SchoolInfo school, string name, int seat, int committee, string klass, bool secondRound, int desk = 0)
+        private static void SeatLabelCell(TableDescriptor table, SchoolInfo school, string name, int seat, int committee, string klass, bool secondRound)
         {
             table.Cell().ShowEntire().Padding(4).Border(1.5f).BorderColor(Primary).Padding(8).Height(132).Column(c =>
             {
@@ -840,7 +840,6 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 c.Item().AlignCenter().Text(name).FontSize(12).Bold();
                 c.Item().AlignCenter().Text(seat.ToString()).FontSize(28).Bold().FontColor(Primary);
                 c.Item().AlignCenter().Text($"لجنة رقم {committee}" + (klass == "" ? "" : $" | فصل {klass}") +
-                    (desk > 0 ? $" | درج {desk}" : "") +
                     (secondRound ? " | الدور الثاني" : "") +
                     (school.CommitteeLocation == "" ? "" : $" | مقر اللجنة: {school.CommitteeLocation}"));
             });
@@ -851,7 +850,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 column.Item().Table(table =>
                 {
                     table.ColumnsDefinition(d => { d.RelativeColumn(); d.RelativeColumn(); });
-                    foreach (var s in students) SeatLabelCell(table, school, s.Name, s.SeatNumber, s.Committee, s.Class, false, s.Desk);
+                    foreach (var s in students) SeatLabelCell(table, school, s.Name, s.SeatNumber, s.Committee, s.Class, false);
                 }));
 
         /// <summary>ترتيب تلاميذ الدور الثاني وأرقام جلوسهم ولجانهم (كما في "بيانات دور ثان": مربع مستقل يبدأ من رقم يحدده المستخدم).</summary>
@@ -902,58 +901,43 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             });
 
         /// <summary>
-        /// كشوف المناداة حسب جدول الامتحانات: لكل جلسة (تاريخ ووقت) ولكل لجنة يظهر جدول مستقل
-        /// لكل صف جالس فيها في هذه الجلسة (الدرج الواحد يجمع تلميذين من الصفين المقترنين).
-        /// بلا جدول امتحانات تُطبع الكشوف مرة واحدة بلا تواريخ.
+        /// كشوف المناداة: لكل لجنة يظهر جدولان جنباً إلى جنب (جدول لكل صف جالس فيها حسب جلسة الصف)،
+        /// والتوزيع ثابت طوال الامتحانات فتُطبع الكشوف مرة واحدة لكل اللجان.
         /// </summary>
-        public static IDocument CommitteeCallLists(SchoolInfo school, IReadOnlyList<ExamSlot> schedule, IReadOnlyDictionary<int, List<Student>> byGrade)
+        public static IDocument CommitteeCallLists(SchoolInfo school, IReadOnlyDictionary<int, int> gradeSession, IReadOnlyDictionary<int, List<Student>> byGrade)
         {
-            var sessions = new List<(string Date, string Session)>();
-            var subjectAt = new Dictionary<(int Grade, string Date, string Session), string>();
-            foreach (var slot in schedule)
-            {
-                if (!sessions.Contains((slot.Date, slot.Session))) sessions.Add((slot.Date, slot.Session));
-                var subject = Grades.SubjectsFor(slot.Grade, school, null).FirstOrDefault(s => s.Key == slot.SubjectKey);
-                subjectAt[(slot.Grade, slot.Date, slot.Session)] = subject == null ? slot.SubjectKey : subject.Name;
-            }
-            sessions.Sort((x, y) =>
-            {
-                var c = string.Compare(x.Date, y.Date, StringComparison.Ordinal);
-                return c != 0 ? c : string.Compare(x.Session, y.Session, StringComparison.Ordinal);
-            });
-            if (sessions.Count == 0) sessions.Add(("", ""));
+            var sessionWords = new[] { "", "الجلسة الأولى", "الجلسة الثانية", "الجلسة الثالثة", "الجلسة الرابعة", "الجلسة الخامسة", "الجلسة السادسة" };
+            int SessionOf(int g) => gradeSession != null && gradeSession.TryGetValue(g, out var s) ? Math.Clamp(s, 1, 6) : 1;
+            var presentGrades = byGrade.Keys.Where(g => byGrade[g].Any(s => s.Committee > 0)).OrderBy(g => g).ToList();
+            var severalSessions = presentGrades.Select(SessionOf).Distinct().Count() > 1;
 
             return Document(school, "كشوف المناداة", PageSizes.A4, column =>
             {
-                var firstBlock = true;
-                foreach (var (date, session) in sessions)
+                var committees = presentGrades
+                    .SelectMany(g => byGrade[g])
+                    .Where(s => s.Committee > 0).Select(s => s.Committee).Distinct().OrderBy(c => c).ToList();
+                foreach (var committee in committees)
                 {
-                    var present = schedule.Count == 0
-                        ? byGrade.Keys.Where(g => byGrade[g].Any(s => s.Committee > 0)).OrderBy(g => g).ToList()
-                        : schedule.Where(s => s.Date == date && s.Session == session).Select(s => s.Grade).Distinct().OrderBy(g => g).ToList();
-                    if (present.Count == 0) continue;
-                    if (!firstBlock) column.Item().PageBreak();
-                    firstBlock = false;
-                    column.Item().PaddingBottom(6).Text(date == "" ? "كشف مناداة اللجان" : $"امتحانات يوم {date}    —    الوقت: {session}").FontSize(14).Bold().FontColor(Primary);
-                    var committees = present
-                        .SelectMany(g => byGrade.TryGetValue(g, out var l) ? l : new List<Student>())
-                        .Where(s => s.Committee > 0).Select(s => s.Committee).Distinct().OrderBy(c => c).ToList();
-                    foreach (var committee in committees)
+                    var gradesHere = presentGrades.Where(g => byGrade[g].Any(s => s.Committee == committee)).ToList();
+                    column.Item().PaddingVertical(6).Text($"لجنة رقم {committee}" +
+                        (severalSessions ? $"    —    {sessionWords[SessionOf(gradesHere[0])]}" : "")).FontSize(14).Bold().FontColor(Primary);
+                    column.Item().Row(row =>
                     {
-                        column.Item().PaddingVertical(6).Text($"لجنة رقم {committee}").FontSize(13).Bold();
-                        foreach (var g in present)
+                        foreach (var g in gradesHere)
                         {
-                            var members = (byGrade.TryGetValue(g, out var l) ? l : new List<Student>())
-                                .Where(s => s.Committee == committee)
-                                .OrderBy(s => s.Desk).ThenBy(s => s.SeatNumber).ToList();
-                            if (members.Count == 0) continue;
-                            var subjectName = subjectAt.TryGetValue((g, date, session), out var sn) ? sn : "";
-                            column.Item().PaddingTop(4).Text($"{Grades.Name(g)}" + (subjectName == "" ? "" : $" — {subjectName}") + $"    ({members.Count} تلميذ)").Bold();
-                            column.Item().Element(c => Table(c,
-                                new[] { ("م", 0.5f), ("رقم الجلوس", 1f), ("الاسم", 3.2f), ("الدرج", 0.7f), ("الديانة", 0.9f), ("التوقيع", 1.6f) },
-                                members.Select((s, i) => new[] { (i + 1).ToString(), s.SeatNumber.ToString(), s.Name, s.Desk.ToString(), s.Religion, " " })));
+                            var members = byGrade[g].Where(s => s.Committee == committee)
+                                .OrderBy(s => s.SeatNumber).ToList();
+                            var cell = row.RelativeColumn();
+                            if (gradesHere.Count > 1) cell = cell.PaddingRight(10);
+                            cell.Column(c =>
+                            {
+                                c.Item().PaddingBottom(3).Text($"{Grades.Name(g)}    ({members.Count} تلميذ)").Bold();
+                                c.Item().Element(t => Table(t,
+                                    new[] { ("م", 0.5f), ("رقم الجلوس", 1f), ("الاسم", 3f), ("الديانة", 0.9f), ("التوقيع", 1.3f) },
+                                    members.Select((s, i) => new[] { (i + 1).ToString(), s.SeatNumber.ToString(), s.Name, s.Religion, " " })));
+                            });
                         }
-                    }
+                    });
                 }
             });
         }

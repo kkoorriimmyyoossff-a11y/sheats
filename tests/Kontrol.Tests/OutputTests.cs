@@ -41,12 +41,21 @@ namespace Kontrol.Tests
                         }
                         else db.SetMark(s.Id, subject.Key, term, Components.Total, Mark.Of(random.Next(55, 101)));
             }
-            db.SaveExamSchedule(new[]
+            for (var i = 0; i < 12; i++)
             {
-                new ExamSlot { Grade = 4, SubjectKey = "arabic", Date = "2027-01-01", Session = "9:00" },
-                new ExamSlot { Grade = 4, SubjectKey = "math", Date = "2027-01-02", Session = "9:00" }
-            });
-            db.AssignCommittees(4001, new[] { 6, 6 });
+                var s = new Student { Grade = 5, Gender = i % 2 == 0 ? "ذكر" : "أنثى", Name = $"{first[i % 12]} {first[(i * 7 + 1) % 12]} {first[(i * 5 + 3) % 12]}", Class = "أ" };
+                db.Save(s);
+                foreach (var subject in Grades.Subjects(5))
+                    for (var term = 1; term <= 2; term++)
+                        if (subject.HasExam)
+                        {
+                            db.SetMark(s.Id, subject.Key, term, Components.Total, Mark.Of(random.Next(24, 41)));
+                            db.SetMark(s.Id, subject.Key, term, Components.Exam, Mark.Of(random.Next(28, 61)));
+                        }
+                        else db.SetMark(s.Id, subject.Key, term, Components.Total, Mark.Of(random.Next(55, 101)));
+            }
+            // الصفان الرابع والخامس في الجلسة الأولى معاً: لجان بجدولين جنباً إلى جنب
+            db.AssignCommittees(4001, new[] { 9, 9 }, new[] { 1, 1, 1, 1, 1, 1 });
             return db;
         }
 
@@ -65,7 +74,7 @@ namespace Kontrol.Tests
                     ("sheet-mid", Pdf.ResultSheet(school, 4, Period.MidYear, rowsMid)),
                     ("certificate", Pdf.Certificates(school, 4, Period.Annual, rows.Take(2).ToList())),
                     ("seats", Pdf.SeatLabels(school, 4, students)),
-                    ("committees", Pdf.CommitteeCallLists(school, db.ExamSchedule(), Enumerable.Range(1, 6).ToDictionary(g => g, g => db.Students(g)))),
+                    ("committees", Pdf.CommitteeCallLists(school, db.GradeSessions().Select((s, i) => (Grade: i + 1, Session: s)).ToDictionary(x => x.Grade, x => x.Session), Enumerable.Range(1, 6).ToDictionary(g => g, g => db.Students(g)))),
                     ("top", Pdf.TopTen(school, 4, Period.Annual, rows)),
                     ("second-round", Pdf.SecondRoundList(school, 4, Period.Annual, rows)),
                     ("statement", Pdf.SuccessStatement(school, 4, Period.Annual, rows.Take(2).ToList())),
