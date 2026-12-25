@@ -92,7 +92,8 @@ namespace Kontrol.App
         private void ToggleSidebar()
         {
             _sidebarOpen = !_sidebarOpen;
-            _db.Set("sidebarCollapsed", _sidebarOpen ? "0" : "1");
+            // الحفظ اختياري: أي عطل فيه لا يجب أن يمنع الطيّ نفسه
+            try { _db.Set("sidebarCollapsed", _sidebarOpen ? "0" : "1"); } catch { }
             ApplySidebar(_sidebarOpen, true);
         }
 

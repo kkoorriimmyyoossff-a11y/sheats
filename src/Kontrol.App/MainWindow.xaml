@@ -350,9 +350,9 @@
         </Grid>
 
         <!-- كبسولة Dynamic Island: تطفو فوق حدّ القائمة الجانبية لطيّها وإظهارها -->
-        <Canvas Grid.ColumnSpan="2" Panel.ZIndex="20" IsHitTestVisible="False">
+        <Canvas Grid.ColumnSpan="2" Panel.ZIndex="20">
             <Button x:Name="IslandButton" Style="{StaticResource IslandButton}" Canvas.Left="164" Canvas.Top="60"
-                    Width="62" Height="36" IsHitTestVisible="True" ToolTip="إخفاء القائمة الجانبية"/>
+                    Width="62" Height="36" ToolTip="إخفاء القائمة الجانبية"/>
         </Canvas>
     </Grid>
 </Window>

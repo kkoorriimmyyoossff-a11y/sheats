@@ -138,6 +138,15 @@ namespace Kontrol.Tests
                         Capture(main, content, "home-collapsed");
                         applySidebar.Invoke(main, new object[] { true, false });
 
+                        // كبسولة القائمة الجانبية: النقر عليها يطوي القائمة فعلاً (توصيل الزر بالدالة)
+                        var island = (System.Windows.Controls.Button)main.FindName("IslandButton");
+                        island.RaiseEvent(new System.Windows.RoutedEventArgs(
+                            System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                        var openField = main.GetType().GetField("_sidebarOpen",
+                            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                        Assert.False((bool)openField.GetValue(main));
+                        applySidebar.Invoke(main, new object[] { true, false });
+
                         // السلوك: البحث بلا همزة، ثم تعديل درجة وحفظها بزر الحفظ
                         tabs.SelectedIndex = 2;
                         var search = (System.Windows.Controls.TextBox)main.FindName("MarkSearch");
