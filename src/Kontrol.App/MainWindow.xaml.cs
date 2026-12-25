@@ -739,7 +739,7 @@ namespace Kontrol.App
         private void LoadSeatsTab() => LoadDistributionDisplay();
 
         private static string SessionWord(int session) =>
-            new[] { "", "الجلسة الأولى", "الجلسة الثانية", "الجلسة الثالثة", "الجلسة الرابعة", "الجلسة الخامسة", "الجلسة السادسة" }[Math.Clamp(session, 1, 6)];
+            new[] { "", "الجلسة الأولى", "الجلسة الثانية", "الجلسة الثالثة", "الجلسة الرابعة", "الجلسة الخامسة", "الجلسة السادسة" }[(session < 1 ? 1 : session > 6 ? 6 : session)];
 
         private void LoadDistributionDisplay()
         {

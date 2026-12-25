@@ -907,7 +907,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
         public static IDocument CommitteeCallLists(SchoolInfo school, IReadOnlyDictionary<int, int> gradeSession, IReadOnlyDictionary<int, List<Student>> byGrade)
         {
             var sessionWords = new[] { "", "الجلسة الأولى", "الجلسة الثانية", "الجلسة الثالثة", "الجلسة الرابعة", "الجلسة الخامسة", "الجلسة السادسة" };
-            int SessionOf(int g) => gradeSession != null && gradeSession.TryGetValue(g, out var s) ? Math.Clamp(s, 1, 6) : 1;
+            int SessionOf(int g) => gradeSession != null && gradeSession.TryGetValue(g, out var s) ? (s < 1 ? 1 : s > 6 ? 6 : s) : 1;
             var presentGrades = byGrade.Keys.Where(g => byGrade[g].Any(s => s.Committee > 0)).OrderBy(g => g).ToList();
             var severalSessions = presentGrades.Select(SessionOf).Distinct().Count() > 1;
 

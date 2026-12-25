@@ -17,6 +17,8 @@ namespace Kontrol.App
         private static readonly string[] SessionWords =
             { "الجلسة الأولى", "الجلسة الثانية", "الجلسة الثالثة", "الجلسة الرابعة", "الجلسة الخامسة", "الجلسة السادسة" };
 
+        private static int ClampSession(int v) => v < 1 ? 1 : v > 6 ? 6 : v;
+
         private readonly Database _db;
         private readonly Action _onChanged;
         private readonly TextBox _seatStart = new TextBox { Width = 90, Text = "1001" };
@@ -141,20 +143,20 @@ namespace Kontrol.App
         private int[] CurrentGradeSessions()
         {
             if (_gradeBoxes.Count != 6) return _gradeSessions;
-            return _gradeBoxes.Select(b => Math.Clamp(b.SelectedIndex + 1, 1, 6)).ToArray();
+            return _gradeBoxes.Select(b => ClampSession(b.SelectedIndex + 1)).ToArray();
         }
 
         private void RebuildGradesPanel()
         {
             var current = CurrentGradeSessions();
-            _sessions = Math.Clamp(_sessionsCount.SelectedIndex + 1, 1, 6);
+            _sessions = ClampSession(_sessionsCount.SelectedIndex + 1);
             _gradesPanel.Children.Clear();
             _gradeBoxes.Clear();
             for (var g = 1; g <= 6; g++)
             {
                 var box = new ComboBox { Width = 140 };
                 for (var s = 1; s <= _sessions; s++) box.Items.Add(SessionWords[s - 1]);
-                box.SelectedIndex = Math.Clamp(current[g - 1], 1, _sessions) - 1;
+                box.SelectedIndex = Math.Min(Math.Max(current[g - 1], 1), _sessions) - 1;
                 _gradeBoxes.Add(box);
                 var chip = new StackPanel { Margin = new Thickness(0, 0, 12, 6) };
                 chip.Children.Add(new TextBlock { Text = Grades.Name(g), FontSize = 12, Margin = new Thickness(4, 0, 0, 0) });
@@ -209,7 +211,7 @@ namespace Kontrol.App
                 desks.Add(n);
             }
             var gradeSessions = CurrentGradeSessions();
-            var sessions = Math.Clamp(_sessionsCount.SelectedIndex + 1, 1, 6);
+            var sessions = ClampSession(_sessionsCount.SelectedIndex + 1);
             if (Enumerable.Range(1, 6).All(g => _db.Students(g).Count == 0))
             { Ui.Info("لا يوجد تلاميذ مسجلون"); return; }
             if (!Ui.Confirm("سيُعاد توزيع أرقام الجلوس واللجان على المدرسة كلها: الصفان في الجلسة نفسها معاً في اللجنة (جدولان جنباً إلى جنب)، والدرج الواحد لتلميذين من الصفين المختلفين. متابعة؟")) return;

@@ -255,14 +255,16 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
             Log($"توزيع الأرقام السرية: {Grades.Name(grade)} من {start} ({mode})");
         }
 
+        private static int ClampSession(int v) => v < 1 ? 1 : v > 6 ? 6 : v;
+
         /// <summary>عدد جلسات الامتحان الكلي (1–6).</summary>
         public int ExamSessions()
         {
             var n = int.TryParse(Get("examSessions"), out var v) ? v : 1;
-            return Math.Clamp(n, 1, 6);
+            return ClampSession(n);
         }
 
-        public void SaveExamSessions(int count) => Set("examSessions", Math.Clamp(count, 1, 6).ToString(CultureInfo.InvariantCulture));
+        public void SaveExamSessions(int count) => Set("examSessions", ClampSession(count).ToString(CultureInfo.InvariantCulture));
 
         /// <summary>جلسة الامتحان لكل صف (الصفوف 1–6 بالترتيب): الصفان في الجلسة نفسها يجلسان معاً في اللجنة.</summary>
         public int[] GradeSessions()
@@ -270,12 +272,12 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
             var parts = Get("gradeSessions").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
             var result = new int[6];
             for (var i = 0; i < 6; i++)
-                result[i] = i < parts.Length && int.TryParse(parts[i], out var n) ? Math.Clamp(n, 1, 6) : 1;
+                result[i] = i < parts.Length && int.TryParse(parts[i], out var n) ? ClampSession(n) : 1;
             return result;
         }
 
         public void SaveGradeSessions(IEnumerable<int> sessions) =>
-            Set("gradeSessions", string.Join(",", sessions.Take(6).Select(s => Math.Clamp(s, 1, 6).ToString(CultureInfo.InvariantCulture))));
+            Set("gradeSessions", string.Join(",", sessions.Take(6).Select(s => ClampSession(s).ToString(CultureInfo.InvariantCulture))));
 
         /// <summary>مسح توزيع اللجان والأدراج وأرقام الجلوس وإعداداتها (عدد أدراج اللجان والجلسات).</summary>
         public void ClearSeatDistribution()
@@ -314,7 +316,7 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
             var sessions = GradeSessions();
             if (gradeSessions != null)
                 for (var i = 0; i < 6 && i < gradeSessions.Count; i++)
-                    sessions[i] = Math.Clamp(gradeSessions[i], 1, 6);
+                    sessions[i] = ClampSession(gradeSessions[i]);
             var rosters = Enumerable.Range(1, 6).ToDictionary(g => g, g => Students(g));
             var pool = Enumerable.Range(1, 6).Where(g => rosters[g].Count > 0).ToList();
             var groups = new List<(int A, int B)>();
