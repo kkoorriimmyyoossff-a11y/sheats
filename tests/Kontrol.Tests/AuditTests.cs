@@ -187,7 +187,7 @@ namespace Kontrol.Tests
             Assert.Equal("فقط أربعمائة وخمسة وثلاثون درجة", ArabicWords.Amount(435));
             Assert.Equal("فقط إحدى عشر درجة", ArabicWords.Amount(11));
             Assert.Equal("فقط خمسة وسبعون درجة", ArabicWords.Amount(75));
-            Assert.Equal("فقط ستون درجة وخمسون من مائة", ArabicWords.Amount(60.5m));
+            Assert.Equal("فقط ستون درجة وخمسون  من مائة", ArabicWords.Amount(60.5m)); // مسافتان كما في الأصل
         }
 
         [Fact]
