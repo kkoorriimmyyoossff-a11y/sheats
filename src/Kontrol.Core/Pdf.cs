@@ -237,14 +237,14 @@ namespace Kontrol.Core
 
         private static void SeatLabelCell(TableDescriptor table, SchoolInfo school, string name, int seat, int committee, string klass, bool secondRound)
         {
-            table.Cell().ShowEntire().Padding(4).Border(1.5f).BorderColor(Primary).Padding(8).Height(112).Column(c =>
+            table.Cell().ShowEntire().Padding(4).Border(1.5f).BorderColor(Primary).Padding(8).Height(132).Column(c =>
             {
                 c.Item().AlignCenter().Text(school.School).FontSize(9);
                 c.Item().AlignCenter().Text(name).FontSize(12).Bold();
-                c.Item().AlignCenter().Text(seat.ToString()).FontSize(30).Bold().FontColor(Primary);
-                c.Item().AlignCenter().Text($"لجنة رقم {committee}" + (klass == "" ? "" : $"    |    فصل {klass}"));
-                if (secondRound) c.Item().AlignCenter().Text("الدور الثاني").FontSize(9);
-                if (school.CommitteeLocation != "") c.Item().AlignCenter().Text("مقر اللجنة: " + school.CommitteeLocation).FontSize(9);
+                c.Item().AlignCenter().Text(seat.ToString()).FontSize(28).Bold().FontColor(Primary);
+                c.Item().AlignCenter().Text($"لجنة رقم {committee}" + (klass == "" ? "" : $"    |    فصل {klass}") +
+                    (secondRound ? "    |    الدور الثاني" : "") +
+                    (school.CommitteeLocation == "" ? "" : $"    |    مقر اللجنة: {school.CommitteeLocation}"));
             });
         }
 

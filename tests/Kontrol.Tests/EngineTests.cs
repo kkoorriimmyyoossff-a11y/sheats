@@ -82,9 +82,9 @@ namespace Kontrol.Tests
         public void ReligionNeeds70()
         {
             var set = Full(2, 30, 39); // 69
-            Assert.Equal(Levels.NotPassed, Of(GradeEngine.Annual(2, set, null), "religion").Level);
+            Assert.Equal(Levels.NotPassed, Of(GradeEngine.Annual(2, set, null), "religion-islam").Level);
             set = Full(2, 30, 40);
-            Assert.Equal(Levels.Passed, Of(GradeEngine.Annual(2, set, null), "religion").Level);
+            Assert.Equal(Levels.Passed, Of(GradeEngine.Annual(2, set, null), "religion-islam").Level);
         }
 
         [Fact]

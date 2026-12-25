@@ -173,18 +173,19 @@ namespace Kontrol.Tests
             Assert.Equal("أنشطة علاجية", Of(r, "art").Procedure);
             Assert.Equal("أنشطة إثرائية", Of(r, "science").Procedure);
             Assert.Equal("أنشطة إثرائية", Of(r, "religion-islam").Procedure);
-            Assert.Equal("أنشطة علاجية", r.GeneralProcedure); // المجموع ناقص بسبب العربي
+            Assert.Equal("رعاية و تحفيز", r.GeneralProcedure); // المجموع 420/500 = 84% أي جيد جداً
         }
 
         [Fact]
         public void WordsMatchTheOriginalSheetFunction()
         {
+            // كما في دالة NoToTxt الأصلية: "من مائة" تظهر مع الكسر فقط
             Assert.Equal("صفر", ArabicWords.Amount(0));
-            Assert.Equal("فقط خمسمائة درجة من مائة", ArabicWords.Amount(500));
-            Assert.Equal("فقط خمسمائة درجة من مائة لا غير", ArabicWords.TotalWords(500));
-            Assert.Equal("فقط أربعمائة و خمسة و ثلاثون درجة من مائة", ArabicWords.Amount(435));
-            Assert.Equal("فقط إحدى عشر درجة من مائة", ArabicWords.Amount(11));
-            Assert.Equal("فقط خمسة و سبعون درجة من مائة", ArabicWords.Amount(75));
+            Assert.Equal("فقط خمسمائة درجة", ArabicWords.Amount(500));
+            Assert.Equal("فقط خمسمائة درجة لا غير", ArabicWords.TotalWords(500));
+            Assert.Equal("فقط أربعمائة و خمسة و ثلاثون درجة", ArabicWords.Amount(435));
+            Assert.Equal("فقط إحدى عشر درجة", ArabicWords.Amount(11));
+            Assert.Equal("فقط خمسة و سبعون درجة", ArabicWords.Amount(75));
             Assert.Equal("فقط ستون درجة و خمسون من مائة", ArabicWords.Amount(60.5m));
         }
 
@@ -249,7 +250,9 @@ namespace Kontrol.Tests
                 };
                 foreach (var (name, document) in documents)
                 {
-                    var bytes = document.GeneratePdf();
+                    byte[] bytes;
+                    try { bytes = document.GeneratePdf(); }
+                    catch (Exception ex) { throw new InvalidOperationException("document: " + name, ex); }
                     Assert.True(bytes.Length > 1000, name);
                 }
             }
