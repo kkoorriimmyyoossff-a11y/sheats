@@ -466,10 +466,10 @@ namespace Kontrol.Tests
                 db.SaveSubjectConfigs(4, new[] { new SubjectConfig { Key = "arabic", ShowSheet = false } });
                 var configs = db.SubjectConfigs(1);
                 Assert.False(configs.Single(c => c.Key == "arabic").ShowSheet);
-                Assert.False(Grades.DisplaySubjects(1, school, configs, true).Any(s => s.Key == "arabic"));
-                Assert.False(Grades.DisplaySubjects(6, school, configs, true).Any(s => s.Key == "arabic"));
+                Assert.DoesNotContain(Grades.DisplaySubjects(1, school, configs, true), s => s.Key == "arabic");
+                Assert.DoesNotContain(Grades.DisplaySubjects(6, school, configs, true), s => s.Key == "arabic");
                 // وتبقى المادة في الرصد ما لم تُخفَ منه صراحة
-                Assert.True(Grades.DisplaySubjects(1, school, configs).Any(s => s.Key == "arabic"));
+                Assert.Contains(Grades.DisplaySubjects(1, school, configs), s => s.Key == "arabic");
             }
 
             // توافق رجعي: ضبط قديم خاص بصف يُقرأ كإعداد عام قبل أول حفظ جديد
