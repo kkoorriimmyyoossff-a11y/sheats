@@ -68,6 +68,7 @@
                                     </Border.Background>
                                 </Border>
                                 <Path x:Name="IslandArrow" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      CacheMode="BitmapCache" RenderOptions.BitmapScalingMode="HighQuality"
                                       Data="M21,4 L13,12 L21,20 M13,4 L5,12 L13,20" StrokeThickness="2.4"
                                       StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                       Width="26" Height="24" Stretch="Uniform" RenderTransformOrigin="0.5,0.5">

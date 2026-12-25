@@ -120,7 +120,7 @@ namespace Kontrol.App
                 SideBar.Width = open ? 196 : 0;
                 SideContent.Opacity = open ? 1 : 0;
                 Canvas.SetLeft(IslandButton, open ? 164 : 10);
-                if (spin != null) spin.Angle = open ? 0 : 180;
+                if (spin != null) spin.Angle = open ? 0 : -180;
                 return;
             }
             var slide = TimeSpan.FromMilliseconds(380);
@@ -134,8 +134,9 @@ namespace Kontrol.App
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
                 BeginTime = open ? TimeSpan.FromMilliseconds(110) : TimeSpan.Zero
             });
+            // السهم يلفّ من تحت (زاوية سالبة) لا من فوق، ومدته متزامنة مع الانزلاق لنعومة كاملة
             spin?.BeginAnimation(RotateTransform.AngleProperty,
-                new DoubleAnimation(open ? 0 : 180, TimeSpan.FromMilliseconds(320))
+                new DoubleAnimation(open ? 0 : -180, slide)
                     { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut } });
         }
 
