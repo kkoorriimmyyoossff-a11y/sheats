@@ -1,0 +1,321 @@
+<Window x:Class="Kontrol.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="1366" Height="730" MinWidth="1024" MinHeight="640">
+    <Window.Resources>
+        <Geometry x:Key="IHome">M10,20V14H14V20H19V12H22L12,3L2,12H5V20H10Z</Geometry>
+        <Geometry x:Key="IPeople">M9,5A3,3 0 1,0 9,11A3,3 0 1,0 9,5Z M9,13C6.33,13 1,14.34 1,17V19H17V17C17,14.34 11.67,13 9,13Z M17,6A2.5,2.5 0 1,0 17,11A2.5,2.5 0 1,0 17,6Z M18,13C19.9,13.6 23,14.9 23,17V19H19V17C19,15.3 18.6,14 18,13Z</Geometry>
+        <Geometry x:Key="IPencil">M3,17.25V21H6.75L17.81,9.94L14.06,6.19Z M20.71,7.04C21.1,6.65 21.1,6.02 20.71,5.63L18.37,3.29C17.98,2.9 17.35,2.9 16.96,3.29L15.13,5.12L18.88,8.87Z</Geometry>
+        <Geometry x:Key="IChart">M4,10H8V20H4Z M10,4H14V20H10Z M16,13H20V20H16Z</Geometry>
+        <Geometry x:Key="IGrid">M4,4H10V10H4Z M14,4H20V10H14Z M4,14H10V20H4Z M14,14H20V20H14Z</Geometry>
+        <Geometry x:Key="ISave">F0 M17,3H5A2,2 0 0,0 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V7Z M12,19A3,3 0 1,1 12,13A3,3 0 1,1 12,19Z M15,9H5V5H15Z</Geometry>
+        <Geometry x:Key="IGear">F1 M12,6A6,6 0 1,0 12,18A6,6 0 1,0 12,6Z M10.5,2H13.5L14,7H10Z M10.5,22H13.5L14,17H10Z M2,13.5V10.5L7,10V14Z M22,13.5V10.5L17,10V14Z M3.5,5.6L5.6,3.5L9.3,6.5L6.5,9.3Z M20.5,18.4L18.4,20.5L14.7,17.5L17.5,14.7Z M3.5,18.4L5.6,20.5L9.3,17.5L6.5,14.7Z M20.5,5.6L18.4,3.5L14.7,6.5L17.5,9.3Z</Geometry>
+        <Geometry x:Key="IKey">F0 M7,6A6,6 0 1,0 12.65,14H17V18H21V14H23V10H12.65A6,6 0 0,0 7,6Z M7,10A2,2 0 1,1 7,14A2,2 0 1,1 7,10Z</Geometry>
+
+        <Style x:Key="NavItem" TargetType="ListBoxItem">
+            <Setter Property="Foreground" Value="#BFD3D9"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="b" CornerRadius="9" Margin="10,2" Padding="12,9" Background="Transparent">
+                            <StackPanel Orientation="Horizontal">
+                                <Path x:Name="icon" Data="{TemplateBinding Tag}" Fill="#8FB0B9" Width="18" Height="18" Stretch="Uniform" FlowDirection="LeftToRight"/>
+                                <ContentPresenter Margin="12,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#14FFFFFF"/></Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="#24FFFFFF"/>
+                                <Setter TargetName="icon" Property="Fill" Value="#FF8A3D"/>
+                                <Setter Property="Foreground" Value="White"/>
+                                <Setter Property="FontWeight" Value="Bold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="196"/>
+            <ColumnDefinition/>
+        </Grid.ColumnDefinitions>
+
+        <!-- القائمة الجانبية -->
+        <Border Background="{DynamicResource PrimaryDark}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Margin="20,18,16,14">
+                    <TextBlock Text="كنترول الامتحانات" Foreground="White" FontSize="19" FontWeight="Bold"/>
+                    <TextBlock x:Name="SchoolName" Foreground="#8FB0B9" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <TextBlock x:Name="CreditText" DockPanel.Dock="Bottom" Foreground="#7F9CA5" FontSize="11" TextWrapping="Wrap" TextAlignment="Center" Margin="10,6,10,10"/>
+                <Border DockPanel.Dock="Bottom" Background="#14FFFFFF" CornerRadius="10" Margin="12,0" Padding="12,8">
+                    <TextBlock x:Name="LicenseText" Foreground="#FFD9A0" FontSize="12" TextWrapping="Wrap" TextAlignment="Center"/>
+                </Border>
+                <ListBox x:Name="Nav" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource NavItem}"
+                         ScrollViewer.VerticalScrollBarVisibility="Hidden">
+                    <ListBoxItem Tag="{StaticResource IHome}">الرئيسية</ListBoxItem>
+                    <ListBoxItem Tag="{StaticResource IPeople}">التلاميذ</ListBoxItem>
+                    <ListBoxItem Tag="{StaticResource IPencil}">رصد الدرجات</ListBoxItem>
+                    <ListBoxItem Tag="{StaticResource IChart}">النتائج والطباعة</ListBoxItem>
+                    <ListBoxItem Tag="{StaticResource IGrid}">الجلوس واللجان</ListBoxItem>
+                    <ListBoxItem Tag="{StaticResource ISave}" Margin="0,18,0,0">النسخ والبيانات</ListBoxItem>
+                    <ListBoxItem Tag="{StaticResource IGear}">الإعدادات</ListBoxItem>
+                    <ListBoxItem Tag="{StaticResource IKey}">التفعيل والدعم</ListBoxItem>
+                </ListBox>
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Column="1">
+            <DockPanel Margin="20,14,20,16">
+                <!-- رأس الصفحة -->
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                    <ListBox x:Name="GradeBar" DockPanel.Dock="Right" Style="{StaticResource Segmented}" VerticalAlignment="Center"/>
+                    <StackPanel>
+                        <TextBlock x:Name="PageTitle" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource Primary}"/>
+                        <TextBlock x:Name="PageHint" Foreground="{DynamicResource Muted}" FontSize="13" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                </DockPanel>
+
+                <TabControl x:Name="Tabs" BorderThickness="0" Background="Transparent" Padding="0">
+                    <TabControl.Template>
+                        <ControlTemplate TargetType="TabControl">
+                            <ContentPresenter ContentSource="SelectedContent"/>
+                        </ControlTemplate>
+                    </TabControl.Template>
+
+                    <!-- الرئيسية -->
+                    <TabItem>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <UniformGrid x:Name="Steps" Rows="1" Margin="-6,0,-6,8"/>
+                                <TextBlock Text="الصفوف — اضغط على الصف لفتح الرصد" Foreground="{DynamicResource Muted}" Margin="0,6,0,6"/>
+                                <UniformGrid x:Name="Cards" Columns="3" Margin="-6,0"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- التلاميذ -->
+                    <TabItem>
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="-4,0,-4,8">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button x:Name="ExportStudents" Content="تصدير Excel"/>
+                                    <Button x:Name="ImportStudents" Content="استيراد من Excel"/>
+                                    <Button x:Name="AddStudent" Content="+ تلميذ جديد" Style="{StaticResource AccentButton}"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Grid Width="230">
+                                        <TextBox x:Name="StudentSearch"/>
+                                        <TextBlock x:Name="StudentSearchHint" Text="ابحث بالاسم أو رقم الجلوس…" Foreground="{DynamicResource Muted}" Margin="14,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                                    </Grid>
+                                    <TextBlock x:Name="StudentCount" VerticalAlignment="Center" Margin="10,0" Foreground="{DynamicResource Muted}"/>
+                                    <Button x:Name="DeleteStudent" Content="حذف المحدد" Style="{StaticResource DangerButton}"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <Border Style="{StaticResource Card}" Padding="1">
+                                <Grid>
+                                    <DataGrid x:Name="StudentsGrid" FrozenColumnCount="2"/>
+                                    <TextBlock x:Name="StudentsEmpty" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" FontSize="16" Foreground="{DynamicResource Muted}"
+                                               Text="لا يوجد تلاميذ في هذا الصف بعد&#10;استورد الأسماء من Excel أو أضف تلميذاً"/>
+                                </Grid>
+                            </Border>
+                        </DockPanel>
+                    </TabItem>
+
+                    <!-- الرصد -->
+                    <TabItem>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="200"/>
+                                <ColumnDefinition/>
+                            </Grid.ColumnDefinitions>
+                            <Border Style="{StaticResource Card}" Padding="6" Margin="0,0,12,0">
+                                <ListBox x:Name="MarkSubject" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem">
+                                            <Setter Property="Cursor" Value="Hand"/>
+                                            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="ListBoxItem">
+                                                        <Border x:Name="b" CornerRadius="8" Padding="10,4" Margin="0,1" BorderThickness="1" BorderBrush="Transparent" Background="Transparent">
+                                                            <ContentPresenter/>
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#F1F5F7"/></Trigger>
+                                                            <Trigger Property="IsSelected" Value="True">
+                                                                <Setter TargetName="b" Property="Background" Value="{StaticResource PrimarySoft}"/>
+                                                                <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Primary}"/>
+                                                                <Setter Property="FontWeight" Value="Bold"/>
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel>
+                                                <DockPanel>
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Progress}" FontSize="11" Foreground="#687A84" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                                </DockPanel>
+                                                <ProgressBar Value="{Binding Percent, Mode=OneWay}" Height="3" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </Border>
+                            <DockPanel Grid.Column="1">
+                                <DockPanel DockPanel.Dock="Top" Margin="-4,-4,-4,8">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                                        <Button x:Name="ExportTemplate" Content="قالب Excel"/>
+                                        <Button x:Name="ImportMarks" Content="استيراد الرصد"/>
+                                    </StackPanel>
+                                    <WrapPanel>
+                                        <ListBox x:Name="MarkTerm" Style="{StaticResource Segmented}"/>
+                                        <ListBox x:Name="EntryMode" Style="{StaticResource Segmented}"/>
+                                        <Grid Width="170">
+                                            <TextBox x:Name="MarkSearch"/>
+                                            <TextBlock x:Name="MarkSearchHint" Text="بحث عن تلميذ…" Foreground="{DynamicResource Muted}" Margin="14,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                                        </Grid>
+                                    </WrapPanel>
+                                </DockPanel>
+                                <DockPanel DockPanel.Dock="Bottom" Margin="0,8,-4,-4">
+                                    <Button x:Name="SaveMarks" DockPanel.Dock="Right" Content="حفظ الدرجات   Ctrl+S" Style="{StaticResource AccentButton}" MinWidth="190"/>
+                                    <TextBlock x:Name="DirtyText" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0" Foreground="{DynamicResource Accent}" FontWeight="Bold"/>
+                                    <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap"
+                                               Text="اكتب الدرجة ثم Enter للتلميذ التالي  •  غ للغائب  •  الخانة الفارغة = لم يرصد"/>
+                                </DockPanel>
+                                <Border Style="{StaticResource Card}" Padding="1">
+                                    <Grid>
+                                        <DataGrid x:Name="MarksGrid" SelectionUnit="Cell" FrozenColumnCount="2" RowHeight="36" FontSize="15"/>
+                                        <TextBlock x:Name="MarksEmpty" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16" Foreground="{DynamicResource Muted}" IsHitTestVisible="False"/>
+                                    </Grid>
+                                </Border>
+                            </DockPanel>
+                        </Grid>
+                    </TabItem>
+
+                    <!-- النتائج -->
+                    <TabItem>
+                        <DockPanel>
+                            <UniformGrid x:Name="Stats" DockPanel.Dock="Top" Rows="1" Margin="-6,0,-6,10"/>
+                            <DockPanel DockPanel.Dock="Top" Margin="-4,0,-4,8">
+                                <Button x:Name="ExcelResults" DockPanel.Dock="Right" Content="تصدير Excel" VerticalAlignment="Top"/>
+                                <WrapPanel>
+                                    <ListBox x:Name="ResultPeriod" Style="{StaticResource Segmented}"/>
+                                    <TextBlock Text="طباعة PDF:" VerticalAlignment="Center" Margin="12,0,4,0" Foreground="{DynamicResource Muted}"/>
+                                    <Button x:Name="PdfSheet" Content="الشيت" Style="{StaticResource PrimaryButton}"/>
+                                    <Button x:Name="PdfCertificates" Content="الشهادات" Style="{StaticResource PrimaryButton}"/>
+                                    <Button x:Name="PdfSuccess" Content="بيان النجاح"/>
+                                    <Button x:Name="PdfTop" Content="الأوائل"/>
+                                    <Button x:Name="PdfStatistics" Content="الإحصاء"/>
+                                    <Button x:Name="Pdf65" Content="توزيع 65٪"/>
+                                    <Button x:Name="PdfSecondRound" Content="الدور الثاني"/>
+                                    <Button x:Name="PdfPrep" Content="كشف تنسيق إعدادي"/>
+                                </WrapPanel>
+                            </DockPanel>
+                            <Border Style="{StaticResource Card}" Padding="1">
+                                <DataGrid x:Name="ResultsGrid" IsReadOnly="True" FrozenColumnCount="2"/>
+                            </Border>
+                        </DockPanel>
+                    </TabItem>
+
+                    <!-- الجلوس واللجان -->
+                    <TabItem>
+                        <DockPanel>
+                            <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="12,8" Margin="0,0,0,10">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
+                                        <Button x:Name="PdfLabels" Content="طباعة أرقام الجلوس"/>
+                                        <Button x:Name="PdfCommittees" Content="طباعة كشوف المناداة"/>
+                                        <Button x:Name="PdfSecondLabels" Content="جلوس الدور الثاني"/>
+                                        <Button x:Name="PdfSecondCommittees" Content="مناداة الدور الثاني"/>
+                                    </StackPanel>
+                                    <WrapPanel>
+                                        <StackPanel Margin="0,0,8,0">
+                                            <TextBlock Text="أول رقم جلوس" Margin="4,0" FontSize="12"/>
+                                            <TextBox x:Name="SeatStart" Width="100" Text="1001"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,8,0">
+                                            <TextBlock Text="عدد تلاميذ اللجنة" Margin="4,0" FontSize="12"/>
+                                            <TextBox x:Name="SeatSize" Width="100" Text="20"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,8,0">
+                                            <TextBlock Text="الترتيب" Margin="4,0" FontSize="12"/>
+                                            <ListBox x:Name="SeatOrder" Style="{StaticResource Segmented}"/>
+                                        </StackPanel>
+                                        <Button x:Name="AssignSeats" Content="توزيع الأرقام" Style="{StaticResource AccentButton}" VerticalAlignment="Bottom"/>
+                                    </WrapPanel>
+                                </DockPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}" Padding="1">
+                                <DataGrid x:Name="SeatsGrid" IsReadOnly="True"/>
+                            </Border>
+                        </DockPanel>
+                    </TabItem>
+
+                    <!-- النسخ -->
+                    <TabItem>
+                        <DockPanel>
+                            <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="2*"/>
+                                    <ColumnDefinition/>
+                                </Grid.ColumnDefinitions>
+                                <Border Style="{StaticResource Card}" Margin="0,0,12,0">
+                                    <StackPanel>
+                                        <TextBlock Text="النسخ الاحتياطي" FontSize="16" FontWeight="Bold"/>
+                                        <TextBlock Text="تؤخذ نسخة تلقائية عند الإغلاق. احفظ نسخة على فلاشة من وقت لآخر." Foreground="{DynamicResource Muted}" Margin="0,2,0,8" TextWrapping="Wrap"/>
+                                        <WrapPanel Margin="-4,0">
+                                            <Button x:Name="Backup" Content="حفظ نسخة احتياطية" Style="{StaticResource PrimaryButton}"/>
+                                            <Button x:Name="Restore" Content="استرجاع نسخة"/>
+                                            <Button x:Name="OpenBackups" Content="مجلد النسخ التلقائية"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Column="1" Background="White" BorderBrush="#E7C3C8" BorderThickness="1" CornerRadius="12" Padding="16">
+                                    <StackPanel>
+                                        <TextBlock Text="منطقة الخطر" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Danger}"/>
+                                        <TextBlock Text="يحتاج كلمة السر." Foreground="{DynamicResource Muted}" Margin="0,2,0,8"/>
+                                        <Button x:Name="Wipe" Content="مسح كل البيانات" Style="{StaticResource DangerButton}" HorizontalAlignment="Left" Margin="0"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                            <TextBlock DockPanel.Dock="Top" Text="سجل العمليات" FontWeight="Bold" Margin="0,0,0,6"/>
+                            <Border Style="{StaticResource Card}" Padding="1">
+                                <DataGrid x:Name="AuditGrid" IsReadOnly="True"/>
+                            </Border>
+                        </DockPanel>
+                    </TabItem>
+
+                    <!-- الإعدادات -->
+                    <TabItem>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="SettingsPanel" HorizontalAlignment="Left"/>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- التفعيل -->
+                    <TabItem>
+                        <ScrollViewer x:Name="About" VerticalScrollBarVisibility="Auto"/>
+                    </TabItem>
+                </TabControl>
+            </DockPanel>
+
+            <!-- رسالة نجاح هادئة تختفي وحدها -->
+            <Border x:Name="Toast" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,70"
+                    Background="#1F6F54" CornerRadius="10" Padding="22,10" IsHitTestVisible="False">
+                <TextBlock x:Name="ToastText" Foreground="White" FontWeight="Bold"/>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

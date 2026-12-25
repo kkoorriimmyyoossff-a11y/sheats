@@ -1,0 +1,254 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using Microsoft.Data.Sqlite;
+
+namespace Kontrol.Core
+{
+    public sealed class Database : IDisposable
+    {
+        private SqliteConnection _db;
+        public string FilePath { get; }
+
+        public Database(string filePath)
+        {
+            FilePath = filePath;
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(filePath)));
+            Open();
+        }
+
+        private void Open()
+        {
+            _db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = FilePath, Pooling = false }.ToString());
+            _db.Open();
+            Exec("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;");
+            Exec(@"
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS students(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, grade INTEGER NOT NULL, name TEXT NOT NULL, class TEXT NOT NULL,
+  gender TEXT NOT NULL, religion TEXT NOT NULL, status TEXT NOT NULL, national_id TEXT NOT NULL, code TEXT NOT NULL,
+  seat INTEGER NOT NULL, committee INTEGER NOT NULL, guardian TEXT NOT NULL, address TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS scores(
+  student INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  subject TEXT NOT NULL, term INTEGER NOT NULL, component TEXT NOT NULL, value TEXT NOT NULL,
+  PRIMARY KEY(student, subject, term, component));
+CREATE TABLE IF NOT EXISTS absence(
+  student INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  term INTEGER NOT NULL, days INTEGER NOT NULL, PRIMARY KEY(student, term));
+CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);");
+        }
+
+        private SqliteCommand Command(string sql, params object[] args)
+        {
+            var c = _db.CreateCommand();
+            c.CommandText = sql;
+            for (var i = 0; i < args.Length; i++) c.Parameters.AddWithValue("$" + i, args[i] ?? DBNull.Value);
+            return c;
+        }
+
+        private int Exec(string sql, params object[] args)
+        {
+            using (var c = Command(sql, args)) return c.ExecuteNonQuery();
+        }
+
+        private List<T> Query<T>(string sql, Func<SqliteDataReader, T> map, params object[] args)
+        {
+            using (var c = Command(sql, args))
+            using (var r = c.ExecuteReader())
+            {
+                var list = new List<T>();
+                while (r.Read()) list.Add(map(r));
+                return list;
+            }
+        }
+
+        public void Transaction(Action work)
+        {
+            Exec("BEGIN IMMEDIATE");
+            try { work(); Exec("COMMIT"); }
+            catch { Exec("ROLLBACK"); throw; }
+        }
+
+        public void Log(string action) =>
+            Exec("INSERT INTO audit VALUES($0,$1)", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), action);
+
+        public List<(string At, string Action)> AuditLog(int limit = 500) =>
+            Query("SELECT at, action FROM audit ORDER BY rowid DESC LIMIT $0", r => (r.GetString(0), r.GetString(1)), limit);
+
+        public string Get(string key, string fallback = "") =>
+            Query("SELECT value FROM settings WHERE key=$0", r => r.GetString(0), key).FirstOrDefault() ?? fallback;
+
+        public void Set(string key, string value) => Exec("INSERT OR REPLACE INTO settings VALUES($0,$1)", key, value ?? "");
+
+        public SchoolInfo School
+        {
+            get
+            {
+                var d = new SchoolInfo();
+                return new SchoolInfo
+                {
+                    Governorate = Get("governorate"), Administration = Get("administration"), School = Get("school"),
+                    Manager = Get("manager"), ControlHead = Get("controlHead"), ComputerTeacher = Get("computerTeacher"),
+                    Year = Get("year", d.Year),
+                    SchoolDaysTerm1 = int.Parse(Get("days1", d.SchoolDaysTerm1.ToString())),
+                    SchoolDaysTerm2 = int.Parse(Get("days2", d.SchoolDaysTerm2.ToString())),
+                    Optional1Name = Get("optional1"), Optional2Name = Get("optional2"),
+                    CommitteeLocation = Get("committeeLocation"),
+                    SecondRoundSeatStart = int.TryParse(Get("secondRoundSeatStart"), out var srSeat) ? srSeat : 0,
+                    SecondRoundDate = DateTime.TryParseExact(Get("secondRoundDate"), "yyyy-MM-dd",
+                        CultureInfo.InvariantCulture, DateTimeStyles.None, out var srDate) ? srDate : d.SecondRoundDate
+                };
+            }
+            set => Transaction(() =>
+            {
+                Set("governorate", value.Governorate); Set("administration", value.Administration); Set("school", value.School);
+                Set("manager", value.Manager); Set("controlHead", value.ControlHead); Set("computerTeacher", value.ComputerTeacher);
+                Set("year", value.Year);
+                Set("days1", value.SchoolDaysTerm1.ToString()); Set("days2", value.SchoolDaysTerm2.ToString());
+                Set("optional1", value.Optional1Name); Set("optional2", value.Optional2Name);
+                Set("committeeLocation", value.CommitteeLocation);
+                Set("secondRoundSeatStart", value.SecondRoundSeatStart.ToString());
+                Set("secondRoundDate", value.SecondRoundDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+            });
+        }
+
+        public List<Student> Students(int grade) => Query(
+            "SELECT id,grade,name,class,gender,religion,status,national_id,code,seat,committee,guardian,address FROM students WHERE grade=$0 ORDER BY CASE WHEN seat=0 THEN 1 ELSE 0 END, seat, name",
+            r => new Student
+            {
+                Id = r.GetInt64(0), Grade = r.GetInt32(1), Name = r.GetString(2), Class = r.GetString(3), Gender = r.GetString(4),
+                Religion = r.GetString(5), Status = r.GetString(6), NationalId = r.GetString(7), Code = r.GetString(8),
+                SeatNumber = r.GetInt32(9), Committee = r.GetInt32(10), Guardian = r.GetString(11), Address = r.GetString(12)
+            }, grade);
+
+        public void Save(Student s)
+        {
+            if (string.IsNullOrWhiteSpace(s.Name)) throw new ArgumentException("اسم التلميذ مطلوب");
+            var args = new object[]
+            {
+                s.Grade, s.Name.Trim(), s.Class ?? "", s.Gender ?? "", s.Religion ?? "", s.Status ?? "", s.NationalId ?? "",
+                s.Code ?? "", s.SeatNumber, s.Committee, s.Guardian ?? "", s.Address ?? "", s.Id
+            };
+            if (s.Id == 0)
+            {
+                Exec("INSERT INTO students(grade,name,class,gender,religion,status,national_id,code,seat,committee,guardian,address) VALUES($0,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)", args);
+                s.Id = Query("SELECT last_insert_rowid()", r => r.GetInt64(0))[0];
+            }
+            else Exec("UPDATE students SET grade=$0,name=$1,class=$2,gender=$3,religion=$4,status=$5,national_id=$6,code=$7,seat=$8,committee=$9,guardian=$10,address=$11 WHERE id=$12", args);
+        }
+
+        public void Delete(Student s)
+        {
+            Exec("DELETE FROM students WHERE id=$0", s.Id);
+            Log($"حذف التلميذ {s.Name} ({Grades.Name(s.Grade)})");
+        }
+
+        public void SetMark(long student, string subject, int term, string component, Mark mark)
+        {
+            var old = Query("SELECT value FROM scores WHERE student=$0 AND subject=$1 AND term=$2 AND component=$3",
+                r => r.GetString(0), student, subject, term, component).FirstOrDefault() ?? "";
+            if (old == mark.ToString()) return;
+            if (mark.IsEmpty)
+                Exec("DELETE FROM scores WHERE student=$0 AND subject=$1 AND term=$2 AND component=$3", student, subject, term, component);
+            else
+                Exec("INSERT OR REPLACE INTO scores VALUES($0,$1,$2,$3,$4)", student, subject, term, component, mark.ToString());
+            if (old != "") Log($"تعديل درجة: تلميذ #{student} {subject} ترم {term} {component} من {old} إلى {mark}");
+        }
+
+        public Dictionary<long, ScoreSet> Scores(int grade)
+        {
+            var result = new Dictionary<long, ScoreSet>();
+            foreach (var x in Query("SELECT s.student,s.subject,s.term,s.component,s.value FROM scores s JOIN students t ON t.id=s.student WHERE t.grade=$0",
+                         r => (Id: r.GetInt64(0), Subject: r.GetString(1), Term: r.GetInt32(2), Component: r.GetString(3), Value: r.GetString(4)), grade))
+            {
+                if (!result.TryGetValue(x.Id, out var set)) result[x.Id] = set = new ScoreSet();
+                set[x.Subject, x.Term, x.Component] = Mark.FromStorage(x.Value);
+            }
+            return result;
+        }
+
+        public void SetAbsence(long student, int term, int? days)
+        {
+            if (days == null) Exec("DELETE FROM absence WHERE student=$0 AND term=$1", student, term);
+            else Exec("INSERT OR REPLACE INTO absence VALUES($0,$1,$2)", student, term, days.Value);
+        }
+
+        public Dictionary<(long, int), int> Absences(int grade) => Query(
+                "SELECT a.student,a.term,a.days FROM absence a JOIN students t ON t.id=a.student WHERE t.grade=$0",
+                r => (Id: r.GetInt64(0), Term: r.GetInt32(1), Days: r.GetInt32(2)), grade)
+            .ToDictionary(x => (x.Id, x.Term), x => x.Days);
+
+        /// <summary>توزيع أرقام الجلوس واللجان. order: "عام" أو "بنين" أو "بنات".</summary>
+        public void AssignSeats(int grade, int start, int perCommittee, string order)
+        {
+            if (start < 1 || perCommittee < 1) throw new ArgumentException("أدخل أرقاماً موجبة");
+            var comparer = StringComparer.Create(new CultureInfo("ar-EG"), false);
+            var list = Students(grade)
+                .OrderBy(s => order == "بنين" ? (s.Gender == "ذكر" ? 0 : 1) : order == "بنات" ? (s.Gender == "أنثى" ? 0 : 1) : 0)
+                .ThenBy(s => s.Name, comparer).ToList();
+            Transaction(() =>
+            {
+                for (var i = 0; i < list.Count; i++)
+                    Exec("UPDATE students SET seat=$0, committee=$1 WHERE id=$2", start + i, i / perCommittee + 1, list[i].Id);
+            });
+            Log($"توزيع أرقام الجلوس: {Grades.Name(grade)} من {start}، {perCommittee} في اللجنة");
+        }
+
+        public void BackupTo(string destination)
+        {
+            if (string.Equals(Path.GetFullPath(destination), Path.GetFullPath(FilePath), StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("اختر مكاناً غير ملف البيانات الأصلي");
+            var temp = destination + ".tmp";
+            File.Delete(temp);
+            using (var target = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = temp, Pooling = false }.ToString()))
+            {
+                target.Open();
+                _db.BackupDatabase(target);
+            }
+            File.Delete(destination);
+            File.Move(temp, destination);
+        }
+
+        /// <summary>نسخة تلقائية مع الاحتفاظ بآخر 20.</summary>
+        public string AutoBackup(string reason)
+        {
+            var folder = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(FilePath)), "Backups");
+            Directory.CreateDirectory(folder);
+            var file = Path.Combine(folder, $"{DateTime.Now:yyyyMMdd-HHmmss-fff}-{reason}.ctlbak");
+            BackupTo(file);
+            foreach (var old in Directory.GetFiles(folder, "*.ctlbak").OrderByDescending(f => Path.GetFileName(f), StringComparer.Ordinal).Skip(20))
+                File.Delete(old);
+            return file;
+        }
+
+        public void Restore(string source)
+        {
+            using (var check = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = source, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString()))
+            {
+                check.Open();
+                using (var c = check.CreateCommand())
+                {
+                    c.CommandText = "SELECT count(*) FROM sqlite_master WHERE name IN ('settings','students','scores','absence','audit')";
+                    if ((long)c.ExecuteScalar() != 5) throw new InvalidDataException("الملف ليس نسخة احتياطية لهذا البرنامج");
+                }
+                AutoBackup("قبل-الاسترجاع");
+                check.BackupDatabase(_db);
+            }
+            Log("استرجاع نسخة احتياطية");
+        }
+
+        /// <summary>مسح التلاميذ والدرجات بعد التحقق من كلمة السر، مع نسخة احتياطية أولاً.</summary>
+        public bool WipeAll(string password)
+        {
+            if (!Password.Verify(password, Get("password"))) return false;
+            AutoBackup("قبل-المسح");
+            Transaction(() => Exec("DELETE FROM scores; DELETE FROM absence; DELETE FROM students; DELETE FROM audit;"));
+            Log("مسح كل البيانات");
+            return true;
+        }
+
+        public void Dispose() => _db.Dispose();
+    }
+}

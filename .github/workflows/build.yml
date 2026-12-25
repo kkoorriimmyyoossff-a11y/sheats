@@ -1,0 +1,67 @@
+name: build
+on:
+  push:
+    paths: ['src/**', 'tools/**', 'tests/**', 'Directory.Build.props', 'Kontrol.sln', '.github/workflows/build.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build solution (كما يفتحه Visual Studio)
+        run: dotnet build Kontrol.sln -c Debug
+      - name: Test
+        shell: pwsh
+        env:
+          KONTROL_PREVIEWS: ${{ github.workspace }}\docs\previews
+        run: |
+          New-Item -ItemType Directory -Force docs/previews | Out-Null
+          dotnet test tests/Kontrol.Tests -c Release --logger "trx;LogFileName=results.trx" 2>&1 | Tee-Object build.log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            Select-String -Path build.log -Pattern ': error ' | Select-Object -Unique -First 9 | ForEach-Object { Write-Host "::error::$($_.Line)" }
+            $trx = Get-ChildItem -Recurse -Filter results.trx | Select-Object -First 1
+            if ($trx) {
+              [xml]$x = Get-Content $trx.FullName -Encoding UTF8
+              $x.TestRun.Results.UnitTestResult | Where-Object outcome -eq 'Failed' | Select-Object -First 9 | ForEach-Object {
+                $m = "$($_.testName): $($_.Output.ErrorInfo.Message) $($_.Output.ErrorInfo.StackTrace)" -replace "`r?`n", ' | '
+                Write-Host "::error::$($m.Substring(0, [Math]::Min(1500, $m.Length)))"
+              }
+            }
+          }
+          exit $code
+      - name: Build release
+        run: |
+          dotnet build src/Kontrol.App -c Release -o dist/Kontrol
+          dotnet build tools/Kontrol.KeyGen -c Release -o dist/KeyGen
+          if (-not (Get-ChildItem dist/Kontrol -Recurse -Filter e_sqlite3.dll)) { Write-Host "::error::e_sqlite3.dll missing from release"; exit 1 }
+          Get-ChildItem dist/Kontrol -Recurse -File | ForEach-Object { $_.FullName.Substring($pwd.Path.Length) }
+      # إصدار تجريبي بدلاً من artifacts لأنه لا يستهلك حصة تخزين Actions
+      - name: Publish downloads
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Compress-Archive -Path dist/Kontrol/* -DestinationPath Kontrol-program.zip
+          Compress-Archive -Path dist/KeyGen/* -DestinationPath KeyGen-developer-only.zip
+          gh release view test-build *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create test-build --prerelease --target $env:GITHUB_SHA --title "نسخة تجريبية" --notes "آخر بناء ناجح. Kontrol-program للمدرسة، و KeyGen للمطور فقط."
+          }
+          gh release upload test-build Kontrol-program.zip KeyGen-developer-only.zip --clobber
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          gh release edit test-build --notes "آخر بناء ناجح من $env:GITHUB_SHA. Kontrol-program للمدرسة، و KeyGen للمطور فقط."
+      - name: Save previews
+        if: contains(github.event.head_commit.message, '[previews]')
+        shell: bash
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add docs/previews
+          git diff --cached --quiet || (git commit -m "تحديث صور المعاينة" && git push)

@@ -1,0 +1,190 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Runtime.ExceptionServices;
+using System.Threading;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Kontrol.Core;
+using QuestPDF.Fluent;
+using QuestPDF.Infrastructure;
+using Xunit;
+using Size = System.Windows.Size;
+
+namespace Kontrol.Tests
+{
+    /// <summary>يولد ملفات PDF وصور الشاشات ببيانات وهمية. تحفظ الصور في KONTROL_PREVIEWS إن وجد.</summary>
+    public class OutputTests
+    {
+        private static readonly string Previews = Environment.GetEnvironmentVariable("KONTROL_PREVIEWS") ?? Temp.Folder();
+
+        private static Database Demo()
+        {
+            var db = new Database(Path.Combine(Temp.Folder(), "k.db"));
+            db.School = new SchoolInfo { Governorate = "مطروح", Administration = "مطروح", School = "التجريبية", Manager = "أ/ مدير", ControlHead = "أ/ رئيس", Year = "2026/2027" };
+            var first = new[] { "أحمد", "محمد", "مريم", "يوسف", "سارة", "عمر", "فاطمة", "خالد", "هبة", "كريم", "نور", "مصطفى" };
+            var random = new Random(7);
+            for (var i = 0; i < 24; i++)
+            {
+                var s = new Student { Grade = 4, Name = $"{first[i % 12]} {first[(i * 5 + 1) % 12 / 2 * 2]} {first[(i * 3 + 3) % 12 / 2 * 2 + 1 - 1]}", Class = "أ" };
+                db.Save(s);
+                foreach (var subject in Grades.Subjects(4))
+                    for (var term = 1; term <= 2; term++)
+                        if (subject.HasExam)
+                        {
+                            db.SetMark(s.Id, subject.Key, term, Components.Total, Mark.Of(random.Next(24, 41)));
+                            db.SetMark(s.Id, subject.Key, term, Components.Exam, Mark.Of(random.Next(i == 3 ? 8 : 28, 61)));
+                        }
+                        else db.SetMark(s.Id, subject.Key, term, Components.Total, Mark.Of(random.Next(55, 101)));
+            }
+            db.AssignSeats(4, 4001, 12, "عام");
+            return db;
+        }
+
+        [Fact]
+        public void AllPdfsAreGenerated()
+        {
+            using (var db = Demo())
+            {
+                var rows = Results.Build(db, 4, Period.Annual);
+                var school = db.School;
+                var students = db.Students(4);
+                var documents = new (string, IDocument)[]
+                {
+                    ("sheet", Pdf.ResultSheet(school, 4, Period.Annual, rows)),
+                    ("certificate", Pdf.Certificates(school, 4, Period.Annual, rows.Take(2).ToList())),
+                    ("seats", Pdf.SeatLabels(school, 4, students)),
+                    ("committees", Pdf.CommitteeList(school, 4, students)),
+                    ("top", Pdf.TopTen(school, 4, Period.Annual, rows)),
+                    ("second-round", Pdf.SecondRoundList(school, 4, Period.Annual, rows)),
+                    ("statement", Pdf.SuccessStatement(school, 4, Period.Annual, rows.Take(2).ToList())),
+                    ("prep", Pdf.PreparatoryList(school, 4, rows)),
+                    ("distribution", Pdf.ExamDistribution(school, 4, Period.Annual, rows)),
+                    ("second-labels", Pdf.SecondRoundLabels(school, 4, rows, 1, 12)),
+                    ("statistics", Pdf.Statistics(school, 4, Period.Annual, rows))
+                };
+                foreach (var (name, document) in documents)
+                {
+                    var bytes = document.GeneratePdf();
+                    Assert.True(bytes.Length > 1000, name);
+                    var image = document.GenerateImages(new ImageGenerationSettings { RasterDpi = 80 }).First();
+                    File.WriteAllBytes(Path.Combine(Previews, $"pdf-{name}.png"), image);
+                }
+            }
+        }
+
+        [Fact]
+        public void ScreensRender()
+        {
+            ExceptionDispatchInfo failure = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    Kontrol.App.App.ResourcesOnly = true;
+                    var app = new Kontrol.App.App();
+                    app.InitializeComponent();
+                    using (var db = Demo())
+                    {
+                        var license = new LicenseManager(new RegistryLicenseStore(), "", LicenseCodec.MachineCode("demo", "demo"));
+                        var main = new Kontrol.App.MainWindow(db, license) { Width = 1366, Height = 730 };
+                        main.Show();
+                        // شاشة خادم البناء 1024 فقط، فنرسم المحتوى بمقاس شاشة لابتوب شائعة 1366×768
+                        var content = (System.Windows.FrameworkElement)main.Content;
+                        // Canvas لا يقص المحتوى الأكبر من النافذة
+                        var canvas = new System.Windows.Controls.Canvas();
+                        main.Content = canvas;
+                        canvas.Children.Add(content);
+                        content.Width = 1350;
+                        content.Height = 690;
+                        var tabs = (System.Windows.Controls.TabControl)main.FindName("Tabs");
+                        ((System.Windows.Controls.ListBox)main.FindName("GradeBar")).SelectedIndex = 3;
+                        ((System.Windows.Controls.ListBox)main.FindName("ResultPeriod")).SelectedIndex = 1;
+                        var names = new[] { "home", "students", "marks", "results", "seats", "data", "settings", "activation" };
+                        for (var i = 0; i < names.Length; i++)
+                        {
+                            tabs.SelectedIndex = i;
+                            Capture(main, content, names[i]);
+                        }
+                        // الإدخال التفصيلي، مع درجة خاطئة وغياب لإظهار التلوين
+                        tabs.SelectedIndex = 2;
+                        ((System.Windows.Controls.ListBox)main.FindName("EntryMode")).SelectedIndex = 1;
+                        var grid = (System.Windows.Controls.DataGrid)main.FindName("MarksGrid");
+                        var view = (System.Data.DataView)grid.ItemsSource;
+                        foreach (var key in new[] { "hw", "cw" }) view[0][key] = "4";
+                        view[0]["weekly"] = "9";
+                        view[0]["monthly"] = "13.5";
+                        view[0]["behavior"] = "5";
+                        view[1]["hw"] = "7";
+                        view[2]["exam"] = "غ";
+                        Capture(main, content, "marks-detailed");
+                        // وأصغر شاشة مدعومة
+                        content.Width = 1008;
+                        content.Height = 690;
+                        Capture(main, content, "marks-small");
+                        tabs.SelectedIndex = 0;
+                        Capture(main, content, "home-small");
+                        view.Table.RejectChanges();
+
+                        // السلوك: البحث بلا همزة، ثم تعديل درجة وحفظها بزر الحفظ
+                        tabs.SelectedIndex = 2;
+                        var search = (System.Windows.Controls.TextBox)main.FindName("MarkSearch");
+                        view = (System.Data.DataView)grid.ItemsSource;
+                        search.Text = "احمد";
+                        Assert.InRange(view.Count, 1, 23);
+                        search.Text = "";
+                        Assert.Equal(24, view.Count);
+                        var id = long.Parse((string)view[0]["id"]);
+                        view[0].BeginEdit();
+                        view[0]["exam"] = "55.5";
+                        view[0].EndEdit();
+                        ((System.Windows.Controls.Button)main.FindName("SaveMarks"))
+                            .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                        Assert.Equal(Mark.Of(55.5m), db.Scores(4)[id]["arabic", 1, Components.Exam]);
+
+                        // تبديل الصف من الشريط العلوي يبدل الجدول
+                        var grades = (System.Windows.Controls.ListBox)main.FindName("GradeBar");
+                        grades.SelectedIndex = 0;
+                        Assert.Empty((System.Data.DataView)grid.ItemsSource);
+                        grades.SelectedIndex = 3;
+                        Assert.Equal(24, ((System.Data.DataView)grid.ItemsSource).Count);
+                        var login = new Kontrol.App.LoginWindow(db);
+                        login.Show();
+                        Capture(login, (FrameworkElement)login.Content, "login");
+                        login.Close();
+                        main.Close();
+                    }
+                }
+                catch (Exception e) { failure = ExceptionDispatchInfo.Capture(e); }
+                finally { Dispatcher.CurrentDispatcher.InvokeShutdown(); }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.IsBackground = true;
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromMinutes(2)), "تعليق أثناء رسم الشاشات");
+            failure?.Throw();
+        }
+
+        private static void Capture(Window window, FrameworkElement root, string name)
+        {
+            window.UpdateLayout();
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            var visual = new DrawingVisual();
+            var size = new Size(root.ActualWidth, root.ActualHeight);
+            using (var dc = visual.RenderOpen())
+            {
+                dc.DrawRectangle(window.Background, null, new Rect(size));
+                // المحتوى من اليمين لليسار: الفرشاة تعكسه فنعيده
+                dc.PushTransform(new ScaleTransform(-1, 1, size.Width / 2, 0));
+                dc.DrawRectangle(new VisualBrush(root) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(size) }, null, new Rect(size));
+            }
+            var bitmap = new RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(visual);
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(bitmap));
+            using (var file = File.Create(Path.Combine(Previews, $"ui-{name}.png"))) png.Save(file);
+        }
+    }
+}

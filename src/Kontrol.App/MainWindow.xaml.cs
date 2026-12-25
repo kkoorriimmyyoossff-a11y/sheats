@@ -1,0 +1,629 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Data;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Controls.Primitives;
+using System.Windows.Threading;
+using Kontrol.Core;
+using QuestPDF.Fluent;
+using QuestPDF.Infrastructure;
+using LicenseManager = Kontrol.Core.LicenseManager;
+
+namespace Kontrol.App
+{
+    public partial class MainWindow : Window
+    {
+        private const string ExcelFilter = "Excel|*.xlsx;*.xlsm";
+        private static readonly string[] ShortGrades = { "الأول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس" };
+        private static readonly (string Title, string Hint)[] Pages =
+        {
+            ("الرئيسية", "تابع تقدم الرصد وابدأ من هنا"),
+            ("التلاميذ", "عدّل أي خانة مباشرة، ويحفظ التعديل عند الانتقال لصف آخر في الجدول"),
+            ("رصد الدرجات", "اختر المادة من القائمة ثم اكتب الدرجات"),
+            ("النتائج والطباعة", "تحسب تلقائياً من الرصد"),
+            ("الجلوس واللجان", "وزع الأرقام مرة واحدة ثم اطبع"),
+            ("النسخ والبيانات", "احم بياناتك من الضياع"),
+            ("الإعدادات", "تظهر هذه البيانات في رأس كل مطبوعة"),
+            ("التفعيل والدعم", "تواصل مع المطور")
+        };
+
+        private readonly Database _db;
+        private readonly LicenseManager _license;
+        private readonly DispatcherTimer _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        private DataTable _marks;
+        private (int Grade, int Term, Subject Subject) _markContext;
+        private bool _loading;
+        private int _seatGrade;
+
+        private int Grade => GradeBar.SelectedIndex + 1;
+
+        public MainWindow(Database db, LicenseManager license)
+        {
+            _db = db;
+            _license = license;
+            InitializeComponent();
+            Style = (Style)Application.Current.FindResource("AppWindow");
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            Title = Branding.AppName + " - " + Branding.Credit;
+            CreditText.Text = Branding.Credit;
+
+            _loading = true;
+            Fill(GradeBar, ShortGrades);
+            Fill(MarkTerm, new[] { "الترم الأول", "الترم الثاني", "الدور الثاني" });
+            Fill(EntryMode, new[] { "المجموع", "تفصيلي" });
+            EntryMode.SelectedIndex = _db.Get("detailedEntry") == "1" ? 1 : 0;
+            Fill(ResultPeriod, new[] { "نصف العام", "آخر العام", "الدور الثاني" });
+            Fill(SeatOrder, new[] { "عام", "بنين", "بنات" });
+            FillSubjects();
+            _loading = false;
+
+            BuildStudentColumns();
+            BuildSettings();
+            WireEvents();
+            _toastTimer.Tick += (s, e) => { _toastTimer.Stop(); Toast.Visibility = Visibility.Collapsed; };
+            Tabs.SelectedIndex = 0;
+            Nav.SelectedIndex = 0;
+            RefreshTab();
+        }
+
+        private static void Fill(ListBox box, IEnumerable<string> items)
+        {
+            box.ItemsSource = items.ToList();
+            box.SelectedIndex = 0;
+        }
+
+        private void Notify(string text)
+        {
+            ToastText.Text = "✓ " + text;
+            Toast.Visibility = Visibility.Visible;
+            _toastTimer.Stop();
+            _toastTimer.Start();
+        }
+
+        private static void Click(Button button, Action action) => button.Click += (s, e) =>
+        {
+            try { action(); }
+            catch (Exception ex) { Ui.Error(ex.Message); }
+        };
+
+        private void WireEvents()
+        {
+            Tabs.SelectionChanged += (s, e) =>
+            {
+                if (e.Source != Tabs) return;
+                Nav.SelectedIndex = Tabs.SelectedIndex;
+                RefreshTab();
+            };
+            Nav.SelectionChanged += (s, e) => { if (Nav.SelectedIndex >= 0) Tabs.SelectedIndex = Nav.SelectedIndex; };
+            GradeBar.SelectionChanged += (s, e) => { if (!_loading) ChangeGrade(); };
+            ResultPeriod.SelectionChanged += (s, e) => { if (!_loading) LoadResults(); };
+            MarkTerm.SelectionChanged += (s, e) => { if (!_loading) ChangeMarks(true); };
+            MarkSubject.SelectionChanged += (s, e) => { if (!_loading && MarkSubject.SelectedItem != null) ChangeMarks(false); };
+            EntryMode.SelectionChanged += (s, e) =>
+            {
+                if (_loading) return;
+                _db.Set("detailedEntry", EntryMode.SelectedIndex.ToString());
+                ChangeMarks(false);
+            };
+            StudentSearch.TextChanged += (s, e) => FilterStudents();
+            MarkSearch.TextChanged += (s, e) => FilterMarks();
+
+            Click(AddStudent, () =>
+            {
+                var s = new Student { Grade = Grade, Name = "تلميذ جديد" };
+                _db.Save(s);
+                StudentSearch.Text = "";
+                LoadStudents();
+                var added = ((List<Student>)StudentsGrid.ItemsSource).First(x => x.Id == s.Id);
+                StudentsGrid.SelectedItem = added;
+                StudentsGrid.ScrollIntoView(added);
+            });
+            Click(DeleteStudent, () =>
+            {
+                var selected = StudentsGrid.SelectedItems.OfType<Student>().ToList();
+                if (selected.Count == 0 || !Ui.Confirm($"حذف {selected.Count} تلميذ وكل درجاتهم؟")) return;
+                _db.AutoBackup("قبل-الحذف");
+                foreach (var s in selected) _db.Delete(s);
+                LoadStudents();
+            });
+            Click(ImportStudents, () =>
+            {
+                var path = Ui.OpenPath(ExcelFilter);
+                if (path == null) return;
+                var students = ExcelIO.ReadStudents(path, Grade);
+                if (students.Count == 0) { Ui.Error("لم أجد عموداً بعنوان (الاسم) أو (اسم التلميذ)"); return; }
+                var summary = string.Join("\n", students.GroupBy(s => s.Grade).OrderBy(g => g.Key).Select(g => $"{Grades.Name(g.Key)}: {g.Count()}"));
+                if (!Ui.Confirm("سيتم استيراد:\n" + summary + "\n\nمتابعة؟")) return;
+                _db.AutoBackup("قبل-الاستيراد");
+                var (added, skipped) = ExcelIO.Import(_db, students);
+                Notify($"تمت إضافة {added} تلميذ، وتخطي {skipped} مكرر");
+                LoadStudents();
+            });
+            Click(ExportStudents, () =>
+            {
+                var grade = Grade;
+                var table = new DataTable();
+                foreach (var c in new[] { "رقم الجلوس", "الاسم", "الفصل", "النوع", "الديانة", "حالة القيد", "الرقم القومي", "الكود", "اللجنة" })
+                    table.Columns.Add(c);
+                foreach (var s in _db.Students(grade))
+                    table.Rows.Add(s.SeatNumber, s.Name, s.Class, s.Gender, s.Religion, s.Status, s.NationalId, s.Code, s.Committee);
+                ExportExcel(table, "تلاميذ " + Grades.Name(grade));
+            });
+            StudentsGrid.RowEditEnding += (s, e) =>
+            {
+                if (e.EditAction != DataGridEditAction.Commit || !(e.Row.Item is Student student)) return;
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    try
+                    {
+                        student.NationalId = Mark.NormalizeDigits(student.NationalId).Trim();
+                        if (student.NationalId != "" && Student.BirthDate(student.NationalId) == null)
+                            Ui.Error($"الرقم القومي غير صحيح: {student.Name}");
+                        if (student.Gender == "") student.Gender = Student.GenderFromNationalId(student.NationalId);
+                        _db.Save(student);
+                    }
+                    catch (Exception ex) { Ui.Error(ex.Message); LoadStudents(); }
+                }));
+            };
+
+            Click(SaveMarks, () => SaveFromUser());
+            PreviewKeyDown += (s, e) =>
+            {
+                if (e.Key != Key.S || Keyboard.Modifiers != ModifierKeys.Control || Tabs.SelectedIndex != 2) return;
+                e.Handled = true;
+                SaveFromUser();
+            };
+            Click(ExportTemplate, () =>
+            {
+                var c = _markContext;
+                if (c.Subject == null) { Ui.Error("اختر مادة (الغياب يدخل من هنا مباشرة)"); return; }
+                if (!SaveIfDirty()) return;
+                var path = Ui.SavePath($"رصد {c.Subject.Name} - {Grades.Name(c.Grade)}.xlsx", ExcelFilter);
+                if (path == null) return;
+                ExcelIO.WriteMarksTemplate(_db, c.Grade, c.Subject, c.Term, path);
+                Ui.Open(path);
+            });
+            Click(ImportMarks, () =>
+            {
+                if (!SaveIfDirty()) return;
+                var path = Ui.OpenPath(ExcelFilter);
+                if (path == null) return;
+                _db.AutoBackup("قبل-استيراد-الرصد");
+                Notify($"تم استيراد رصد {ExcelIO.ImportMarks(_db, path)} تلميذ");
+                ReloadMarks();
+            });
+
+            Click(PdfSheet, () => ExportResultsPdf("شيت", (sc, g, p, r) => Pdf.ResultSheet(sc, g, p, r)));
+            Click(PdfCertificates, () => ExportResultsPdf("شهادات", Pdf.Certificates));
+            Click(PdfStatistics, () => ExportResultsPdf("إحصاء", Pdf.Statistics));
+            Click(PdfTop, () => ExportResultsPdf("أوائل", Pdf.TopTen));
+            Click(PdfSuccess, () => ExportResultsPdf("بيان النجاح", Pdf.SuccessStatement));
+            Click(Pdf65, () => ExportResultsPdf("توزيع الامتحان", Pdf.ExamDistribution));
+            Click(PdfPrep, () =>
+            {
+                if (Grade != 6) { Ui.Info("كشف تنسيق الإعدادية خاص بالصف السادس فقط"); return; }
+                var rows = Results.Build(_db, 6, Period.Annual);
+                if (rows.Count == 0) { Ui.Error("لا يوجد تلاميذ"); return; }
+                ExportPdf("كشف تنسيق إعدادي", Pdf.PreparatoryList(_db.School, 6, rows));
+            });
+            Click(PdfSecondRound, () =>
+            {
+                if (!CurrentResults().Any(r => r.Result.Outcome == Outcome.SecondRound))
+                {
+                    Ui.Info("لا يوجد تلاميذ دور ثان (اختر آخر العام)");
+                    return;
+                }
+                ExportResultsPdf("الدور الثاني", Pdf.SecondRoundList);
+            });
+            Click(ExcelResults, () =>
+            {
+                var grade = Grade;
+                ExportExcel(Results.ToTable(grade, CurrentResults(), _db.School), $"نتيجة {ResultPeriod.SelectedItem} {Grades.Name(grade)}");
+            });
+
+            Click(AssignSeats, () =>
+            {
+                var grade = Grade;
+                if (!int.TryParse(Mark.NormalizeDigits(SeatStart.Text), out var start) || !int.TryParse(Mark.NormalizeDigits(SeatSize.Text), out var size))
+                { Ui.Error("أدخل أرقاماً صحيحة"); return; }
+                if (!Ui.Confirm("سيعاد توزيع أرقام الجلوس لهذا الصف. متابعة؟")) return;
+                _db.AssignSeats(grade, start, size, (string)SeatOrder.SelectedItem);
+                LoadSeats();
+                Notify("تم توزيع أرقام الجلوس");
+            });
+            Click(PdfLabels, () => ExportPdf("أرقام الجلوس", Pdf.SeatLabels(_db.School, Grade, SeatedStudents())));
+            Click(PdfCommittees, () => ExportPdf("كشوف المناداة", Pdf.CommitteeList(_db.School, Grade, SeatedStudents())));
+            void SecondRoundSeatsExport(string name, Func<SchoolInfo, int, IReadOnlyList<ResultRow>, int, int, IDocument> create)
+            {
+                var rows = Results.Build(_db, Grade, Period.Annual);
+                if (!rows.Any(r => r.Result.Outcome == Outcome.SecondRound)) { Ui.Info("لا يوجد تلاميذ دور ثان"); return; }
+                var size = int.TryParse(Mark.NormalizeDigits(SeatSize.Text), out var n) && n > 0 ? n : 30;
+                ExportPdf(name, create(_db.School, Grade, rows, _db.School.SecondRoundSeatStart, size));
+            }
+            Click(PdfSecondLabels, () => SecondRoundSeatsExport("أرقام جلوس الدور الثاني", Pdf.SecondRoundLabels));
+            Click(PdfSecondCommittees, () => SecondRoundSeatsExport("كشوف مناداة الدور الثاني", Pdf.SecondRoundCommittees));
+
+            Click(Backup, () =>
+            {
+                var path = Ui.SavePath($"kontrol-{DateTime.Now:yyyyMMdd-HHmm}.ctlbak", "نسخة احتياطية|*.ctlbak");
+                if (path == null) return;
+                _db.BackupTo(path);
+                _db.Log("حفظ نسخة احتياطية");
+                Notify("تم حفظ النسخة. يفضل نقلها على فلاشة.");
+                LoadAudit();
+            });
+            Click(Restore, () =>
+            {
+                var path = Ui.OpenPath("نسخة احتياطية|*.ctlbak");
+                if (path == null) return;
+                var password = Ui.AskPassword("استرجاع نسخة يستبدل كل البيانات الحالية (مع كلمة سرها). أدخل كلمة السر الحالية:");
+                if (password == null) return;
+                if (!Core.Password.Verify(password, _db.Get("password"))) { Ui.Error("كلمة السر خاطئة"); return; }
+                _db.Restore(path);
+                Ui.Info("تم الاسترجاع");
+                BuildSettings();
+                LoadAudit();
+            });
+            Click(OpenBackups, () =>
+            {
+                var folder = Path.Combine(Path.GetDirectoryName(_db.FilePath), "Backups");
+                Directory.CreateDirectory(folder);
+                Ui.Open(folder);
+            });
+            Click(Wipe, () =>
+            {
+                var password = Ui.AskPassword("سيتم مسح كل التلاميذ والدرجات. أدخل كلمة السر للتأكيد:");
+                if (password == null) return;
+                if (!_db.WipeAll(password)) { Ui.Error("كلمة السر خاطئة"); return; }
+                _marks = null;
+                Notify("تم المسح. توجد نسخة احتياطية تلقائية في مجلد النسخ.");
+                LoadAudit();
+            });
+        }
+
+        private void ChangeGrade()
+        {
+            StudentsGrid.CommitEdit(DataGridEditingUnit.Row, true);
+            if (_marks != null && _markContext.Grade != Grade && !SaveIfDirty())
+            {
+                _loading = true;
+                GradeBar.SelectedIndex = _markContext.Grade - 1;
+                _loading = false;
+                return;
+            }
+            _loading = true;
+            FillSubjects();
+            _loading = false;
+            _marks = null;
+            RefreshTab();
+        }
+
+        private void RefreshTab()
+        {
+            var tab = Math.Max(0, Tabs.SelectedIndex);
+            PageTitle.Text = Pages[tab].Title;
+            PageHint.Text = Pages[tab].Hint;
+            GradeBar.Visibility = tab >= 1 && tab <= 4 ? Visibility.Visible : Visibility.Collapsed;
+            var school = _db.School;
+            SchoolName.Text = school.School == "" ? "" : "مدرسة " + school.School + " • " + school.Year;
+            switch (tab)
+            {
+                case 0: LoadHome(); break;
+                case 1: LoadStudents(); break;
+                case 2: if (_marks == null || !Dirty) ReloadMarks(); break;
+                case 3: LoadResults(); break;
+                case 4:
+                    // أول رقم جلوس مقترح حسب الصف (الأول 1001، الثاني 2001، ... السادس 6001)
+                    if (_seatGrade != Grade) { _seatGrade = Grade; SeatStart.Text = (Grade * 1000 + 1).ToString(); }
+                    LoadSeats(); break;
+                case 5: LoadAudit(); break;
+                case 7: About.Content = ActivationWindow.Panel(_license, _db, RefreshTab); break;
+            }
+            var status = _license.Check(DateTime.UtcNow);
+            LicenseText.Text = status.State == LicenseState.Licensed ? "✓ نسخة مفعلة"
+                : $"نسخة تجريبية\nباقي {Math.Ceiling(Math.Max(0, status.Remaining.TotalHours)):0} ساعة";
+        }
+
+        // ---------- الرئيسية ----------
+        private void LoadHome()
+        {
+            var school = _db.School;
+            var counts = Enumerable.Range(1, 6).Select(g => _db.Students(g)).ToList();
+            var steps = new[]
+            {
+                ("١", "بيانات المدرسة", school.School != "", 6),
+                ("٢", "أسماء التلاميذ", counts.Any(c => c.Count > 0), 1),
+                ("٣", "أرقام الجلوس", counts.Any(c => c.Any(x => x.SeatNumber > 0)), 4),
+                ("٤", "رصد الدرجات", false, 2),
+                ("٥", "النتائج والطباعة", false, 3)
+            };
+            Steps.Children.Clear();
+            foreach (var (number, title, done, tab) in steps)
+            {
+                var row = new StackPanel();
+                row.Children.Add(new Border
+                {
+                    Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Margin = new Thickness(0, 0, 0, 6),
+                    Background = Ui.Brush(done ? "#2E8B6A" : "#E6F1F3"),
+                    Child = new TextBlock
+                    {
+                        Text = done ? "✓" : number, FontWeight = FontWeights.Bold, Foreground = Ui.Brush(done ? "#FFFFFF" : "#0F4C5C"),
+                        HorizontalAlignment = System.Windows.HorizontalAlignment.Center, VerticalAlignment = System.Windows.VerticalAlignment.Center
+                    }
+                });
+                row.Children.Add(new TextBlock { Text = title, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.Bold });
+                var button = new Button { Content = row, Margin = new Thickness(6), Padding = new Thickness(8, 10, 8, 10) };
+                button.Click += (s, e) => Tabs.SelectedIndex = tab;
+                Steps.Children.Add(button);
+            }
+
+            Cards.Children.Clear();
+            for (var g = 1; g <= 6; g++)
+            {
+                var grade = g;
+                var students = counts[g - 1];
+                var scores = _db.Scores(g);
+                var panel = new StackPanel();
+                var head = new DockPanel();
+                var count = new TextBlock { Text = students.Count + " تلميذ", FontSize = 12, Margin = new Thickness(8, 0, 0, 0), Foreground = Ui.Brush("#687A84"), VerticalAlignment = System.Windows.VerticalAlignment.Center };
+                DockPanel.SetDock(count, Dock.Right);
+                head.Children.Add(count);
+                head.Children.Add(new TextBlock { Text = Grades.Name(g), FontSize = 15, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = FontWeights.Bold });
+                panel.Children.Add(head);
+                for (var term = 1; term <= 2; term++)
+                {
+                    var subjects = Grades.SubjectsFor(g, school, null);
+                    var total = students.Count * subjects.Count;
+                    var done = students.Sum(x => scores.TryGetValue(x.Id, out var set) ? subjects.Count(y => GradeEngine.Term(y, set, term).Complete) : 0);
+                    var percent = total == 0 ? 0 : done * 100.0 / total;
+                    var line = new DockPanel { Margin = new Thickness(0, 10, 0, 3) };
+                    var value = new TextBlock { Text = Math.Floor(percent) + "%", FlowDirection = FlowDirection.LeftToRight, FontSize = 12, FontWeight = FontWeights.Bold };
+                    DockPanel.SetDock(value, Dock.Right);
+                    line.Children.Add(value);
+                    line.Children.Add(new TextBlock { Text = term == 1 ? "رصد الترم الأول" : "رصد الترم الثاني", FontSize = 12, Foreground = Ui.Brush("#687A84") });
+                    panel.Children.Add(line);
+                    panel.Children.Add(new ProgressBar { Value = percent });
+                }
+                var card = new Button { Content = panel, Margin = new Thickness(6), Padding = new Thickness(16), Foreground = Ui.Brush("#1C2B33"), HorizontalContentAlignment = System.Windows.HorizontalAlignment.Stretch };
+                card.Click += (s, e) =>
+                {
+                    GradeBar.SelectedIndex = grade - 1;
+                    Tabs.SelectedIndex = 2;
+                };
+                Cards.Children.Add(card);
+            }
+        }
+
+        private void BuildStudentColumns()
+        {
+            void Text(string header, string property, double width, bool readOnly = false) => StudentsGrid.Columns.Add(new DataGridTextColumn
+            {
+                Header = header, Width = width, IsReadOnly = readOnly,
+                Binding = new Binding(property) { Mode = readOnly ? BindingMode.OneWay : BindingMode.TwoWay }
+            });
+            void Choice(string header, string property, double width, params string[] items) => StudentsGrid.Columns.Add(new DataGridComboBoxColumn
+            {
+                Header = header, Width = width, ItemsSource = items, SelectedItemBinding = new Binding(property)
+            });
+            Text("الجلوس", nameof(Student.SeatNumber), 70, true);
+            Text("الاسم", nameof(Student.Name), 260);
+            Text("الفصل", nameof(Student.Class), 60);
+            Text("الرقم القومي", nameof(Student.NationalId), 140);
+            Choice("النوع", nameof(Student.Gender), 80, "", "ذكر", "أنثى");
+            Choice("الديانة", nameof(Student.Religion), 90, "مسلم", "مسيحي");
+            Choice("حالة القيد", nameof(Student.Status), 100, "منقول", "معيد", "منقطع", "دمج");
+            Text("الكود", nameof(Student.Code), 100);
+            Text("ولي الأمر", nameof(Student.Guardian), 140);
+            Text("العنوان", nameof(Student.Address), 180);
+        }
+
+        private void LoadStudents()
+        {
+            var list = _db.Students(Grade);
+            StudentsGrid.ItemsSource = list;
+            StudentsEmpty.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            FilterStudents();
+        }
+
+        private void FilterStudents()
+        {
+            StudentSearchHint.Visibility = StudentSearch.Text == "" ? Visibility.Visible : Visibility.Collapsed;
+            if (!(StudentsGrid.ItemsSource is List<Student> list)) return;
+            StudentsGrid.CommitEdit(DataGridEditingUnit.Row, true);
+            var find = Ui.SearchKey(StudentSearch.Text);
+            var view = CollectionViewSource.GetDefaultView(list);
+            view.Filter = find == "" ? (Predicate<object>)null
+                : o => Ui.SearchKey(((Student)o).Name).Contains(find) || ((Student)o).SeatNumber.ToString().StartsWith(find);
+            StudentCount.Text = find == "" ? $"{list.Count} تلميذ" : $"{view.Cast<object>().Count()} من {list.Count}";
+        }
+
+        protected override void OnClosing(CancelEventArgs e)
+        {
+            if (!SaveIfDirty()) e.Cancel = true;
+            base.OnClosing(e);
+        }
+
+        // ---------- النتائج ----------
+        private Period CurrentPeriod => ResultPeriod.SelectedIndex switch
+        {
+            0 => Period.MidYear,
+            2 => Period.SecondRound,
+            _ => Period.Annual
+        };
+
+        private List<ResultRow> CurrentResults() => Results.Build(_db, Grade, CurrentPeriod);
+
+        private void LoadResults()
+        {
+            var rows = CurrentResults();
+            Show(ResultsGrid, Results.ToTable(Grade, rows, _db.School));
+            Stats.Children.Clear();
+            void Stat(string title, int value, string color)
+            {
+                var panel = new StackPanel { Orientation = Orientation.Horizontal };
+                panel.Children.Add(new TextBlock { Text = value.ToString(), FontSize = 26, FontWeight = FontWeights.Bold, Foreground = Ui.Brush(color), Margin = new Thickness(0, 0, 10, 0) });
+                panel.Children.Add(new TextBlock { Text = title, VerticalAlignment = System.Windows.VerticalAlignment.Center, Foreground = Ui.Brush("#687A84") });
+                Stats.Children.Add(new Border { Style = (Style)FindResource("Card"), Padding = new Thickness(16, 6, 16, 6), Margin = new Thickness(6, 0, 6, 0), Child = panel });
+            }
+            Stat("المقيدون", rows.Count, "#0F4C5C");
+            Stat("ناجح", rows.Count(r => r.Result.Outcome == Outcome.Passed), "#2E8B6A");
+            Stat("دور ثان / علاجي", rows.Count(r => r.Result.Outcome == Outcome.SecondRound || r.Result.Outcome == Outcome.Remedial), "#D9731A");
+            Stat("رصد غير مكتمل", rows.Count(r => r.Result.Outcome == Outcome.Incomplete), "#8A99A1");
+        }
+
+        private static void Show(DataGrid grid, DataTable table)
+        {
+            grid.Columns.Clear();
+            foreach (DataColumn c in table.Columns)
+            {
+                var column = new DataGridTextColumn
+                {
+                    Header = c.Caption, Binding = new Binding("[" + c.ColumnName + "]"),
+                    ElementStyle = Ui.CellText(c.ColumnName == "name" || c.ColumnName == "notes" || c.ColumnName == "action"),
+                    Width = c.ColumnName == "name" && !table.Columns.Contains("committee") ? new DataGridLength(230)
+                        : c.ColumnName == "action" || c.ColumnName == "name" ? new DataGridLength(1, DataGridLengthUnitType.Star) : DataGridLength.Auto,
+                    MinWidth = 76
+                };
+                if (c.ColumnName == "outcome")
+                {
+                    var style = new Style(typeof(DataGridCell), (Style)Application.Current.FindResource(typeof(DataGridCell)));
+                    style.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.Bold));
+                    style.Setters.Add(new Setter(Control.ForegroundProperty, new Binding("[outcome]") { Converter = new OutcomeColor() }));
+                    column.CellStyle = style;
+                }
+                grid.Columns.Add(column);
+            }
+            grid.ItemsSource = table.DefaultView;
+        }
+
+        private void ExportResultsPdf(string kind, Func<SchoolInfo, int, Period, IReadOnlyList<ResultRow>, IDocument> create)
+        {
+            var grade = Grade;
+            var rows = CurrentResults();
+            var incomplete = rows.Count(r => r.Result.Outcome == Outcome.Incomplete);
+            if (rows.Count == 0) { Ui.Error("لا يوجد تلاميذ"); return; }
+            if (incomplete > 0 && !Ui.Confirm($"يوجد {incomplete} تلميذ رصدهم غير مكتمل. طباعة على أي حال؟")) return;
+            ExportPdf($"{kind} {ResultPeriod.SelectedItem} {Grades.Name(grade)}", create(_db.School, grade, CurrentPeriod, rows));
+        }
+
+        private static void ExportPdf(string name, IDocument document)
+        {
+            var path = Ui.SavePath(name + ".pdf", "PDF|*.pdf");
+            if (path == null) return;
+            document.GeneratePdf(path);
+            Ui.Open(path);
+        }
+
+        private static void ExportExcel(DataTable table, string title)
+        {
+            var path = Ui.SavePath(title + ".xlsx", ExcelFilter);
+            if (path == null) return;
+            ExcelIO.WriteTable(table, title, path);
+            Ui.Open(path);
+        }
+
+        // ---------- اللجان ----------
+        private List<Student> SeatedStudents()
+        {
+            var list = _db.Students(Grade);
+            if (list.Count == 0 || list.Any(s => s.SeatNumber == 0)) throw new InvalidOperationException("وزع أرقام الجلوس أولاً لكل تلاميذ الصف");
+            return list;
+        }
+
+        private void LoadSeats()
+        {
+            var table = new DataTable();
+            table.Columns.Add("seat").Caption = "رقم الجلوس";
+            table.Columns.Add("name").Caption = "الاسم";
+            table.Columns.Add("committee").Caption = "اللجنة";
+            foreach (var s in _db.Students(Grade))
+                table.Rows.Add(s.SeatNumber == 0 ? "" : s.SeatNumber.ToString(), s.Name, s.Committee == 0 ? "" : s.Committee.ToString());
+            Show(SeatsGrid, table);
+        }
+
+        private void LoadAudit()
+        {
+            var table = new DataTable();
+            table.Columns.Add("at").Caption = "الوقت";
+            table.Columns.Add("action").Caption = "العملية";
+            foreach (var (at, action) in _db.AuditLog()) table.Rows.Add(at, action);
+            Show(AuditGrid, table);
+        }
+
+        // ---------- الإعدادات ----------
+        private void BuildSettings()
+        {
+            SettingsPanel.Children.Clear();
+            var school = _db.School;
+            var fields = new UniformGrid { Columns = 2, Width = 700 };
+            TextBox Field(string label, string value)
+            {
+                var holder = new StackPanel { Margin = new Thickness(6) };
+                holder.Children.Add(new TextBlock { Text = label, Margin = new Thickness(4, 0, 4, 0), FontSize = 12 });
+                var box = new TextBox { Text = value };
+                holder.Children.Add(box);
+                fields.Children.Add(holder);
+                return box;
+            }
+            var governorate = Field("المحافظة", school.Governorate);
+            var administration = Field("الإدارة التعليمية", school.Administration);
+            var name = Field("اسم المدرسة", school.School);
+            var year = Field("العام الدراسي", school.Year);
+            var manager = Field("مدير المدرسة", school.Manager);
+            var head = Field("رئيس الكنترول", school.ControlHead);
+            var computer = Field("مسئول الحاسب الآلي", school.ComputerTeacher);
+            var days1 = Field("عدد أيام الدراسة - الترم الأول", school.SchoolDaysTerm1.ToString());
+            var days2 = Field("عدد أيام الدراسة - الترم الثاني", school.SchoolDaysTerm2.ToString());
+            var opt1 = Field("المادة الاختيارية الأولى (فارغ = لا توجد)", school.Optional1Name);
+            var opt2 = Field("المادة الاختيارية الثانية (فارغ = لا توجد)", school.Optional2Name);
+            var location = Field("مقر اللجنة", school.CommitteeLocation);
+            var srSeat = Field("أول رقم جلوس للدور الثاني (فارغ = 1)", school.SecondRoundSeatStart == 0 ? "" : school.SecondRoundSeatStart.ToString());
+            var srDate = Field("تاريخ بداية الدور الثاني (مثال: 2026-09-01)", school.SecondRoundDate.ToString("yyyy-MM-dd"));
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 10, 6, 0) };
+            var form = new StackPanel();
+            form.Children.Add(fields);
+            form.Children.Add(buttons);
+            SettingsPanel.Children.Add(new Border { Style = (Style)FindResource("Card"), Child = form, Padding = new Thickness(10, 12, 10, 12) });
+            buttons.Children.Add(Ui.Button("حفظ بيانات المدرسة", () =>
+            {
+                if (!int.TryParse(Mark.NormalizeDigits(days1.Text), out var d1) || !int.TryParse(Mark.NormalizeDigits(days2.Text), out var d2) || d1 < 1 || d2 < 1)
+                { Ui.Error("عدد أيام الدراسة غير صحيح"); return; }
+                var srSeatText = Mark.NormalizeDigits(srSeat.Text).Trim();
+                if (srSeatText != "" && (!int.TryParse(srSeatText, out var srSeatNo) || srSeatNo < 1))
+                { Ui.Error("أول رقم جلوس للدور الثاني غير صحيح"); return; }
+                if (!DateTime.TryParseExact(Mark.NormalizeDigits(srDate.Text).Trim(), "yyyy-MM-dd",
+                        System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var srDateValue))
+                { Ui.Error("تاريخ بداية الدور الثاني غير صحيح (اكتبه بصيغة 2026-09-01)"); return; }
+                _db.School = new SchoolInfo
+                {
+                    Governorate = governorate.Text, Administration = administration.Text, School = name.Text, Manager = manager.Text,
+                    ControlHead = head.Text, ComputerTeacher = computer.Text, Year = year.Text,
+                    SchoolDaysTerm1 = d1, SchoolDaysTerm2 = d2,
+                    Optional1Name = opt1.Text.Trim(), Optional2Name = opt2.Text.Trim(), CommitteeLocation = location.Text.Trim(),
+                    SecondRoundSeatStart = srSeatText == "" ? 0 : int.Parse(srSeatText), SecondRoundDate = srDateValue
+                };
+                Notify("تم حفظ بيانات المدرسة");
+                SchoolName.Text = "مدرسة " + name.Text + " • " + year.Text;
+            }, "PrimaryButton"));
+            buttons.Children.Add(Ui.Button("تغيير كلمة السر", () =>
+            {
+                var old = Ui.AskPassword("كلمة السر الحالية");
+                if (old == null) return;
+                if (!Core.Password.Verify(old, _db.Get("password"))) { Ui.Error("كلمة السر خاطئة"); return; }
+                var next = Ui.AskPassword("كلمة السر الجديدة (4 حروف على الأقل)");
+                if (next == null) return;
+                if (next.Length < 4 || next != Ui.AskPassword("أعد كتابة كلمة السر الجديدة")) { Ui.Error("لم يتم التغيير"); return; }
+                _db.Set("password", Core.Password.Hash(next));
+                _db.Log("تغيير كلمة السر");
+                Notify("تم تغيير كلمة السر");
+            }));
+        }
+    }
+}
