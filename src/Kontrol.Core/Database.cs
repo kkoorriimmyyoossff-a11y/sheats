@@ -112,6 +112,7 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);");
                 Set("secondRoundSeatStart", value.SecondRoundSeatStart.ToString());
                 Set("secondRoundDate", value.SecondRoundDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
             });
+        }
 
         /// <summary>إعدادات مواد صف: الظهور في الرصد/الشيت والنهاية العظمى (تُحفظ في جدول الإعدادات).</summary>
         public List<SubjectConfig> SubjectConfigs(int grade)
