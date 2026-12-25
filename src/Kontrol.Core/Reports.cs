@@ -53,7 +53,9 @@ namespace Kontrol.Core
                 if (period != Period.MidYear)
                 {
                     row.SecondRound = GradeEngine.SecondRound(result, set, grade, s.Status);
-                    row.FinalDecision = GradeEngine.FinalDecision(result, set, grade, s.Status);
+                    var decision = GradeEngine.FinalDecision(result, set, grade, s.Status);
+                    // قبل رصد درجات الدور الثاني لا قرار نهائي بعد (يظهر "غير مكتمل" في ملاحظات الجدول فقط)
+                    row.FinalDecision = decision == "غير مكتمل" ? "" : decision;
                     if (period == Period.SecondRound) ApplySecondRound(result, set);
                 }
                 return row;

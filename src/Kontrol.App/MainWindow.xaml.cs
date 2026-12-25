@@ -59,7 +59,7 @@ namespace Kontrol.App
             Fill(MarkTerm, new[] { "الترم الأول", "الترم الثاني", "الدور الثاني" });
             Fill(EntryMode, new[] { "المجموع", "تفصيلي" });
             EntryMode.SelectedIndex = _db.Get("detailedEntry") == "1" ? 1 : 0;
-            Fill(ResultPeriod, new[] { "نصف العام", "آخر العام" });
+            Fill(ResultPeriod, new[] { "نصف العام", "آخر العام", "الدور الثاني" });
             Fill(SeatOrder, new[] { "عام", "بنين", "بنات" });
             FillSubjects();
             _loading = false;
@@ -225,7 +225,7 @@ namespace Kontrol.App
             Click(ExcelResults, () =>
             {
                 var grade = Grade;
-                ExportExcel(Results.ToTable(grade, CurrentResults()), $"نتيجة {ResultPeriod.SelectedItem} {Grades.Name(grade)}");
+                ExportExcel(Results.ToTable(grade, CurrentResults(), _db.School), $"نتيجة {ResultPeriod.SelectedItem} {Grades.Name(grade)}");
             });
 
             Click(AssignSeats, () =>
@@ -451,14 +451,19 @@ namespace Kontrol.App
         }
 
         // ---------- النتائج ----------
-        private Period CurrentPeriod => ResultPeriod.SelectedIndex == 0 ? Period.MidYear : Period.Annual;
+        private Period CurrentPeriod => ResultPeriod.SelectedIndex switch
+        {
+            0 => Period.MidYear,
+            2 => Period.SecondRound,
+            _ => Period.Annual
+        };
 
         private List<ResultRow> CurrentResults() => Results.Build(_db, Grade, CurrentPeriod);
 
         private void LoadResults()
         {
             var rows = CurrentResults();
-            Show(ResultsGrid, Results.ToTable(Grade, rows));
+            Show(ResultsGrid, Results.ToTable(Grade, rows, _db.School));
             Stats.Children.Clear();
             void Stat(string title, int value, string color)
             {
