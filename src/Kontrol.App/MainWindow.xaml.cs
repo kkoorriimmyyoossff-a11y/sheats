@@ -11,6 +11,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Shapes;
 using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
 using Kontrol.Core;
@@ -379,11 +380,25 @@ namespace Kontrol.App
             {
                 var number = i + 1;
                 var name = registerNames[i];
-                var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2) };
-                row.Children.Add(new TextBlock { Text = number + ". " + name, Width = 300, VerticalAlignment = System.Windows.VerticalAlignment.Center });
-                row.Children.Add(Ui.Button("طباعة بالبيانات", () => PrintRegister(number, name, true)));
-                row.Children.Add(Ui.Button("طباعة مفرغ", () => PrintRegister(number, name, false)));
-                RegistersPanel.Children.Add(row);
+                var preview = BuildRegisterPreview(number);
+                var card = new Border
+                {
+                    Style = (Style)FindResource("Card"),
+                    Padding = new Thickness(10),
+                    Margin = new Thickness(4),
+                    Width = 30 + preview.Width + 245
+                };
+                var row = new StackPanel { Orientation = Orientation.Horizontal };
+                row.Children.Add(preview);
+                var texts = new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = System.Windows.VerticalAlignment.Center };
+                texts.Children.Add(new TextBlock { Text = number + ". " + name, Width = 225, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.Bold, FontSize = 14 });
+                var btnRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+                btnRow.Children.Add(Ui.Button("طباعة بالبيانات", () => PrintRegister(number, name, true)));
+                btnRow.Children.Add(Ui.Button("طباعة مفرغ", () => PrintRegister(number, name, false)));
+                texts.Children.Add(btnRow);
+                row.Children.Add(texts);
+                card.Child = row;
+                RegistersPanel.Children.Add(card);
             }
             void PrintRegister(int n, string regName, bool filled)
             {
@@ -731,6 +746,39 @@ namespace Kontrol.App
         private readonly List<int> _distributionGrades = new List<int>();
         private int _distributionGrade;
         private Dictionary<int, string[]> _pendingObservers;
+
+        // أشكال السجلات الـ27 للمعاينات التوضيحية المصغّرة داخل كروت «سجلات الكنترول»:
+        // لكل صفحة (أعمدة، صفوف، نماذج في الورقة، أفقي، خط قص بمقص) — رسم توضيحي للشكل لا صورة حقيقية
+        private static readonly (int Cols, int Rows, int Forms, bool Landscape, bool Cut)[][] RegisterShapes =
+        {
+            new[] { (5, 15, 1, false, false) },                                            // 1 تشكيل لجنة النظام والمراقبة
+            new[] { (5, 10, 1, false, false) },                                            // 2 تعيين مراقبي اللجان
+            new[] { (4, 10, 1, false, false) },                                            // 3 توزيع خطة العمل
+            new[] { (3, 2, 1, false, false) },                                             // 4 تعيين مسئول الأمن
+            new[] { (2, 11, 1, false, false) },                                            // 5 تعليمات أمن اللجنة
+            new[] { (2, 12, 1, false, false), (6, 20, 1, false, false) },                  // 6 تعليمات سير الامتحان + توقيعات بالعلم
+            new[] { (7, 25, 1, false, false), (2, 16, 1, false, false) },                  // 7 إقرار موانع الامتحانات + درجات القرابة
+            new[] { (3, 5, 1, false, false) },                                             // 8 محضر فرز أوراق الإجابة
+            new[] { (4, 15, 1, false, false) },                                            // 9 كشف المنتدبين
+            new[] { (7, 20, 1, false, false) },                                            // 10 إقرار موانع المنتدبين
+            new[] { (14, 10, 1, true, false) },                                            // 11 كشف حضور وانصراف المنتدبين (أفقي)
+            new[] { (6, 3, 6, false, false) },                                             // 12 بيان أعداد المتقدمين (جدول لكل صف)
+            new[] { (2, 3, 3, false, true) },                                              // 13 استمارة غياب (ثلاث بخط قص)
+            new[] { (7, 10, 1, false, false) },                                            // 14 الغياب اليومي
+            new[] { (3, 5, 1, false, false), (3, 5, 1, false, false) },                    // 15 محضر فتح وغلق حجرة الكنترول
+            new[] { (3, 4, 1, false, false), (3, 4, 1, false, false) },                    // 16 محضر فتح وغلق حجرة الأسئلة
+            new[] { (2, 3, 2, false, false) },                                             // 17 محضر فتح مظروف الأسئلة (نموذجان)
+            new[] { (2, 3, 2, false, false) },                                             // 18 محضر فتح نموذج الإجابة (نموذجان)
+            new[] { (2, 3, 2, false, false) },                                             // 19 محضر استلام أوراق الإجابة (نموذجان)
+            new[] { (8, 10, 1, false, false) },                                            // 20 محضر توزيع الملاحظة
+            new[] { (5, 15, 1, false, false) },                                            // 21 محضر توزيع التصحيح
+            new[] { (4, 5, 1, false, false), (4, 5, 1, false, false) },                    // 22 مواعيد دق الجرس (نموذجان بصفحتين)
+            new[] { (2, 2, 3, false, false) },                                             // 23 محضر الأوراق الزائدة (ثلاثة نماذج)
+            new[] { (7, 15, 1, false, false) },                                            // 24 محضر مراجعة نسبة 10٪
+            new[] { (6, 20, 1, false, false) },                                            // 25 دليل اللجان
+            new[] { (4, 20, 1, false, false) },                                            // 26 إقرار الانتهاء من تدريس المناهج
+            new[] { (1, 1, 1, false, false), (1, 1, 2, false, false) }                     // 27 أغلفة وملصقات الكنترول
+        };
         private bool _loadingDistribution;
 
         /// <summary>الصفوف المحددة في جدول النتائج (تُستخدم لاستخراج الشهادات للتلاميذ المحددين فقط).</summary>
@@ -857,6 +905,114 @@ namespace Kontrol.App
                 "لجنة " + kv.Key + ": " + (kv.Value == null || kv.Value.Length == 0 ? "— بلا ملاحظ —" : string.Join(" - ", kv.Value)));
             ObserversSummary.Text = (saved ? "توزيع الملاحظين المحفوظ (يظهر في سجلات الطباعة بالبيانات):\n"
                 : "توزيع مقترح جديد (لم يُحفظ بعد — اضغط «طبق» لحفظه):\n") + string.Join("\n", lines);
+        }
+
+        /// <summary>معاينة توضيحية مصغّرة لشكل السجل (رسم خطي: صفحات/نماذج وأعمدة وصفوف) أسفلها وصف موجز للشكل.</summary>
+        private StackPanel BuildRegisterPreview(int number)
+        {
+            var pages = RegisterShapes[number - 1];
+            var holder = new StackPanel { ToolTip = "معاينة توضيحية لشكل السجل" };
+            var pagesRow = new StackPanel { Orientation = Orientation.Horizontal };
+            foreach (var page in pages)
+            {
+                if (pagesRow.Children.Count > 0) pagesRow.Children.Add(new Border { Width = 6 });
+                pagesRow.Children.Add(MiniFormPage(page.Cols, page.Rows, page.Forms, page.Landscape, page.Cut, pages.Length > 1));
+            }
+            holder.Children.Add(pagesRow);
+            var first = pages[0];
+            var caption = first.Landscape ? "ورقة أفقية"
+                : pages.Length > 1 ? (pages.Length == 2 ? "صفحتان" : pages.Length + " صفحات")
+                : first.Forms > 1 ? (first.Forms == 2 ? "نموذجان في الورقة" : first.Forms + " نماذج في الورقة")
+                : "صفحة واحدة";
+            holder.Children.Add(new TextBlock
+            {
+                Text = caption,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                Margin = new Thickness(0, 3, 0, 0),
+                FontSize = 10.5,
+                Foreground = (Brush)FindResource("Muted")
+            });
+            holder.Width = pagesRow.Children.Count == 0 ? 0 : pages.Sum(pg => pg.Landscape ? 216 : pages.Length > 1 ? 96 : 118) + (pages.Length - 1) * 6;
+            return holder;
+        }
+
+        /// <summary>صفحة مصغّرة واحدة مرسومة بالخطوط: ترويسة (بيانات المدرسة يميناً وعنوان وسطاً)، جدول بالرأس المظلّل والأعمدة والصفوف، وتوقيعان أسفل كل نموذج.</summary>
+        private static Canvas MiniFormPage(int cols, int rows, int forms, bool landscape, bool cutMark, bool shrink)
+        {
+            var w = landscape ? 216.0 : shrink ? 96.0 : 118.0;
+            var h = landscape ? 96.0 : 134.0;
+            var canvas = new Canvas { Width = w, Height = h };
+            var ink = new SolidColorBrush(Color.FromRgb(0x44, 0x44, 0x44));
+            var headFill = new SolidColorBrush(Color.FromRgb(0xD9, 0xD9, 0xD9));
+            var greyFill = new SolidColorBrush(Color.FromRgb(0x99, 0x99, 0x99));
+
+            void Rect(double x, double y, double width, double height, Brush fill, double thickness = 0.7)
+            {
+                if (width <= 0 || height <= 0) return;
+                var r = new Rectangle { Width = width, Height = height, Stroke = ink, StrokeThickness = thickness, Fill = fill };
+                Canvas.SetLeft(r, x); Canvas.SetTop(r, y);
+                canvas.Children.Add(r);
+            }
+            void HLine(double x1, double x2, double y, bool dashed = false)
+            {
+                var line = new Line { X1 = x1, X2 = x2, Y1 = y, Y2 = y, Stroke = ink, StrokeThickness = 0.7 };
+                if (dashed) line.StrokeDashArray = new DoubleCollection { 3, 2 };
+                canvas.Children.Add(line);
+            }
+            void VLine(double x, double y1, double y2)
+            {
+                canvas.Children.Add(new Line { X1 = x, X2 = x, Y1 = y1, Y2 = y2, Stroke = ink, StrokeThickness = 0.7 });
+            }
+
+            Rect(0.5, 0.5, w - 1, h - 1, Brushes.White, 1);
+            var pad = 6.0;
+            var gap = forms > 1 ? 7.0 : 0;
+            var formH = (h - 2 * pad - (forms - 1) * gap) / forms;
+            var multi = forms > 1;
+            var headZone = multi ? 7.5 : 14.0;
+            var sigZone = multi ? 4.0 : 9.0;
+            for (var f = 0; f < forms; f++)
+            {
+                var top = pad + f * (formH + gap);
+                var bottom = top + formH;
+                // ترويسة النموذج: ثلاث خطوط دقيقة لبيانات المدرسة يميناً (أول نموذج فقط) وشريط العنوان وسطاً
+                if (f == 0 && !multi)
+                    for (var k = 0; k < 3; k++)
+                        Rect(w - pad - 30, top + 0.5 + k * 3.4, 30, 1.4, greyFill, 0);
+                Rect(w / 2 - w * 0.26, top + 1, w * 0.52, multi ? 3.4 : 5, greyFill, 0);
+                // جدول النموذج
+                var tx = pad, tw = w - 2 * pad;
+                var ty = top + headZone;
+                var th = formH - headZone - sigZone;
+                if (th > 3)
+                {
+                    var hh = Math.Min(9.0, Math.Max(3.5, th * 0.12));
+                    Rect(tx, ty, tw, th, Brushes.White, 0.7);
+                    Rect(tx, ty, tw, hh, headFill, 0);
+                    for (var c = 1; c < cols; c++) VLine(tx + tw * c / cols, ty, ty + th);
+                    if (rows > 1)
+                    {
+                        var rh = (th - hh) / rows;
+                        for (var r = 1; r < rows; r++) HLine(tx, tx + tw, ty + hh + rh * r);
+                    }
+                    HLine(tx, tx + tw, ty + hh);
+                }
+                // التوقيعان أسفل النموذج
+                var sigY = bottom - 2.5;
+                HLine(tx + 2, tx + tw * 0.3, sigY);
+                HLine(tx + tw * 0.7, tx + tw - 2, sigY);
+                // خط القص بين النماذج المكدّسة (استمارة الغياب)
+                if (f < forms - 1 && cutMark)
+                {
+                    var y = bottom + gap / 2;
+                    HLine(tx, tx + tw, y, dashed: true);
+                    var scissors = new TextBlock { Text = "✂", FontSize = 9, Foreground = ink };
+                    Canvas.SetLeft(scissors, tx + tw - 11);
+                    Canvas.SetTop(scissors, y - 6);
+                    canvas.Children.Add(scissors);
+                }
+            }
+            return canvas;
         }
 
         private static string SessionWord(int session) =>

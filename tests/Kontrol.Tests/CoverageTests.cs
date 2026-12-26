@@ -436,9 +436,9 @@ namespace Kontrol.Tests
         {
             var names = new[] { "أحمد", "محمد", "علي", "سارة", "منى" };
             var plan = ObserverPlanner.Distribute(names, 2, seed: 7);
-            Assert.Equal(2, plan.Count);
+            Assert.True(plan.Count == 2);
             Assert.All(plan.Values, pair => Assert.Equal(2, pair.Length));
-            Assert.Equal(4, plan.Values.SelectMany(p => p).Distinct().Count());
+            Assert.True(plan.Values.SelectMany(p => p).Distinct().Count() == 4);
             // كل ضغطة خلط جديد: بذور مختلفة تعطي توزيعات مختلفة غالباً
             var again = ObserverPlanner.Distribute(names, 2, seed: 99);
             Assert.True(plan[1][0] != again[1][0] || plan[2][0] != again[2][0]);

@@ -362,7 +362,7 @@
                                             <Border Style="{StaticResource Card}" Padding="14" Margin="0,0,0,12">
                                                 <StackPanel>
                                                     <TextBlock Text="سجلات أعمال الكنترول" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Primary}"/>
-                                                    <TextBlock Text="السجلات الرسمية الـ27 من ملفات إكسل الصفوف الستة — تُطبع فارغة بنفس تصميم الورقة الأصلية لتُملأ وتُوقَّع يدوياً، وكل سجل في ملف PDF مستقل حسب فترة التقرير المحددة أعلاه" Foreground="{DynamicResource Muted}" Margin="0,2,0,8"/>
+                                                    <TextBlock Text="السجلات الرسمية الـ27 من ملفات إكسل الصفوف الستة — لكل سجل معاينة توضيحية لشكله، و«طباعة بالبيانات» تملأ من بيانات الأشخاص وتوزيع الملاحظين المحفوظ، و«طباعة مفرغ» قالب فارغ بنفس تصميم الورقة الأصلية يُملأ ويُوقَّع يدوياً، وكل سجل في ملف PDF مستقل حسب فترة التقرير المحددة أعلاه" Foreground="{DynamicResource Muted}" Margin="0,2,0,8"/>
                                                     <WrapPanel x:Name="RegistersPanel"/>
                                                 </StackPanel>
                                             </Border>
