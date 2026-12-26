@@ -380,7 +380,7 @@ namespace Kontrol.App
                 var number = i + 1;
                 var name = registerNames[i];
                 var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2) };
-                row.Children.Add(new TextBlock { Text = number + ". " + name, Width = 300, VerticalAlignment = VerticalAlignment.Center });
+                row.Children.Add(new TextBlock { Text = number + ". " + name, Width = 300, VerticalAlignment = System.Windows.VerticalAlignment.Center });
                 row.Children.Add(Ui.Button("طباعة بالبيانات", () => PrintRegister(number, name, true)));
                 row.Children.Add(Ui.Button("طباعة مفرغ", () => PrintRegister(number, name, false)));
                 RegistersPanel.Children.Add(row);
