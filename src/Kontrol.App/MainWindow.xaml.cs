@@ -79,8 +79,8 @@ namespace Kontrol.App
             Fill(MarkTerm, new[] { "الترم الأول", "الترم الثاني", "الدور الثاني" });
             Fill(EntryMode, new[] { "المجمع", "تفصيلي" });
             EntryMode.SelectedIndex = _db.Get("detailedEntry") == "1" ? 1 : 0;
-            Fill(ResultPeriod, new[] { "نصف العام", "آخر العام", "الدور الثاني" });
-            Fill(ReportsPeriod, new[] { "نصف العام", "آخر العام", "الدور الثاني" });
+            Fill(ResultPeriod, new[] { "الفصل الأول", "الفصل الثاني", "الدور الثاني" });
+            Fill(ReportsPeriod, new[] { "الفصل الأول", "الفصل الثاني", "الدور الثاني" });
             Fill(SecretCodeModeBox, new[] { "تصاعدي", "معكوس", "بصفر بادئ" });
             DistributionGrade.SelectionChanged += (s, e) =>
             {
@@ -342,7 +342,7 @@ namespace Kontrol.App
             {
                 if (!CurrentResults().Any(r => r.Result.Outcome == Outcome.SecondRound))
                 {
-                    Ui.Info("لا يوجد تلاميذ دور ثان (اختر آخر العام)");
+                    Ui.Info("لا يوجد تلاميذ دور ثان (اختر الفصل الثاني)");
                     return;
                 }
                 ExportResultsPdf("الدور الثاني", Pdf.SecondRoundList);
@@ -768,7 +768,7 @@ namespace Kontrol.App
             // ترويسة الشيت في الشاشة: خلية كبيرة واحدة فيها اسم المادة فوق خلاياها الفرعية مباشرة،
             // وأعمدة ثابتة العرض تتزامن معها الترويسة الشريطية عند التمرير الأفقي (ColumnHeaderHeight=0 في XAML)
             var header = Results.SheetScreenHeader(Grade, _db.School, _db.SubjectConfigs(Grade), CurrentPeriod);
-            var flat = header.SelectMany(g => g.Subs).ToList();
+            var flat = header.SelectMany(g => g.Subs).Select(s => s.Text).ToList();
             var widths = flat.Select(SheetSubWidth).ToArray();
             Show(ResultsGrid, Results.ToTable(Grade, rows, _db.School, _db.SubjectConfigs(Grade), CurrentPeriod), widths);
             for (var i = 0; i < ResultsGrid.Columns.Count && i < flat.Count; i++)
@@ -812,7 +812,7 @@ namespace Kontrol.App
                 TextAlignment = TextAlignment.Center,
                 VerticalAlignment = System.Windows.VerticalAlignment.Center,
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
-                FontSize = band ? 13.5 : 11.5,
+                FontSize = band ? 12 : 11.5,
                 FontWeight = band ? FontWeights.Bold : FontWeights.SemiBold,
                 Foreground = band ? Brushes.White : Ui.Brush("#16323F"),
                 LineHeight = 14
@@ -857,8 +857,9 @@ namespace Kontrol.App
             var scrollGrid = new Grid { Height = 66, Width = widths.Skip(2).Sum() };
             for (var i = 2; i < widths.Length; i++)
                 scrollGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(widths[i]) });
-            scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(26) });
-            scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(40) });
+            scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(18) });
+            scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(20) });
+            scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(28) });
             scrollViewer.Content = scrollGrid;
             SheetHeaderHost.Child = outer;
 
@@ -867,27 +868,52 @@ namespace Kontrol.App
             {
                 if (col < 2)
                 {
-                    var cell = StripCell(g.Subs[0], false);
+                    var cell = StripCell(g.Subs[0].Text, false);
                     cell.Background = Ui.Brush("#DCE8F0");
                     Grid.SetColumn(cell, col);
                     frozenGrid.Children.Add(cell);
                     col++;
                     continue;
                 }
+                var sc = col - 2;
                 if (g.Title != "")
                 {
                     var band = StripCell(g.Title, true);
                     Grid.SetRow(band, 0);
-                    Grid.SetColumn(band, col - 2);
+                    Grid.SetColumn(band, sc);
                     Grid.SetColumnSpan(band, g.Subs.Count);
                     scrollGrid.Children.Add(band);
+                    // صف مجموعة الفترة (ثانٍ): الفصل الأول/الثاني ممتد فوق أعمدته،
+                    // ومجموع الفصلين ومتوسطهما ممتدان بالصفين الثاني والثالث معاً
+                    for (var k = 0; k < g.Subs.Count;)
+                    {
+                        var grp = g.Subs[k].Group;
+                        var run = 1;
+                        while (k + run < g.Subs.Count && g.Subs[k + run].Group == grp) run++;
+                        var hasSub = g.Subs[k].Text.Split('\n')[0] != "";
+                        var cell = StripCell(grp, false);
+                        Grid.SetRow(cell, 1);
+                        Grid.SetColumn(cell, sc + k);
+                        Grid.SetColumnSpan(cell, run);
+                        if (grp != "" && !hasSub) Grid.SetRowSpan(cell, 2);
+                        scrollGrid.Children.Add(cell);
+                        k += run;
+                    }
+                    for (var k = 0; k < g.Subs.Count; k++)
+                    {
+                        // ما له عنوان فرعي يُرسم في الصف الثالث؛ وما عداه مغطى بخلية الفترة الممتدة بالصفين
+                        if (g.Subs[k].Text.Split('\n')[0] == "") continue;
+                        var cell = StripCell(g.Subs[k].Text, false);
+                        Grid.SetRow(cell, 2);
+                        Grid.SetColumn(cell, sc + k);
+                        scrollGrid.Children.Add(cell);
+                    }
                 }
-                for (var k = 0; k < g.Subs.Count; k++)
+                else
                 {
-                    var cell = StripCell(g.Subs[k], false);
-                    if (g.Title != "") Grid.SetRow(cell, 1);
-                    else Grid.SetRowSpan(cell, 2);
-                    Grid.SetColumn(cell, col - 2 + k);
+                    var cell = StripCell(g.Subs[0].Text, false);
+                    Grid.SetRowSpan(cell, 3);
+                    Grid.SetColumn(cell, sc);
                     scrollGrid.Children.Add(cell);
                 }
                 col += g.Subs.Count;

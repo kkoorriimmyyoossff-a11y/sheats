@@ -144,46 +144,46 @@ namespace Kontrol.Core
                 : Outcome.Passed;
         }
 
-        /// <summary>الأعمدة الفرعية لمادة في الشيت (مفتاح العمود، عنوانه الفرعي، نهايته العظمى المعروضة) بنفس ترتيب قيم الصفوف في ToTable.</summary>
-        private static List<(string Key, string Sub, string Max)> SubjectSubs(int grade, bool mid, bool secondRound, Subject s)
+        /// <summary>الأعمدة الفرعية لمادة في الشيت (مفتاح العمود، مجموعة الفترة فوقه، عنوانه الفرعي، نهايته العظمى المعروضة) بنفس ترتيب قيم الصفوف في ToTable.</summary>
+        private static List<(string Key, string Group, string Sub, string Max)> SubjectSubs(int grade, bool mid, bool secondRound, Subject s)
         {
             string Mx(decimal d) => d.ToString("0.##", CultureInfo.InvariantCulture);
             var cw = Mx(s.MaxTotal * 0.4m);
             var ex = Mx(s.MaxTotal * 0.6m);
             var tot = Mx(s.MaxTotal);
-            var list = new List<(string, string, string)>();
-            void S(string key, string sub, string max = "") => list.Add((key, sub, max));
+            var list = new List<(string, string, string, string)>();
+            void S(string key, string group, string sub, string max = "") => list.Add((key, group, sub, max));
             if (!s.HasExam)
             {
-                if (mid) S(s.Key + "_total", "الدرجة", tot);
+                if (mid) S(s.Key + "_total", "الفصل الأول", "الدرجة", tot);
                 else
                 {
-                    S(s.Key + "_total1", "نصف العام", tot);
-                    S(s.Key + "_total2", "آخر العام", tot);
-                    S(s.Key + "_sum", "مجموع الفصلين");
-                    S(s.Key + "_final", secondRound ? "الدرجة النهائية" : "متوسط الفصلين", tot);
+                    S(s.Key + "_total1", "الفصل الأول", "الدرجة", tot);
+                    S(s.Key + "_total2", "الفصل الثاني", "الدرجة", tot);
+                    S(s.Key + "_sum", "مجموع الفصلين", "");
+                    S(s.Key + "_final", secondRound ? "الدرجة النهائية" : "متوسط الفصلين", "", tot);
                 }
             }
             else if (mid)
             {
-                S(s.Key + "_file", "ملف التقييم", cw);
-                if (s.Key == "science" && grade >= 4) S(s.Key + "_practical", "عملى", Mx(Components.Max(s, 1, Components.Practical)));
-                S(s.Key + "_exam", "امتحان", ex);
-                S(s.Key + "_total", "المجموع", tot);
+                S(s.Key + "_file", "الفصل الأول", "ملف التقييم", cw);
+                if (s.Key == "science" && grade >= 4) S(s.Key + "_practical", "الفصل الأول", "عملى", Mx(Components.Max(s, 1, Components.Practical)));
+                S(s.Key + "_exam", "الفصل الأول", "امتحان", ex);
+                S(s.Key + "_total", "الفصل الأول", "المجموع", tot);
             }
             else
             {
-                S(s.Key + "_file1", "ملف نصف العام", cw);
-                S(s.Key + "_exam1", "امتحان نصف العام", ex);
-                S(s.Key + "_total1", "مجموع نصف العام", tot);
-                S(s.Key + "_file2", "ملف آخر العام", cw);
-                S(s.Key + "_exam2", "امتحان آخر العام", ex);
-                S(s.Key + "_total2", "مجموع آخر العام", tot);
-                S(s.Key + "_sum", "مجموع الفصلين", Mx(s.MaxTotal * 2m));
-                S(s.Key + "_final", secondRound ? "الدرجة النهائية" : "متوسط الفصلين", tot);
+                S(s.Key + "_file1", "الفصل الأول", "ملف التقييم", cw);
+                S(s.Key + "_exam1", "الفصل الأول", "امتحان", ex);
+                S(s.Key + "_total1", "الفصل الأول", "المجموع", tot);
+                S(s.Key + "_file2", "الفصل الثاني", "ملف التقييم", cw);
+                S(s.Key + "_exam2", "الفصل الثاني", "امتحان", ex);
+                S(s.Key + "_total2", "الفصل الثاني", "المجموع", tot);
+                S(s.Key + "_sum", "مجموع الفصلين", "", Mx(s.MaxTotal * 2m));
+                S(s.Key + "_final", secondRound ? "الدرجة النهائية" : "متوسط الفصلين", "", tot);
             }
-            S(s.Key + "_level", "التقدير");
-            S(s.Key + "_proc", "الإجراء");
+            S(s.Key + "_level", "", "التقدير");
+            S(s.Key + "_proc", "", "الإجراء");
             return list;
         }
 
@@ -191,7 +191,7 @@ namespace Kontrol.Core
         public sealed class SheetHeaderGroup
         {
             public string Title = "";
-            public readonly List<string> Subs = new List<string>();
+            public readonly List<(string Group, string Text)> Subs = new List<(string, string)>();
         }
 
         /// <summary>مجموعات ترويسة الشاشة بنفس ترتيب أعمدة ToTable تماماً: المجموعات الأولى مفردة (م/الاسم/رقم الجلوس)،
@@ -202,7 +202,7 @@ namespace Kontrol.Core
             void Single(string label)
             {
                 var g = new SheetHeaderGroup();
-                g.Subs.Add(label);
+                g.Subs.Add(("", label));
                 groups.Add(g);
             }
             Single("م"); Single("الاسم"); Single("رقم الجلوس");
@@ -211,8 +211,8 @@ namespace Kontrol.Core
             foreach (var s in Grades.DisplaySubjects(grade, school, configs))
             {
                 var g = new SheetHeaderGroup { Title = s.Name };
-                foreach (var (_, sub, max) in SubjectSubs(grade, mid, secondRound, s))
-                    g.Subs.Add(max == "" ? sub : sub + "\n" + max);
+                foreach (var (_, grp, sub, max) in SubjectSubs(grade, mid, secondRound, s))
+                    g.Subs.Add((grp, max == "" ? sub : sub + "\n" + max));
                 groups.Add(g);
             }
             Single("المجموع\n" + Grades.TotalMax(grade).ToString("0", CultureInfo.InvariantCulture));
@@ -222,7 +222,7 @@ namespace Kontrol.Core
 
         /// <summary>
         /// جدول النتائج كما في الشيت المستخرج: لكل مادة أعمدة منفصلة (ملف التقييم والامتحان والمجموع والتقدير
-        /// والإجراء بنصف العام، ودرجات الفصلين ومجموعهما ومتوسطهما بآخر العام)، والأنشطة بدرجتها من نهايتها
+        /// والإجراء بالفصل الأول، ودرجات الفصلين ومجموعهما ومتوسطهما بالفصل الثاني)، والأنشطة بدرجتها من نهايتها
         /// العظمى مع التقدير والإجراء، وعمود «م» التسلسلي في البداية.
         /// </summary>
         public static DataTable ToTable(int grade, IEnumerable<ResultRow> rows, SchoolInfo school = null, IReadOnlyList<SubjectConfig> configs = null, Period period = Period.Annual)
@@ -244,11 +244,12 @@ namespace Kontrol.Core
                 // اسم المادة مرة واحدة فوق أول عمود فرعي لها فقط، وبقية الأعمدة الفرعية بسطر أول فارغ
                 // لتظهر رؤوسها (ملف التقييم/الامتحان/المجموع/التقدير...) تحت اسم المادة دون تكراره
                 var firstSub = true;
-                foreach (var (key, sub, max) in SubjectSubs(grade, mid, secondRound, s))
+                foreach (var (key, grp, sub, max) in SubjectSubs(grade, mid, secondRound, s))
                 {
                     var head1 = firstSub ? s.Name : "";
                     firstSub = false;
-                    Add(key, max == "" ? $"{head1}\n{sub}" : $"{head1}\n{sub}\n{max}");
+                    var caption = string.Join("\n", new[] { head1, grp, sub, max }.Where(x => x != ""));
+                    Add(key, caption);
                 }
                 subjectCols.Add(table.Columns.Count - before);
             }
