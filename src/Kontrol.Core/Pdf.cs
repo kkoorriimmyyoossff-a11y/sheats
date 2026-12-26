@@ -246,14 +246,15 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                         for (var k = 0; k < filled.Count; k++)
                         {
                             var startR = k == 0 ? 0 : filled[k - 1] + 1;
-                            var endR = k + 1 < filled.Count ? filled[k + 1] - 1 : 4;
+                            var endR = k + 1 < filled.Count ? filled[k + 1] - 1 : 5;
                             list.Add((startR, filled[k], endR - startR + 1, cellsArr[filled[k]]));
                         }
                     segs.Add(list);
                 }
                 string SegColor(int col, (int Start, int Filled, int Len, string Text) s, int span) => s.Filled switch
                 {
-                    0 => Primary,
+                    0 when s.Len == 1 => Primary,
+                    0 => palette[subjectIdx[col] % palette.Length],
                     1 => palette[subjectIdx[col] % palette.Length],
                     2 => "#DDECF2",
                     3 => "#DDECF2",
@@ -282,8 +283,9 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                             // حتى تدخل الكلمة الطويلة (ملف التقييم/متوسط الفصلين/التقدير...) في عمودها دون تكسير أو علامات زائدة
                             var vertical = span == 1 && (seg.Filled == 2 || seg.Filled == 3) && rowTexts[i][1] != "";
                             var cell = h.Cell().ColumnSpan((uint)span).RowSpan((uint)seg.Len).Element(c => SheetHead(c, bg, strong));
-                            if (vertical) cell = cell.RotateLeft();
-                            var t = cell.Text(seg.Text).FontSize(size).Bold();
+                            var t = vertical
+                                ? cell.Element(c => c.RotateLeft()).Text(seg.Text).FontSize(size).Bold()
+                                : cell.Text(seg.Text).FontSize(size).Bold();
                             if (seg.Filled == 0 && seg.Len == 1) t.FontColor(Colors.White);
                             i += span;
                         }
