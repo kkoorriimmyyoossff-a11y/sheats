@@ -773,11 +773,11 @@ namespace Kontrol.App
             Show(ResultsGrid, Results.ToTable(Grade, rows, _db.School, _db.SubjectConfigs(Grade), CurrentPeriod), widths);
             for (var i = 0; i < ResultsGrid.Columns.Count && i < flat.Count; i++)
                 ResultsGrid.Columns[i].Header = flat[i];
+            ResultsGrid.ColumnHeaderHeight = 0;
             BuildSheetStrip(header, widths);
             if (!_sheetStripWired)
             {
                 _sheetStripWired = true;
-                SheetHeaderHost.SizeChanged += (snd, e) => LayoutSheetStrip();
                 ResultsGrid.Loaded += (snd, e) => HookSheetScroll();
             }
             // بطاقات الأعداد انتقلت إلى تاب «الإحصاءات والنتائج» في شاشة الطباعة (LoadReportsStats)
@@ -798,15 +798,12 @@ namespace Kontrol.App
             return 86;
         }
 
-        // حالة الترويسة الشريطية لشاشة الشيت (العمودان المجمدان ثابتان وباقي الأعمدة تتحرك مع التمرير)
-        private double[] _sheetWidths;
-        private Canvas _sheetScrollCanvas;
-        private readonly List<Border> _sheetFrozenCells = new List<Border>();
+        // حالة الترويسة الشريطية لشاشة الشيت (شبكة: العمودان المجمدان يميناً ومنطقة تمرير مقصوصة بجانبهما)
         private TranslateTransform _sheetStripShift;
         private bool _sheetStripWired;
         private bool _sheetScrollHooked;
 
-        private Border StripCell(string text, bool band, double height = 0)
+        private Border StripCell(string text, bool band)
         {
             var tb = new TextBlock
             {
@@ -821,47 +818,66 @@ namespace Kontrol.App
                 LineHeight = 14
             };
             tb.Margin = new Thickness(2, 0, 2, 0);
-            var cell = new Border
+            return new Border
             {
                 Child = tb,
                 BorderThickness = new Thickness(0.6),
                 BorderBrush = Ui.Brush("#9FB6C4"),
                 Background = band ? (Brush)FindResource("Primary") : Ui.Brush("#E9F1F6")
             };
-            if (height > 0) cell.Height = height;
-            return cell;
         }
 
-        /// <summary>بناء الترويسة الشريطية: صف المادة الكبير فوق الخلايا الفرعية، والأعمدة المفردة والمجمدة ممتدة بالصفين.</summary>
+        /// <summary>بناء الترويسة الشريطية فوق الشيت: المجمدان (م والاسم) ثابتان يميناً، وباقي الأعمدة في شبكة تمرير
+        /// مقصوصة تتحرك مع تمرير الجريد أفقياً — اسم المادة خلية كبيرة ممتدة فوق خلاياها الفرعية في الصف الثاني،
+        /// والأعمدة المفردة ممتدة بالصفين.</summary>
         private void BuildSheetStrip(IReadOnlyList<Results.SheetHeaderGroup> header, double[] widths)
         {
-            _sheetWidths = widths;
-            _sheetFrozenCells.Clear();
             _sheetStripShift = new TranslateTransform();
-            var scrollGrid = new Grid { RenderTransform = _sheetStripShift, Height = 66 };
+            var frozenW = widths.Length > 1 ? widths[0] + widths[1] : 0;
+            var outer = new Grid();
+            outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(frozenW) });
+            outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            outer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(66) });
+
+            var frozenGrid = new Grid();
+            if (widths.Length > 0) frozenGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(widths[0]) });
+            if (widths.Length > 1) frozenGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(widths[1]) });
+            Grid.SetColumn(frozenGrid, 0);
+            outer.Children.Add(frozenGrid);
+
+            var scrollClip = new Border { ClipToBounds = true };
+            Grid.SetColumn(scrollClip, 1);
+            outer.Children.Add(scrollClip);
+            var scrollGrid = new Grid
+            {
+                RenderTransform = _sheetStripShift,
+                Height = 66,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+                VerticalAlignment = System.Windows.VerticalAlignment.Top
+            };
             for (var i = 2; i < widths.Length; i++)
                 scrollGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(widths[i]) });
             scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(26) });
             scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(40) });
-            _sheetScrollCanvas = new Canvas { Height = 66 };
-            _sheetScrollCanvas.Children.Add(scrollGrid);
-            SheetHeaderHost.Child = _sheetScrollCanvas;
+            scrollClip.Child = scrollGrid;
+            SheetHeaderHost.Child = outer;
+
             var col = 0;
             foreach (var g in header)
             {
                 if (col < 2)
                 {
-                    var frozen = StripCell(g.Subs[0], false, 66);
-                    frozen.Width = widths[col];
-                    frozen.Background = Ui.Brush("#DCE8F0");
-                    _sheetFrozenCells.Add(frozen);
-                    _sheetScrollCanvas.Children.Add(frozen);
+                    var cell = StripCell(g.Subs[0], false);
+                    cell.Background = Ui.Brush("#DCE8F0");
+                    Grid.SetColumn(cell, col);
+                    frozenGrid.Children.Add(cell);
                     col++;
                     continue;
                 }
                 if (g.Title != "")
                 {
                     var band = StripCell(g.Title, true);
+                    Grid.SetRow(band, 0);
                     Grid.SetColumn(band, col - 2);
                     Grid.SetColumnSpan(band, g.Subs.Count);
                     scrollGrid.Children.Add(band);
@@ -869,33 +885,14 @@ namespace Kontrol.App
                 for (var k = 0; k < g.Subs.Count; k++)
                 {
                     var cell = StripCell(g.Subs[k], false);
+                    if (g.Title != "") Grid.SetRow(cell, 1);
+                    else Grid.SetRowSpan(cell, 2);
                     Grid.SetColumn(cell, col - 2 + k);
-                    if (g.Title == "") Grid.SetRowSpan(cell, 2);
                     scrollGrid.Children.Add(cell);
                 }
                 col += g.Subs.Count;
             }
-            LayoutSheetStrip();
             HookSheetScroll();
-        }
-
-        /// <summary>تموضع الترويسة عند تغيير الحجم: المجمدان يميناً وباقي الشبكة تلتصق ببداية منطقة التمرير.</summary>
-        private void LayoutSheetStrip()
-        {
-            if (_sheetScrollCanvas == null || _sheetWidths == null) return;
-            var w = SheetHeaderHost.ActualWidth;
-            if (w <= 0) return;
-            var frozenW = _sheetWidths.Length > 1 ? _sheetWidths[0] + _sheetWidths[1] : 0;
-            var scrollTotal = _sheetWidths.Skip(2).Sum();
-            Canvas.SetLeft(_sheetScrollCanvas, w - frozenW - scrollTotal);
-            Canvas.SetTop(_sheetScrollCanvas, 0);
-            var x = w;
-            for (var i = 0; i < _sheetFrozenCells.Count; i++)
-            {
-                x -= _sheetWidths[i];
-                Canvas.SetLeft(_sheetFrozenCells[i], x);
-                Canvas.SetTop(_sheetFrozenCells[i], 0);
-            }
         }
 
         /// <summary>ربط انزياح الترويسة الشريطية بتمرير الجريد الأفقي مرة واحدة عند توفر عارض التمرير الداخلي.</summary>

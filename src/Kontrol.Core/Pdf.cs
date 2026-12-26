@@ -127,7 +127,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             Setup();
             var mid = period == Period.MidYear;
             var cols = mid ? MidSheetColumns(school, grade, configs) : YearSheetColumns(school, grade, configs);
-            var font = mid ? 11.5f : 10.5f;
+            var font = mid ? 10.5f : 9.5f;
             return QuestPDF.Fluent.Document.Create(doc => doc.Page(page =>
             {
                 page.Size(new PageSize(100, 60, Unit.Centimetre));
@@ -190,9 +190,9 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
 
         private static IContainer SheetHead(IContainer c, string bg, bool strong = false)
         {
-            var cont = c.Border(0.5f).BorderColor(Primary).Background(bg).Padding(2).AlignCenter().AlignMiddle();
+            var cont = c.Border(0.5f).BorderColor(Primary).Background(bg).Padding(1.6f).AlignCenter().AlignMiddle();
             // فاصل واضح جداً بين المواد: حد سميك داكن على يمين أول عمود في كل مادة فلا يتششت القارئ بين المواد
-            return strong ? cont.BorderRight(2.2f) : cont;
+            return strong ? cont.BorderRight(1.6f) : cont;
         }
 
         private static void SheetTable(IContainer container, List<SheetCol> cols, IReadOnlyList<ResultRow> rows, float font, int firstSeq = 1)
@@ -220,7 +220,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             {
                 // أوزان الأعمدة: خلايا الدرجات الضيقة تُعطى مساحة كافية لرقم من ثلاث خانات بخط واضح،
                 // والأعمدة الواسعة أصلاً (الاسم والمجاميع) لا تتضخم أكثر من اللازم على حساب الباقي
-                table.ColumnsDefinition(d => { foreach (var c in shown) d.RelativeColumn(c.Width < 6f ? c.Width * 1.75f : c.Width * 1.12f); });
+                table.ColumnsDefinition(d => { foreach (var c in shown) d.RelativeColumn(c.Width < 6f ? c.Width * 2.3f : c.Width * 1.05f); });
                 // ترويسة الشيت: دمج رأسي (الخلية الفاضية تلتحم بالمليانة المجاورة لها في نفس العمود)
                 // وأفقي للمجموعات المتجاورة، وألوان هادئة مميزة لكل مادة وتميّز صفوف الدرجات.
                 var rowTexts = shown.Select(c => new[] { c.Group ?? "", c.Subject ?? "", c.Title ?? "", c.Max ?? "", c.Min ?? "" }).ToList();
@@ -250,9 +250,9 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                         }
                     segs.Add(list);
                 }
-                string SegColor(int col, (int Start, int Filled, int Len, string Text) s) => s.Filled switch
+                string SegColor(int col, (int Start, int Filled, int Len, string Text) s, int span) => s.Filled switch
                 {
-                    0 when s.Len == 1 => Primary,
+                    0 when s.Len == 1 && span > 1 => Primary,
                     0 => palette[subjectIdx[col] % palette.Length],
                     1 => palette[subjectIdx[col] % palette.Length],
                     2 => "#DDECF2",
@@ -274,9 +274,9 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                                     var ns = segs[i + span].FirstOrDefault(s => s.Start == r);
                                     if (ns.Text == seg.Text && ns.Len == seg.Len && ns.Filled == seg.Filled) span++; else break;
                                 }
-                            var bg = SegColor(i, seg);
+                            var bg = SegColor(i, seg, span);
                             var strong = groupStartShown[i];
-                            var size = seg.Filled >= 3 ? font * 0.85f : font * 0.95f;
+                            var size = seg.Filled >= 2 ? font * 0.88f : font * 0.95f;
                             var t = h.Cell().ColumnSpan((uint)span).RowSpan((uint)seg.Len).Element(c => SheetHead(c, bg, strong)).Text(seg.Text).FontSize(size).Bold();
                             if (seg.Filled == 0 && seg.Len == 1) t.FontColor(Colors.White);
                             i += span;
@@ -295,8 +295,8 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                         table.Cell().ShowEntire().Element(c =>
                         {
                             var box = c.Border(0.5f).BorderColor(strongCell ? Primary : Colors.Grey.Lighten1)
-                                .Background(shade ? Light : "#FFFFFF").Padding(2).AlignCenter().AlignMiddle();
-                            return strongCell ? box.BorderRight(2.2f) : box;
+                                .Background(shade ? Light : "#FFFFFF").Padding(1.2f).AlignCenter().AlignMiddle();
+                            return strongCell ? box.BorderRight(1.6f) : box;
                         })
                         .Text(value).FontSize(font);
                     }
