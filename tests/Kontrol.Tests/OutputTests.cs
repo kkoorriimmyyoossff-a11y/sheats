@@ -128,6 +128,12 @@ namespace Kontrol.Tests
                             tabs.SelectedIndex = i;
                             Capture(main, content, names[i]);
                         }
+                        // كروت سجلات الكنترول الـ27 مع معايناتها التوضيحية المصغّرة
+                        tabs.SelectedIndex = 4;
+                        var reportsTabs = (System.Windows.Controls.TabControl)main.FindName("ReportsTabs");
+                        reportsTabs.SelectedIndex = 1;
+                        Capture(main, content, "registers");
+                        reportsTabs.SelectedIndex = 0;
                         // الإدخال التفصيلي، مع درجة خاطئة وغياب لإظهار التلوين
                         tabs.SelectedIndex = 2;
                         ((System.Windows.Controls.ListBox)main.FindName("EntryMode")).SelectedIndex = 1;
