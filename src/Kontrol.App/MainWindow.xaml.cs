@@ -980,7 +980,8 @@ namespace Kontrol.App
                         Rect(w - pad - 30, top + 0.5 + k * 3.4, 30, 1.4, greyFill, 0);
                 Rect(w / 2 - w * 0.26, top + 1, w * 0.52, multi ? 3.4 : 5, greyFill, 0);
                 // جدول النموذج
-                var tx = pad, tw = w - 2 * pad;
+                var tx = pad;
+                var tw = w - 2 * pad;
                 var ty = top + headZone;
                 var th = formH - headZone - sigZone;
                 if (th > 3)
