@@ -562,9 +562,10 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             Add("نتيجة التلميذ", 15, (r, i) => YearOutcomeText(r), slant: true);
             Add("الترتيب", 16, (r, i) => r.Result.Rank == 0 ? "" : r.Result.Rank.ToString(), slant: true);
             // توسيع أعمدة البيانات النصية الضيقة حتى لا تلف قيمها (مسلم/منقول/تاريخ الميلاد) لسطرين بالخط المكبّر
-            cols[5].Width *= 1.6f;
-            cols[6].Width *= 1.6f;
-            cols[7].Width *= 1.6f;
+            // (عرض مباشر فوق عتبة معامل الأعمدة الضيقة حتى يتحقق الاتساع فعلياً)
+            cols[5].Width = 17f;
+            cols[6].Width = 17f;
+            cols[7].Width = 17f;
 
             void ExamSubject(Func<ResultRow, SubjectResult> pick, string name, int[] idx, string metaKey, string band)
             {
