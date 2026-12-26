@@ -28,7 +28,7 @@ namespace Kontrol.Tests
             var random = new Random(7);
             for (var i = 0; i < 24; i++)
             {
-                var s = new Student { Grade = 4, Name = $"{first[i % 12]} {first[(i * 5 + 1) % 12 / 2 * 2]} {first[(i * 3 + 3) % 12 / 2 * 2 + 1 - 1]}", Class = "أ" };
+                var s = new Student { Grade = 4, Gender = i % 2 == 0 ? "ذكر" : "أنثى", Name = $"{first[i % 12]} {first[(i * 5 + 1) % 12 / 2 * 2]} {first[(i * 3 + 3) % 12 / 2 * 2 + 1 - 1]}", Class = "أ" };
                 db.Save(s);
                 foreach (var subject in Grades.Subjects(4))
                     for (var term = 1; term <= 2; term++)
@@ -36,10 +36,26 @@ namespace Kontrol.Tests
                         {
                             db.SetMark(s.Id, subject.Key, term, Components.Total, Mark.Of(random.Next(24, 41)));
                             db.SetMark(s.Id, subject.Key, term, Components.Exam, Mark.Of(random.Next(i == 3 ? 8 : 28, 61)));
+                            if (subject.Key == "science" && term == 1)
+                                db.SetMark(s.Id, subject.Key, term, Components.Practical, Mark.Of(3 + i % 4));
                         }
                         else db.SetMark(s.Id, subject.Key, term, Components.Total, Mark.Of(random.Next(55, 101)));
             }
-            db.AssignSeats(4, 4001, 12, "عام");
+            for (var i = 0; i < 12; i++)
+            {
+                var s = new Student { Grade = 5, Gender = i % 2 == 0 ? "ذكر" : "أنثى", Name = $"{first[i % 12]} {first[(i * 7 + 1) % 12]} {first[(i * 5 + 3) % 12]}", Class = "أ" };
+                db.Save(s);
+                foreach (var subject in Grades.Subjects(5))
+                    for (var term = 1; term <= 2; term++)
+                        if (subject.HasExam)
+                        {
+                            db.SetMark(s.Id, subject.Key, term, Components.Total, Mark.Of(random.Next(24, 41)));
+                            db.SetMark(s.Id, subject.Key, term, Components.Exam, Mark.Of(random.Next(28, 61)));
+                        }
+                        else db.SetMark(s.Id, subject.Key, term, Components.Total, Mark.Of(random.Next(55, 101)));
+            }
+            // الصفان الرابع والخامس في الجلسة الأولى معاً: لجان بجدولين جنباً إلى جنب
+            db.AssignCommittees(4001, new[] { 12, 12 }, new[] { 1, 1, 1, 1, 1, 1 });
             return db;
         }
 
@@ -49,21 +65,25 @@ namespace Kontrol.Tests
             using (var db = Demo())
             {
                 var rows = Results.Build(db, 4, Period.Annual);
+                var rowsMid = Results.Build(db, 4, Period.MidYear);
                 var school = db.School;
                 var students = db.Students(4);
                 var documents = new (string, IDocument)[]
                 {
                     ("sheet", Pdf.ResultSheet(school, 4, Period.Annual, rows)),
+                    ("sheet-mid", Pdf.ResultSheet(school, 4, Period.MidYear, rowsMid)),
                     ("certificate", Pdf.Certificates(school, 4, Period.Annual, rows.Take(2).ToList())),
                     ("seats", Pdf.SeatLabels(school, 4, students)),
-                    ("committees", Pdf.CommitteeList(school, 4, students)),
+                    ("committees", Pdf.CommitteeCallLists(school, db.GradeSessions().Select((s, i) => (Grade: i + 1, Session: s)).ToDictionary(x => x.Grade, x => x.Session), Enumerable.Range(1, 6).ToDictionary(g => g, g => db.Students(g)))),
                     ("top", Pdf.TopTen(school, 4, Period.Annual, rows)),
                     ("second-round", Pdf.SecondRoundList(school, 4, Period.Annual, rows)),
                     ("statement", Pdf.SuccessStatement(school, 4, Period.Annual, rows.Take(2).ToList())),
                     ("prep", Pdf.PreparatoryList(school, 4, rows)),
                     ("distribution", Pdf.ExamDistribution(school, 4, Period.Annual, rows)),
                     ("second-labels", Pdf.SecondRoundLabels(school, 4, rows, 1, 12)),
-                    ("statistics", Pdf.Statistics(school, 4, Period.Annual, rows))
+                    ("statistics", Pdf.Statistics(school, 4, Period.Annual, rows)),
+                    ("subject-levels", Pdf.SubjectLevels(school, 4, Period.Annual, rows)),
+                    ("certificate-mid", Pdf.Certificates(school, 4, Period.MidYear, rowsMid.Take(2).ToList()))
                 };
                 foreach (var (name, document) in documents)
                 {
@@ -102,12 +122,18 @@ namespace Kontrol.Tests
                         var tabs = (System.Windows.Controls.TabControl)main.FindName("Tabs");
                         ((System.Windows.Controls.ListBox)main.FindName("GradeBar")).SelectedIndex = 3;
                         ((System.Windows.Controls.ListBox)main.FindName("ResultPeriod")).SelectedIndex = 1;
-                        var names = new[] { "home", "students", "marks", "results", "seats", "data", "settings", "activation" };
+                        var names = new[] { "home", "students", "marks", "results", "reports", "seats", "data", "settings", "activation" };
                         for (var i = 0; i < names.Length; i++)
                         {
                             tabs.SelectedIndex = i;
                             Capture(main, content, names[i]);
                         }
+                        // كروت سجلات الكنترول الـ27 مع معايناتها التوضيحية المصغّرة
+                        tabs.SelectedIndex = 4;
+                        var reportsTabs = (System.Windows.Controls.TabControl)main.FindName("ReportsTabs");
+                        reportsTabs.SelectedIndex = 1;
+                        Capture(main, content, "registers");
+                        reportsTabs.SelectedIndex = 0;
                         // الإدخال التفصيلي، مع درجة خاطئة وغياب لإظهار التلوين
                         tabs.SelectedIndex = 2;
                         ((System.Windows.Controls.ListBox)main.FindName("EntryMode")).SelectedIndex = 1;
@@ -127,6 +153,25 @@ namespace Kontrol.Tests
                         tabs.SelectedIndex = 0;
                         Capture(main, content, "home-small");
                         view.Table.RejectChanges();
+
+                        // القائمة الجانبية مطوية: كبسولة Dynamic Island تطفو فوق المحتوى المتمدد
+                        content.Width = 1350;
+                        content.Height = 690;
+                        tabs.SelectedIndex = 0;
+                        var applySidebar = main.GetType().GetMethod("ApplySidebar",
+                            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                        applySidebar.Invoke(main, new object[] { false, false });
+                        Capture(main, content, "home-collapsed");
+                        applySidebar.Invoke(main, new object[] { true, false });
+
+                        // كبسولة القائمة الجانبية: النقر عليها يطوي القائمة فعلاً (توصيل الزر بالدالة)
+                        var island = (System.Windows.Controls.Button)main.FindName("IslandButton");
+                        island.RaiseEvent(new System.Windows.RoutedEventArgs(
+                            System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                        var openField = main.GetType().GetField("_sidebarOpen",
+                            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                        Assert.False((bool)openField.GetValue(main));
+                        applySidebar.Invoke(main, new object[] { true, false });
 
                         // السلوك: البحث بلا همزة، ثم تعديل درجة وحفظها بزر الحفظ
                         tabs.SelectedIndex = 2;
@@ -150,6 +195,34 @@ namespace Kontrol.Tests
                         Assert.Empty((System.Data.DataView)grid.ItemsSource);
                         grades.SelectedIndex = 3;
                         Assert.Equal(24, ((System.Data.DataView)grid.ItemsSource).Count);
+                        // التلاميذ من الواجهة: إضافة تلميذ تظهر في الجدول وقاعدة البيانات، والبحث يصفّي القائمة
+                        tabs.SelectedIndex = 1;
+                        var studentsGrid = (System.Windows.Controls.DataGrid)main.FindName("StudentsGrid");
+                        var beforeAdd = ((System.Collections.Generic.List<Student>)studentsGrid.ItemsSource).Count;
+                        ((System.Windows.Controls.Button)main.FindName("AddStudent"))
+                            .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                        var afterAdd = (System.Collections.Generic.List<Student>)studentsGrid.ItemsSource;
+                        Assert.Equal(beforeAdd + 1, afterAdd.Count);
+                        Assert.Contains(afterAdd, s => s.Name == "تلميذ جديد");
+                        Assert.Equal(beforeAdd + 1, db.Students(4).Count);
+                        var studentSearch = (System.Windows.Controls.TextBox)main.FindName("StudentSearch");
+                        studentSearch.Text = "تلميذ جديد";
+                        var studentsView = System.Windows.Data.CollectionViewSource.GetDefaultView(studentsGrid.ItemsSource);
+                        Assert.Single(studentsView.Cast<Student>());
+                        studentSearch.Text = "";
+                        Assert.Equal(beforeAdd + 1, studentsView.Cast<Student>().Count());
+
+                        // الإعدادات من الواجهة: تعديل اسم المدرسة وحفظه بالزر يصل إلى قاعدة البيانات
+                        tabs.SelectedIndex = 7;
+                        var settingsRoot = (System.Windows.DependencyObject)main.FindName("SettingsPanel");
+                        var schoolBox = SettingsBox(settingsRoot, "اسم المدرسة");
+                        Assert.NotNull(schoolBox);
+                        schoolBox.Text = "مدرسة الاختبار المضافة";
+                        FindButtonByContent(settingsRoot, "حفظ بيانات المدرسة")
+                            .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                        Assert.Equal("مدرسة الاختبار المضافة", db.School.School);
+                        tabs.SelectedIndex = 2;
+
                         var login = new Kontrol.App.LoginWindow(db);
                         login.Show();
                         Capture(login, (FrameworkElement)login.Content, "login");
@@ -163,8 +236,33 @@ namespace Kontrol.Tests
             thread.SetApartmentState(ApartmentState.STA);
             thread.IsBackground = true;
             thread.Start();
-            Assert.True(thread.Join(TimeSpan.FromMinutes(2)), "تعليق أثناء رسم الشاشات");
+            Assert.True(thread.Join(TimeSpan.FromMinutes(4)), "تعليق أثناء رسم الشاشات");
             failure?.Throw();
+        }
+
+        private static System.Collections.Generic.IEnumerable<System.Windows.DependencyObject> Tree(System.Windows.DependencyObject root)
+        {
+            yield return root;
+            for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+                foreach (var child in Tree(System.Windows.Media.VisualTreeHelper.GetChild(root, i)))
+                    yield return child;
+        }
+
+        private static System.Windows.Controls.TextBox SettingsBox(System.Windows.DependencyObject root, string label)
+        {
+            foreach (var d in Tree(root))
+                if (d is System.Windows.Controls.TextBlock block && block.Text == label &&
+                    block.Parent is System.Windows.Controls.StackPanel holder)
+                    foreach (var child in holder.Children)
+                        if (child is System.Windows.Controls.TextBox box) return box;
+            return null;
+        }
+
+        private static System.Windows.Controls.Button FindButtonByContent(System.Windows.DependencyObject root, string content)
+        {
+            foreach (var d in Tree(root))
+                if (d is System.Windows.Controls.Button button && Equals(button.Content, content)) return button;
+            return null;
         }
 
         private static void Capture(Window window, FrameworkElement root, string name)

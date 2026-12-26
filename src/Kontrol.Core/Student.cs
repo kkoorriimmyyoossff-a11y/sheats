@@ -1,12 +1,23 @@
 using System;
 using System.Globalization;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace Kontrol.Core
 {
+    /// <summary>طريقة فرز وترتيب التلاميذ الثابتة في كل الشاشات والمطبوعات (تُضبط من زر الفرز فقط).</summary>
+    public enum StudentSortMode
+    {
+        Alphabetical,
+        BoysFirst,
+        GirlsFirst
+    }
+
     public sealed class Student
     {
         public long Id { get; set; }
+        /// <summary>رقم تسلسلي للعرض في الجداول فقط (لا يُحفظ).</summary>
+        public int Seq { get; set; }
         public int Grade { get; set; } = 1;
         public string Name { get; set; } = "";
         public string Class { get; set; } = "";
@@ -17,6 +28,7 @@ namespace Kontrol.Core
         public string Code { get; set; } = "";
         public int SeatNumber { get; set; }
         public int Committee { get; set; }
+        public int Desk { get; set; }
         public string Guardian { get; set; } = "";
         public string Address { get; set; } = "";
 
@@ -47,11 +59,32 @@ namespace Kontrol.Core
     {
         public string Governorate { get; set; } = "";
         public string Administration { get; set; } = "";
+        public string Directorate { get; set; } = "";
         public string School { get; set; } = "";
         public string Manager { get; set; } = "";
         public string ControlHead { get; set; } = "";
         /// <summary>مسئول الحاسب الآلي (يوقع على الشهادات والبيانات والإحصاءات).</summary>
         public string ComputerTeacher { get; set; } = "";
+        /// <summary>رئيس لجان الامتحانات (يوقّع على سجلات الكنترول).</summary>
+        public string CommitteesHead { get; set; } = "";
+        /// <summary>مسئول أمن اللجنة.</summary>
+        public string SecurityOfficer { get; set; } = "";
+        /// <summary>النوبتجي المستلم.</summary>
+        public string NightGuard { get; set; } = "";
+        /// <summary>أعضاء لجنة الكنترول (كل اسم في سطر).</summary>
+        public string ControlMembers { get; set; } = "";
+        /// <summary>ملاحظو اللجان (كل اسم في سطر) — مصدر توزيع الملاحظين.</summary>
+        public string Observers { get; set; } = "";
+        /// <summary>مراقبو الأدوار (كل اسم في سطر).</summary>
+        public string FloorSupervisors { get; set; } = "";
+
+        public List<string> ControlMemberList() => SplitNames(ControlMembers);
+        public List<string> ObserverList() => SplitNames(Observers);
+        public List<string> FloorSupervisorList() => SplitNames(FloorSupervisors);
+
+        private static List<string> SplitNames(string raw) =>
+            (raw ?? "").Split(new[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(x => x.Trim()).Where(x => x != "").ToList();
         public string Year { get; set; } = "2026/2027";
         public int SchoolDaysTerm1 { get; set; } = 106;
         public int SchoolDaysTerm2 { get; set; } = 65;

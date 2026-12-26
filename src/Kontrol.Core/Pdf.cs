@@ -26,13 +26,13 @@ namespace Kontrol.Core
             _ready = true;
         }
 
-        private static IDocument Document(SchoolInfo school, string title, PageSize size, Action<ColumnDescriptor> content)
+        private static IDocument Document(SchoolInfo school, string title, PageSize size, Action<ColumnDescriptor> content, float margin = 24f)
         {
             Setup();
             return QuestPDF.Fluent.Document.Create(doc => doc.Page(page =>
             {
                 page.Size(size);
-                page.Margin(24);
+                page.Margin(margin);
                 page.ContentFromRightToLeft();
                 page.DefaultTextStyle(t => t.FontFamily(Font).FontSize(10));
                 page.Header().PaddingBottom(8).BorderBottom(2).BorderColor(Primary).PaddingBottom(6).Row(row =>
@@ -40,6 +40,7 @@ namespace Kontrol.Core
                     row.RelativeItem().Column(c =>
                     {
                         c.Item().Text("محافظة " + school.Governorate);
+                        c.Item().Text("مديرية التربية والتعليم " + school.Directorate);
                         c.Item().Text("إدارة " + school.Administration);
                         c.Item().Text("مدرسة " + school.School);
                     });
@@ -65,8 +66,8 @@ namespace Kontrol.Core
         private static IContainer HeadCell(IContainer c) =>
             c.Border(0.5f).BorderColor(Primary).Background(Primary).Padding(3).AlignCenter().AlignMiddle();
 
-        private static IContainer Cell(IContainer c, bool shade) =>
-            c.Border(0.5f).BorderColor(Colors.Grey.Lighten1).Background(shade ? Light : "#FFFFFF").Padding(3).AlignCenter().AlignMiddle();
+        private static IContainer Cell(IContainer c, bool shade, bool compact = false) =>
+            c.Border(0.5f).BorderColor(Colors.Grey.Lighten1).Background(shade ? Light : "#FFFFFF").Padding(compact ? 0.75f : 3f).AlignCenter().AlignMiddle();
 
         private static void Table(IContainer container, IReadOnlyList<(string Title, float Width)> columns, IEnumerable<string[]> rows) =>
             container.Table(table =>
@@ -101,96 +102,717 @@ namespace Kontrol.Core
         };
 
         /// <summary>توقيعات الشهادات والبيانات كما في الشيتات: مسئول الحاسب الآلي، رئيس الكنترول، مدير المدرسة.</summary>
-        private static void NamedSignatures(ColumnDescriptor column, SchoolInfo school) =>
-            column.Item().PaddingTop(18).ShowEntire().Row(row =>
+        private static void NamedSignatures(ColumnDescriptor column, SchoolInfo school, bool compact = false) =>
+            column.Item().PaddingTop(compact ? 6f : 18f).ShowEntire().Row(row =>
             {
-                row.RelativeItem().AlignCenter().Text("مسئول الحاسب الآلي\n\n" + (school.ComputerTeacher == "" ? "................" : school.ComputerTeacher));
-                row.RelativeItem().AlignCenter().Text("رئيس الكنترول\n\n" + (school.ControlHead == "" ? "................" : school.ControlHead));
-                row.RelativeItem().AlignCenter().Text("مدير المدرسة\n\n" + (school.Manager == "" ? "................" : school.Manager));
+                row.RelativeItem().AlignCenter().Text((compact ? "مسئول الحاسب الآلي\n" : "مسئول الحاسب الآلي\n\n") + (school.ComputerTeacher == "" ? "................" : school.ComputerTeacher)).FontSize(compact ? 8f : 10f);
+                row.RelativeItem().AlignCenter().Text((compact ? "رئيس الكنترول\n" : "رئيس الكنترول\n\n") + (school.ControlHead == "" ? "................" : school.ControlHead)).FontSize(compact ? 8f : 10f);
+                row.RelativeItem().AlignCenter().Text((compact ? "مدير المدرسة\n" : "مدير المدرسة\n\n") + (school.Manager == "" ? "................" : school.Manager)).FontSize(compact ? 8f : 10f);
             });
 
         private static string Percent(decimal value) => value.ToString("0.#") + "٪";
 
-        public static IDocument ResultSheet(SchoolInfo school, int grade, Period period, IReadOnlyList<ResultRow> rows) =>
-            Document(school, $"شيت {PeriodName(period)} - {Grades.Name(grade)}", PageSizes.A3.Landscape(), column =>
-            {
-                var subjects = Grades.DisplaySubjects(grade, school);
-                var columns = new List<(string, float)> { ("م", 0.5f), ("رقم الجلوس", 1f), ("الاسم", 3.2f) };
-                columns.AddRange(subjects.Select(s => (s.Name, 1.25f)));
-                columns.AddRange(new[] { ("المجموع", 1f), ("التقدير العام", 1.1f), ("الإجراء العام", 1.4f), ("النتيجة", 1.4f), ("القرار النهائي", 1.6f), ("الترتيب", 0.8f) });
-                column.Item().Element(c => Table(c, columns, rows.Select((row, i) =>
-                {
-                    var r = row.Result;
-                    var values = new List<string> { (i + 1).ToString(), row.Student.SeatNumber.ToString(), row.Student.Name };
-                    values.AddRange(subjects.Select(d =>
-                    {
-                        var s = Grades.FindResult(r, d);
-                        return s == null || !s.Complete ? "—" : d.Counted ? $"{s.Score}\n{s.Level}" : s.Level;
-                    }));
-                    values.AddRange(new[]
-                    {
-                        r.Total.ToString(), r.TotalLevel, r.GeneralProcedure, r.OutcomeText,
-                        row.FinalDecision, r.Rank == 0 ? "" : r.Rank.ToString()
-                    });
-                    return values.ToArray();
-                })));
-                Signatures(column, school);
-            });
+        private static readonly float[] Widths_mid_13 = { 4.71f, 23.57f, 6.86f, 7.86f, 4.71f, 6.86f, 5.71f, 11.57f, 5.43f, 4.43f, 4.57f, 6.57f, 11.71f, 5.57f, 4.14f, 4.14f, 4.57f, 9.43f, 7.57f, 4.00f, 4.00f, 4.57f, 9.43f, 7.57f, 4.00f, 4.00f, 4.57f, 9.43f, 7.57f, 4.57f, 4.57f, 4.57f, 4.57f, 9.43f, 7.57f, 4.57f, 4.57f, 4.57f, 8.57f, 7.57f, 4.57f, 4.57f, 4.57f, 8.57f, 5.57f, 4.57f, 4.57f, 4.57f, 8.57f, 7.57f, 10.00f, 12.14f, 6.71f, 4.43f, 3.71f, 4.43f, 6.86f, 7.57f, 4.57f, 8.57f, 7.57f, 4.57f, 8.57f, 6.71f, 4.57f, 8.57f, 6.43f, 4.57f, 8.57f, 6.29f, 4.57f, 8.57f, 5.14f, 5.14f, 5.14f, 5.14f, 5.14f, 5.14f, 5.14f, 5.14f, 5.14f, 5.14f, 5.14f };
+private static readonly float[] Widths_year_13 = { 3.57f, 4.71f, 25.00f, 4.86f, 4.29f, 4.29f, 4.86f, 4.86f, 8.86f, 3.14f, 3.43f, 3.43f, 5.00f, 4.71f, 11.43f, 4.71f, 3.57f, 3.57f, 3.57f, 3.57f, 3.57f, 3.57f, 3.57f, 5.57f, 3.57f, 10.71f, 8.14f, 4.57f, 4.57f, 4.57f, 4.57f, 4.57f, 4.57f, 3.57f, 5.57f, 3.57f, 10.43f, 8.71f, 3.86f, 3.86f, 3.86f, 3.86f, 3.86f, 3.86f, 3.57f, 4.57f, 3.57f, 9.71f, 6.86f, 8.43f, 8.29f, 7.29f, 4.57f, 4.57f, 3.86f, 4.57f, 3.86f, 4.57f, 3.57f, 4.57f, 3.57f, 9.00f, 7.71f, 4.14f, 4.14f, 4.14f, 4.14f, 4.14f, 4.14f, 3.57f, 5.14f, 3.57f, 10.86f, 8.00f, 4.14f, 4.14f, 4.14f, 4.14f, 4.14f, 4.14f, 3.57f, 5.14f, 3.57f, 10.43f, 2.71f, 3.57f, 3.57f, 3.57f, 3.57f, 3.57f, 3.57f, 3.57f, 3.57f, 3.57f, 6.43f, 8.14f, 7.71f, 8.29f, 9.14f, 3.57f, 3.57f, 3.57f, 3.57f, 3.57f, 3.57f, 3.57f, 3.57f, 3.57f, 7.00f, 8.14f, 3.43f, 3.43f, 3.57f, 3.57f, 3.57f, 5.57f, 6.43f, 3.43f, 3.43f, 3.57f, 3.57f, 3.57f, 4.86f, 5.57f, 3.43f, 3.43f, 3.57f, 3.57f, 3.57f, 5.57f, 5.57f, 3.43f, 3.43f, 3.57f, 3.57f, 3.57f, 5.57f, 3.14f, 3.43f, 3.43f, 3.57f, 3.57f, 5.57f, 6.29f, 3.57f, 3.57f, 3.57f, 3.57f, 3.57f, 3.57f, 3.57f, 3.57f, 3.57f, 7.86f, 7.14f, 3.57f, 3.57f, 3.57f, 3.57f, 3.57f, 3.57f, 5.29f, 5.29f, 5.29f };
+private static readonly float[] Widths_mid_46 = { 4.75f, 23.62f, 6.88f, 7.88f, 4.75f, 6.88f, 5.75f, 11.62f, 5.38f, 4.38f, 4.62f, 6.62f, 11.75f, 5.62f, 4.12f, 4.12f, 4.62f, 9.38f, 7.62f, 4.00f, 4.00f, 4.62f, 9.38f, 7.62f, 4.00f, 4.00f, 4.62f, 9.38f, 7.62f, 4.62f, 4.62f, 4.62f, 4.62f, 9.50f, 7.62f, 4.62f, 4.62f, 4.62f, 8.62f, 7.62f, 8.62f, 9.12f, 9.62f, 8.62f, 5.62f, 4.62f, 4.62f, 4.62f, 8.62f, 7.62f, 10.00f, 12.12f, 6.75f, 4.38f, 3.75f, 4.50f, 6.88f, 7.62f, 4.62f, 8.62f, 7.62f, 4.62f, 8.62f, 6.75f, 4.62f, 8.62f, 6.50f, 4.62f, 8.62f, 6.25f, 4.62f, 8.62f, 5.12f, 5.12f, 5.12f, 5.12f, 5.12f, 5.12f, 5.12f, 5.12f, 5.12f, 5.12f, 5.12f };
+private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 4.25f, 4.25f, 4.88f, 4.88f, 8.88f, 3.12f, 3.50f, 3.38f, 5.00f, 4.75f, 11.50f, 4.75f, 3.62f, 3.62f, 3.62f, 3.62f, 3.62f, 3.62f, 3.62f, 5.62f, 3.62f, 10.75f, 8.12f, 4.62f, 4.62f, 4.62f, 4.62f, 4.62f, 4.62f, 3.62f, 5.62f, 3.62f, 10.50f, 8.75f, 3.88f, 3.88f, 3.88f, 3.88f, 3.88f, 3.88f, 3.62f, 4.62f, 3.62f, 9.75f, 6.88f, 4.62f, 3.88f, 4.62f, 4.62f, 4.62f, 3.88f, 4.62f, 3.88f, 4.62f, 3.62f, 4.62f, 3.62f, 9.00f, 7.75f, 4.12f, 4.12f, 4.12f, 4.12f, 4.12f, 4.12f, 3.62f, 5.12f, 3.62f, 10.88f, 8.00f, 7.88f, 9.38f, 6.75f, 4.12f, 4.12f, 4.12f, 3.62f, 5.12f, 3.62f, 10.50f, 2.75f, 3.62f, 3.62f, 3.62f, 3.62f, 3.62f, 3.62f, 3.62f, 3.62f, 3.62f, 6.50f, 8.12f, 7.75f, 8.25f, 9.12f, 3.62f, 3.62f, 3.62f, 3.62f, 3.62f, 3.62f, 3.62f, 3.62f, 3.62f, 7.00f, 8.12f, 3.38f, 3.38f, 3.62f, 3.62f, 3.62f, 5.62f, 6.50f, 3.38f, 3.38f, 3.62f, 3.62f, 3.62f, 4.88f, 5.62f, 3.38f, 3.38f, 3.62f, 3.62f, 3.62f, 5.62f, 5.62f, 3.38f, 3.38f, 3.62f, 3.62f, 3.62f, 5.62f, 3.12f, 3.38f, 3.38f, 3.62f, 3.62f, 5.62f, 6.25f, 3.62f, 3.62f, 3.62f, 3.62f, 3.62f, 3.62f, 3.62f, 3.62f, 3.62f, 7.88f, 7.12f, 3.62f, 3.62f, 3.62f, 3.62f, 3.62f, 3.62f, 5.25f, 5.25f, 5.25f };
 
+        /// <summary>
+        /// شيت النتائج الكبير (100×60 سم) مطابق لشيت نصف العام وآخر العام في ملفات الإكسل:
+        /// نفس أعمدة البيانات بالترتيب والعروض نفسها والترويسات والنهايات العظمى والصغرى.
+        /// تُحسب قيم العرض من درجات الفصلين مباشرة كما في الشيت، فلا يغيّرها رصد الدور الثاني.
+        /// </summary>
+        public static IDocument ResultSheet(SchoolInfo school, int grade, Period period, IReadOnlyList<ResultRow> rows, IReadOnlyList<SubjectConfig> configs = null)
+        {
+            Setup();
+            var mid = period == Period.MidYear;
+            var cols = mid ? MidSheetColumns(school, grade, configs) : YearSheetColumns(school, grade, configs);
+            var font = mid ? 13.5f : 13f;
+            return QuestPDF.Fluent.Document.Create(doc => doc.Page(page =>
+            {
+                page.Size(new PageSize(120, 70, Unit.Centimetre));
+                page.Margin(20);
+                page.ContentFromRightToLeft();
+                page.DefaultTextStyle(t => t.FontFamily(Font).FontSize(font));
+                page.Content().Column(column =>
+                {
+                    column.Item().PaddingBottom(6).Row(row =>
+                    {
+                        row.RelativeItem().Column(c =>
+                        {
+                            c.Item().Text("محافظة " + school.Governorate).FontSize(12).Bold();
+                            c.Item().Text("مديرية التربية والتعليم " + school.Directorate).FontSize(12).Bold();
+                            c.Item().Text("إدارة " + school.Administration).FontSize(12).Bold();
+                            c.Item().Text("مدرسة " + school.School).FontSize(12).Bold();
+                        });
+                        row.RelativeItem(4).AlignCenter().Column(c =>
+                        {
+                            c.Item().AlignCenter().Text((mid ? "شيت الفصل الأول لتلاميذ " : $"شيت عام {school.Year} لتلاميذ ") + Grades.Name(grade))
+                                .FontSize(17).Bold().FontColor(Primary);
+                            c.Item().AlignCenter().Text("العام الدراسى " + school.Year + "م").FontSize(12);
+                        });
+                        row.RelativeItem();
+                    });
+                    // كل ورقة (صفحة) فيها 50 طالباً كحد أقصى وبخط كبير واضح، وتتكرر الترويسة في كل ورقة
+                    for (var start = 0; start < Math.Max(rows.Count, 1); start += 50)
+                    {
+                        var chunk = rows.Skip(start).Take(50).ToList();
+                        if (start > 0) column.Item().PageBreak();
+                        var offset = start + 1;
+                        column.Item().Element(c => SheetTable(c, cols, chunk, font, mid ? 9f : 10.5f, offset));
+                    }
+                });
+                page.Footer().PaddingTop(4).Row(row =>
+                {
+                    row.RelativeItem().Text(Branding.Credit).FontSize(8).FontColor(Colors.Grey.Darken2);
+                    row.ConstantItem(90).Text(t =>
+                    {
+                        t.DefaultTextStyle(s => s.FontSize(8));
+                        t.Span("صفحة ");
+                        t.CurrentPageNumber();
+                        t.Span(" من ");
+                        t.TotalPages();
+                    });
+                });
+            }));
+        }
+
+        private sealed class SheetCol
+        {
+            public bool Slant;
+            public string Band = "";
+            public string Group = "";
+            public string Subject = "";
+            public string Title = "";
+            public string Max = "";
+            public string Min = "";
+            public float Width;
+            public Func<ResultRow, int, string> Value;
+        }
+
+        private static IContainer SheetHead(IContainer c, string bg, bool strong = false)
+        {
+            var cont = c.Border(1.1f).BorderColor(Primary).Background(bg).Padding(1.6f).AlignCenter().AlignMiddle();
+            // فاصل واضح جداً بين المواد: حد سميك داكن على يمين أول عمود في كل مادة فلا يتششت القارئ بين المواد
+            return strong ? cont.BorderRight(1.6f) : cont;
+        }
+
+        private static void SheetTable(IContainer container, List<SheetCol> cols, IReadOnlyList<ResultRow> rows, float font, float padY = 8.5f, int firstSeq = 1)
+        {
+            // تُحسب القيم مقدماً لحذف أي عمود فارغ تماماً من الشيت المطبوع (لا خلايا فارغة غير مستخدمة)
+            var values = new List<string[]>();
+            for (var i = 0; i < rows.Count; i++)
+                values.Add(cols.Select(c => c.Value != null ? c.Value(rows[i], firstSeq + i) : "").ToArray());
+            var keep = new List<int>();
+            for (var ci = 0; ci < cols.Count; ci++)
+                if (cols[ci].Title == "م" || cols[ci].Title == "اسم التلميذ" || cols[ci].Title == "نسبة الحضور" || values.Any(v => v[ci] != "")) keep.Add(ci);
+            var shown = keep.Select(i => cols[i]).ToList();
+            string rowTextsSubject(SheetCol c) => c.Group ?? "";
+
+            // حدود المواد: أول عمود في كل مادة (وقبل المجموع الكلى والنتيجة النهائية) له فاصل سميك واضح
+            var groupStartShown = new bool[shown.Count];
+            var prevSubjectShown = "";
+            for (var i = 0; i < shown.Count; i++)
+            {
+                var stShown = rowTextsSubject(shown[i]);
+                if (stShown != "" && stShown != prevSubjectShown) { groupStartShown[i] = true; prevSubjectShown = stShown; }
+                if (shown[i].Title == "المجموع الكلى" || shown[i].Title == "النتيجة النهائية") groupStartShown[i] = true;
+            }
+            container.Table(table =>
+            {
+                // أوزان الأعمدة: خلايا الدرجات الضيقة تُعطى مساحة كافية لرقم من ثلاث خانات بخط واضح،
+                // والأعمدة الواسعة أصلاً (الاسم والمجاميع) لا تتضخم أكثر من اللازم على حساب الباقي
+                table.ColumnsDefinition(d => { foreach (var c in shown) d.RelativeColumn(c.Width < 6f ? c.Width * 2.3f : c.Width * 1.05f); });
+                // ترويسة الشيت: دمج رأسي (الخلية الفاضية تلتحم بالمليانة المجاورة لها في نفس العمود)
+                // وأفقي للمجموعات المتجاورة، وألوان هادئة مميزة لكل مادة وتميّز صفوف الدرجات.
+                var rowTexts = shown.Select(c => new[] { c.Band ?? "", c.Group ?? "", c.Subject ?? "", c.Title ?? "", c.Max ?? "", c.Min ?? "" }).ToList();
+                var palette = new[] { "#DCEEF2", "#FAF0DC", "#E3F0E3", "#F3E7F5", "#FBE9E9", "#E4EAF7", "#FFF3E0", "#E6F2F0" };
+                var subjectIdx = new int[shown.Count];
+                var curSubject = "";
+                var curIdx = -1;
+                for (var i = 0; i < shown.Count; i++)
+                {
+                    var st = rowTexts[i][1];
+                    if (st != "" && st != curSubject) { curSubject = st; curIdx++; }
+                    subjectIdx[i] = Math.Max(curIdx, 0);
+                }
+                // مقاطع كل عمود: (صف البداية شاملاً الفارغات الملتحمة، صف الخلية المليانة، الطول، النص)
+                var segs = new List<List<(int Start, int Filled, int Len, string Text)>>();
+                foreach (var cellsArr in rowTexts)
+                {
+                    var filled = Enumerable.Range(0, 6).Where(r => cellsArr[r] != "").ToList();
+                    var list = new List<(int Start, int Filled, int Len, string Text)>();
+                    if (filled.Count == 0) list.Add((0, 0, 6, ""));
+                    else
+                        for (var k = 0; k < filled.Count; k++)
+                        {
+                            // المقاطع تقسّم صفوف الترويسة الستة دون تداخل: كل مقطع يبدأ عند خليته المليانة
+                            // (أو من الصفر للمقطع الأول) ويمتد لأسفل فوق الصفوف الفاضية التالية حتى الخلية المليانة التالية
+                            var startR = k == 0 ? 0 : filled[k];
+                            var endR = k + 1 < filled.Count ? filled[k + 1] - 1 : 5;
+                            list.Add((startR, filled[k], endR - startR + 1, cellsArr[filled[k]]));
+                        }
+                    segs.Add(list);
+                }
+                string SegColor(int col, (int Start, int Filled, int Len, string Text) s, int span) => s.Filled switch
+                {
+                    0 when s.Len == 1 => Primary,
+                    0 => palette[subjectIdx[col] % palette.Length],
+                    1 => palette[subjectIdx[col] % palette.Length],
+                    2 => "#DDECF2",
+                    3 => "#DDECF2",
+                    _ => "#FFFFFF"
+                };
+                table.Header(h =>
+                {
+                    for (var r = 0; r < 6; r++)
+                    {
+                        var i = 0;
+                        while (i < shown.Count)
+                        {
+                            var seg = segs[i].FirstOrDefault(s => s.Start == r);
+                            if (seg.Len == 0) { i++; continue; } // عمود مشغول بخلية ممتدة من أعلى
+                            var span = 1;
+                            if (seg.Text != "")
+                                while (i + span < shown.Count)
+                                {
+                                    var ns = segs[i + span].FirstOrDefault(s => s.Start == r);
+                                    if (ns.Text == seg.Text && ns.Len == seg.Len && ns.Filled == seg.Filled) span++; else break;
+                                }
+                            var bg = SegColor(i, seg, span);
+                            var strong = groupStartShown[i];
+                            var size = seg.Filled >= 3 ? font * 0.88f : font * 0.95f;
+                            // العناوين الفرعية في الأعمدة الضيقة للمادة مائلة عمودياً (90°) كما في شيت الإكسل الأصلي،
+                            // حتى تدخل الكلمة الطويلة (ملف التقييم/متوسط الفصلين/التقدير...) في عمودها دون تكسير أو علامات زائدة
+                            var vertical = span == 1 && (seg.Filled == 2 || seg.Filled == 3) && (rowTexts[i][1] != "" || shown[i].Slant);
+                            var cell = h.Cell().ColumnSpan((uint)span).RowSpan((uint)seg.Len).Element(c => SheetHead(c, bg, strong));
+                            var t = vertical
+                                ? cell.Element(c => c.RotateLeft()).Text(seg.Text).FontSize(size).Bold()
+                                : cell.Text(seg.Text).FontSize(size).Bold();
+                            if (seg.Filled == 0 && seg.Len == 1) t.FontColor(Colors.White);
+                            i += span;
+                        }
+                    }
+                });
+                var shownPos = new Dictionary<int, int>();
+                for (var pIdx = 0; pIdx < keep.Count; pIdx++) shownPos[keep[pIdx]] = pIdx;
+                for (var ri = 0; ri < rows.Count; ri++)
+                {
+                    var shade = ri % 2 == 1;
+                    foreach (var ci in keep)
+                    {
+                        var value = values[ri][ci];
+                        var strongCell = groupStartShown[shownPos[ci]];
+                        table.Cell().ShowEntire().Element(c =>
+                        {
+                            var box = c.Border(1.1f).BorderColor(Primary)
+                                .Background(shade ? Light : "#FFFFFF").PaddingTop(padY).PaddingBottom(padY).PaddingLeft(3f).PaddingRight(3f).AlignCenter().AlignMiddle();
+                            return strongCell ? box.BorderRight(2.4f) : box;
+                        })
+                        .Text(value).FontSize(font).Bold();
+                    }
+                }
+            });
+        }
+
+        private static string SheetName(string key) => key switch
+        {
+            "arabic" => "عربى", "math" => "رياضيات", "english" => "لغة انجليزية",
+            "science" => "علوم", "social" => "دراسات اجتماعية", "ict" => "ICT",
+            "religion" => "التربية الدينية",
+            "pe" => "تربية بدنية", "art" => "تربية فنية", "fields" => "مجالات",
+            "music" => "تربية موسيقية", "tokkatsu" => "توكاتسو",
+            _ => null
+        };
+
+        private static SubjectResult ByKey(ResultRow r, string key) =>
+            r.Result.Subjects.First(s => s.Subject.Key == key);
+
+        private static SubjectResult ByKind(ResultRow r, SubjectKind kind) =>
+            r.Result.Subjects.First(s => s.Subject.Kind == kind);
+
+        private static string FmtMax(decimal d) => d.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+        private static string Fmt(Mark m) => m.IsAbsent ? "غ" : m.IsEmpty ? "" : m.ToString();
+
+        private static bool PassFail(SubjectResult s) =>
+            s.Subject.Kind == SubjectKind.Religion || s.Subject.Kind == SubjectKind.Activity;
+
+        /// <summary>مجموع الفصل كما يُحسب في الشيت: SUM(ملف:امتحان) مع تجاهل النصوص، والعملى للعلوم بنصف العام.</summary>
+        private static (bool Absent, decimal Value) TermShown(TermScore t, bool practical)
+        {
+            if (t.CourseworkShown.IsAbsent && t.Exam.IsAbsent) return (true, 0m);
+            return (false, t.CourseworkShown.Value + t.Exam.Value + (practical ? t.Practical.Value : 0m));
+        }
+
+        private static string TermTotalText(TermScore t, bool practical)
+        {
+            var d = TermShown(t, practical);
+            return d.Absent ? "غ" : Mark.Of(d.Value).ToString();
+        }
+
+        private static string MidLevel(SubjectResult s, bool practical)
+        {
+            if (!s.Subject.HasExam)
+            {
+                var t = s.First.Total;
+                return t.IsAbsent ? Levels.Absent
+                    : t.IsNumber ? (t.Value < s.Subject.PassMark ? Levels.NotPassed : Levels.Passed) : "";
+            }
+            var d = TermShown(s.First, practical);
+            if (d.Absent) return Levels.Absent;
+            return PassFail(s)
+                ? (d.Value < s.Subject.PassMark ? Levels.NotPassed : Levels.Passed)
+                : Levels.Of(d.Value, s.Subject.MaxTotal);
+        }
+
+        private static string MidProcedure(SubjectResult s, bool practical) =>
+            Levels.ProcedureOf(MidLevel(s, practical), PassFail(s));
+
+        /// <summary>مجموع الفصلين ومتوسطهما كما في الشيت: SUM مع تجاهل النصوص، والعملى لا يدخل آخر العام.</summary>
+        private static (bool Absent, decimal Sum, decimal Avg) YearShown(SubjectResult s)
+        {
+            if (!s.Subject.HasExam)
+            {
+                if (s.First.Total.IsAbsent && s.Second.Total.IsAbsent) return (true, 0m, 0m);
+                var sumA = s.First.Total.Value + s.Second.Total.Value;
+                return (false, sumA, sumA / 2m);
+            }
+            var t1 = TermShown(s.First, false);
+            var t2 = TermShown(s.Second, false);
+            if (t1.Absent && t2.Absent) return (true, 0m, 0m);
+            var sum = t1.Value + t2.Value;
+            return (false, sum, sum / 2m);
+        }
+
+        private static string YearLevel(SubjectResult s)
+        {
+            var y = YearShown(s);
+            if (y.Absent) return Levels.Absent;
+            if (!s.Subject.HasExam)
+                return y.Avg < s.Subject.PassMark ? Levels.NotPassed : Levels.Passed;
+            if (s.Second.Exam.IsAbsent) return Levels.Absent;
+            if (s.Subject.Kind == SubjectKind.Religion)
+                return s.First.Exam.IsAbsent || s.Second.Exam.Value < s.Subject.MaxTotal * 0.18m || y.Avg < s.Subject.PassMark ? Levels.NotPassed : Levels.Passed;
+            if (s.First.Exam.IsAbsent || s.Second.Exam.Value < s.Subject.MaxTotal * 0.18m) return Levels.Fail;
+            return Levels.Of(y.Avg, s.Subject.MaxTotal);
+        }
+
+        private static string YearProcedure(SubjectResult s) =>
+            Levels.ProcedureOf(YearLevel(s), PassFail(s));
+
+        private static bool DisplayComplete(SubjectResult s) => s.First.Complete && s.Second.Complete;
+
+        private static string BirthText(Student s) =>
+            Student.BirthDate(s.NationalId)?.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture) ?? "";
+
+        private static DateTime AgeOnDate(SchoolInfo school)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(school.Year ?? "", "\\d{4}");
+            var year = m.Success && int.TryParse(m.Value, out var y) && y >= 1900 && y <= 2100 ? y : DateTime.Today.Year;
+            return new DateTime(year, 10, 1);
+        }
+
+        private static string AgeText(Student s, DateTime on, int part)
+        {
+            var age = Student.Age(s.NationalId, on);
+            if (age == null) return "";
+            var a = age.Value;
+            return part == 0 ? a.Years.ToString() : part == 1 ? a.Months.ToString() : a.Days.ToString();
+        }
+
+        private static string YearOutcomeText(ResultRow row) => row.Result.OutcomeText;
+
+        private static List<SheetCol> MidSheetColumns(SchoolInfo school, int grade, IReadOnlyList<SubjectConfig> configs)
+        {
+            var upper = grade >= 4;
+            var widths = upper ? Widths_mid_46 : Widths_mid_13;
+            var cols = new List<SheetCol>();
+            var ageOn = AgeOnDate(school);
+            var ageTitle = $"السن في {ageOn.Day}/{ageOn.Month}/{ageOn.Year}";
+            var display = Grades.DisplaySubjects(grade, school, configs, true);
+            var coreMax = display.Where(d => d.Counted).Sum(d => d.MaxTotal);
+            void Add(string title, int col, Func<ResultRow, int, string> get, string band = "", string group = "", string subject = "", string max = "", string min = "", bool slant = false) =>
+                cols.Add(new SheetCol { Band = band, Group = group, Subject = subject, Title = title, Max = max, Min = min, Slant = slant, Width = widths[col - 1], Value = get });
+
+            Add("م", 1, (r, i) => i.ToString());
+            Add("اسم التلميذ", 2, (r, i) => r.Student.Name);
+            Add("رقم الجلوس", 3, (r, i) => r.Student.SeatNumber == 0 ? "" : r.Student.SeatNumber.ToString(), slant: true);
+            Add("الفصل", 4, (r, i) => r.Student.Class, slant: true);
+            Add("النوع", 5, (r, i) => r.Student.Gender, slant: true);
+            Add("الديانة", 6, (r, i) => r.Student.Religion, slant: true);
+            Add("حالة القيد", 7, (r, i) => r.Student.Status, slant: true);
+            Add("تاريخ الميلاد", 8, (r, i) => BirthText(r.Student), slant: true);
+            Add("يوم", 9, (r, i) => AgeText(r.Student, ageOn, 2), "", "", ageTitle);
+            Add("شهر", 10, (r, i) => AgeText(r.Student, ageOn, 1), "", "", ageTitle);
+            Add("سنة", 11, (r, i) => AgeText(r.Student, ageOn, 0), "", "", ageTitle);
+            Add("الرقم السرى", 12, (r, i) => r.Student.Code, slant: true);
+            Add("نتيجة التلميذ", 13, (r, i) => r.Result.Outcome == Outcome.Passed ? "ناجح"
+                : r.Result.Outcome == Outcome.Remedial ? "برنامج علاجي" : "غير مكتمل", slant: true);
+            Add("الترتيب", 14, (r, i) => r.Result.Rank == 0 ? "" : r.Result.Rank.ToString(), slant: true);
+            // توسيع أعمدة البيانات النصية الضيقة حتى لا تلف قيمها (مسلم/منقول/تاريخ الميلاد) لسطرين بالخط المكبّر
+            cols[5].Width *= 1.6f;
+            cols[6].Width *= 1.6f;
+            cols[7].Width *= 1.6f;
+
+            void ExamSubject(Func<ResultRow, SubjectResult> pick, string name, int c1, string group, bool practical, string metaKey)
+            {
+                var meta = display.FirstOrDefault(d => d.Key == metaKey || (metaKey == "religion" && d.Kind == SubjectKind.Religion));
+                if (meta == null) return; // مخفية من الرصد أو الشيت في الإعدادات
+                var cwMax = FmtMax(meta.MaxTotal * 0.4m);
+                var exMax = FmtMax(meta.MaxTotal * 0.6m);
+                var totMax = FmtMax(meta.MaxTotal);
+                var totMin = FmtMax(meta.PassMark);
+                void S(string title, string subjectRow, string max, string min, Func<SubjectResult, string> get)
+                {
+                    var col = c1++;
+                    Add(title, col, (r, i) => get(pick(r)), group, name, subjectRow, max, min);
+                }
+                S("ملف التقييم", "", cwMax, "", s => Fmt(s.First.CourseworkShown));
+                if (practical) S("عملى", "", "6", "", s => Fmt(s.First.Practical));
+                S("امتحان", "", exMax, "", s => Fmt(s.First.Exam));
+                S("المجموع", "", totMax, totMin, s => TermTotalText(s.First, practical));
+                S("التقدير", "", "", "", s => MidLevel(s, practical));
+                S("الإجراء", "", "", "", s => MidProcedure(s, practical));
+            }
+
+            void Activity(string key, int c1)
+            {
+                var meta = display.FirstOrDefault(d => d.Key == key);
+                if (meta == null) return;
+                void S(string title, string max, string min, Func<SubjectResult, string> get)
+                {
+                    var col = c1++;
+                    Add(title, col, (r, i) => get(ByKey(r, key)), "مواد و أنشطة غير مضافة للمجموع", SheetName(key), "", max, min);
+                }
+                S("الدرجة", FmtMax(meta.MaxTotal), FmtMax(meta.PassMark), s => Fmt(s.First.Total));
+                S("التقدير", "", "", s => MidLevel(s, false));
+                S("الإجراء", "", "", s => MidProcedure(s, false));
+            }
+
+            ExamSubject(r => ByKey(r, "arabic"), "عربى", 15, "مواد مضافة للمجموع", false, "arabic");
+            ExamSubject(r => ByKey(r, "math"), "رياضيات", 20, "مواد مضافة للمجموع", false, "math");
+            ExamSubject(r => ByKey(r, "english"), "لغة انجليزية", 25, "مواد مضافة للمجموع", false, "english");
+            if (upper)
+            {
+                ExamSubject(r => ByKey(r, "science"), "علوم", 30, "مواد مضافة للمجموع", true, "science");
+                ExamSubject(r => ByKey(r, "social"), "دراسات اجتماعية", 36, "مواد مضافة للمجموع", false, "social");
+            }
+
+            var (tc1, tc2, tc3) = upper ? (41, 42, 43) : (51, 52, 53);
+            Add("المجموع الكلى", tc1, (r, i) => r.Result.Total.IsAbsent ? "غ" : r.Result.Total.IsNumber ? r.Result.Total.ToString() : "",
+                "", "", "", FmtMax(coreMax), FmtMax(coreMax / 2m), slant: true);
+            Add("التقدير العام", tc2, (r, i) => r.Result.TotalLevel, slant: true);
+            Add("الإجراء العام", tc3, (r, i) => r.Result.GeneralProcedure, slant: true);
+            // أعمدة المجاميع العامة أوسع من أعمدة الدرجات الضيقة حتى تستوعب القيم الكبيرة والنصوص بالخط المكبّر
+            cols[cols.Count - 3].Width = 12f;
+            cols[cols.Count - 1].Width = 10f;
+
+            if (upper)
+                ExamSubject(r => ByKey(r, "ict"), "ICT", 46, "مواد و أنشطة غير مضافة للمجموع", false, "ict");
+            ExamSubject(r => ByKind(r, SubjectKind.Religion), "تربية دينية", 54, "مواد و أنشطة غير مضافة للمجموع", false, "religion");
+
+            if (upper)
+            {
+                Activity("art", 59);
+                Activity("pe", 62);
+                Activity("fields", 65);
+                Activity("music", 68);
+            }
+            else
+            {
+                Activity("pe", 62);
+                Activity("tokkatsu", 65);
+            }
+
+            if (display.Any(s => s.Key == "level1"))
+                ExamSubject(r => ByKey(r, "level1"), display.First(s => s.Key == "level1").Name, 74, "مواد و أنشطة غير مضافة للمجموع", false, "level1");
+            if (display.Any(s => s.Key == "level2"))
+                ExamSubject(r => ByKey(r, "level2"), display.First(s => s.Key == "level2").Name, 79, "مواد و أنشطة غير مضافة للمجموع", false, "level2");
+
+            cols.Add(new SheetCol { Title = "نسبة الحضور", Slant = true, Width = 6.5f, Value = (r, i) => r.Result.AttendancePercent.HasValue ? Percent(r.Result.AttendancePercent.Value) : "" });
+            return cols;
+        }
+
+        private static List<SheetCol> YearSheetColumns(SchoolInfo school, int grade, IReadOnlyList<SubjectConfig> configs)
+        {
+            var upper = grade >= 4;
+            var widths = upper ? Widths_year_46 : Widths_year_13;
+            var cols = new List<SheetCol>();
+            var ageOn = AgeOnDate(school);
+            var ageTitle = $"السن في {ageOn.Day}/{ageOn.Month}/{ageOn.Year}";
+            var display = Grades.DisplaySubjects(grade, school, configs, true);
+            var coreMax = display.Where(d => d.Counted).Sum(d => d.MaxTotal);
+            void Add(string title, int col, Func<ResultRow, int, string> get, string band = "", string group = "", string subject = "", string max = "", string min = "", bool slant = false) =>
+                cols.Add(new SheetCol { Band = band, Group = group, Subject = subject, Title = title, Max = max, Min = min, Slant = slant, Width = widths[col - 1], Value = get });
+
+            Add("م", 1, (r, i) => i.ToString());
+            Add("اسم التلميذ", 3, (r, i) => r.Student.Name);
+            Add("رقم الجلوس", 4, (r, i) => r.Student.SeatNumber == 0 ? "" : r.Student.SeatNumber.ToString(), slant: true);
+            Add("الفصل", 5, (r, i) => r.Student.Class, slant: true);
+            Add("النوع", 6, (r, i) => r.Student.Gender, slant: true);
+            Add("الديانة", 7, (r, i) => r.Student.Religion, slant: true);
+            Add("حالة القيد", 8, (r, i) => r.Student.Status, slant: true);
+            Add("تاريخ الميلاد", 9, (r, i) => BirthText(r.Student), slant: true);
+            Add("يوم", 10, (r, i) => AgeText(r.Student, ageOn, 2), "", "", ageTitle);
+            Add("شهر", 11, (r, i) => AgeText(r.Student, ageOn, 1), "", "", ageTitle);
+            Add("سنة", 12, (r, i) => AgeText(r.Student, ageOn, 0), "", "", ageTitle);
+            Add("الرقم السرى الفصل الأول", 13, (r, i) => r.Student.Code, slant: true);
+            Add("الرقم السرى الفصل الثاني", 14, (r, i) => r.Student.Code, slant: true);
+            Add("نتيجة التلميذ", 15, (r, i) => YearOutcomeText(r), slant: true);
+            Add("الترتيب", 16, (r, i) => r.Result.Rank == 0 ? "" : r.Result.Rank.ToString(), slant: true);
+            // توسيع أعمدة البيانات النصية الضيقة حتى لا تلف قيمها (مسلم/منقول/تاريخ الميلاد) لسطرين بالخط المكبّر
+            // (عرض مباشر فوق عتبة معامل الأعمدة الضيقة حتى يتحقق الاتساع فعلياً)
+            cols[5].Width = 17f;
+            cols[6].Width = 17f;
+            cols[7].Width = 17f;
+
+            void ExamSubject(Func<ResultRow, SubjectResult> pick, string name, int[] idx, string metaKey, string band)
+            {
+                var meta = display.FirstOrDefault(d => d.Key == metaKey || (metaKey == "religion" && d.Kind == SubjectKind.Religion));
+                if (meta == null) return;
+                var cwMax = FmtMax(meta.MaxTotal * 0.4m);
+                var exMax = FmtMax(meta.MaxTotal * 0.6m);
+                var exMin = FmtMax(meta.MaxTotal * 0.18m);
+                var totMax = FmtMax(meta.MaxTotal);
+                var totMin = FmtMax(meta.PassMark);
+                var sumMax = FmtMax(meta.MaxTotal * 2m);
+                var p = 0;
+                void S(string subjectRow, string title, string max, string min, Func<SubjectResult, string> get)
+                {
+                    var col = idx[p++];
+                    Add(title, col, (r, i) => get(pick(r)), band, name, subjectRow, max, min);
+                }
+                S("الفصل الأول", "ملف التقييم", cwMax, "", s => Fmt(s.First.CourseworkShown));
+                S("الفصل الأول", "امتحان", exMax, "", s => Fmt(s.First.Exam));
+                S("الفصل الأول", "المجموع", totMax, totMin, s => TermTotalText(s.First, false));
+                S("الفصل الثاني", "ملف التقييم", cwMax, "", s => Fmt(s.Second.CourseworkShown));
+                S("الفصل الثاني", "امتحان", exMax, exMin, s => Fmt(s.Second.Exam));
+                S("الفصل الثاني", "المجموع", totMax, totMin, s => TermTotalText(s.Second, false));
+                S("مجموع الفصلين", "", sumMax, "", s => { var y = YearShown(s); return y.Absent ? "غ" : Mark.Of(y.Sum).ToString(); });
+                S("متوسط الفصلين", "", totMax, totMin, s => { var y = YearShown(s); return y.Absent ? "غ" : Mark.Of(y.Avg).ToString(); });
+                S("التقدير", "", "", "", s => YearLevel(s));
+                S("الإجراء", "", "", "", s => YearProcedure(s));
+            }
+
+            void Activity(string key, int[] idx)
+            {
+                var meta = display.FirstOrDefault(d => d.Key == key);
+                if (meta == null) return;
+                var p = 0;
+                void S(string subjectRow, string title, string max, string min, Func<SubjectResult, string> get)
+                {
+                    var col = idx[p++];
+                    Add(title, col, (r, i) => get(ByKey(r, key)), "مواد و أنشطة غير مضافة للمجموع", SheetName(key), subjectRow, max, min);
+                }
+                S("الفصل الأول", "", FmtMax(meta.MaxTotal), FmtMax(meta.PassMark), s => Fmt(s.First.Total));
+                S("الفصل الثاني", "", FmtMax(meta.MaxTotal), FmtMax(meta.PassMark), s => Fmt(s.Second.Total));
+                S("مجموع الفصلين", "", "", "", s => { var y = YearShown(s); return y.Absent ? "غ" : Mark.Of(y.Sum).ToString(); });
+                S("متوسط الفصلين", "", FmtMax(meta.MaxTotal), FmtMax(meta.PassMark), s => { var y = YearShown(s); return y.Absent ? "غ" : Mark.Of(y.Avg).ToString(); });
+                S("التقدير", "", "", "", s => YearLevel(s));
+                S("الإجراء", "", "", "", s => YearProcedure(s));
+            }
+
+            ExamSubject(r => ByKey(r, "arabic"), "عربى", new[] { 17, 18, 19, 20, 21, 22, 23, 24, 26, 27 }, "arabic", "مواد مضافة للمجموع");
+            ExamSubject(r => ByKey(r, "math"), "رياضيات", new[] { 28, 29, 30, 31, 32, 33, 34, 35, 37, 38 }, "math", "مواد مضافة للمجموع");
+            ExamSubject(r => ByKey(r, "english"), "لغة انجليزية", new[] { 39, 40, 41, 42, 43, 44, 45, 46, 48, 49 }, "english", "مواد مضافة للمجموع");
+            if (upper)
+            {
+                ExamSubject(r => ByKey(r, "science"), "علوم", new[] { 50, 52, 53, 54, 56, 58, 59, 60, 62, 63 }, "science", "مواد مضافة للمجموع");
+                ExamSubject(r => ByKey(r, "social"), "دراسات اجتماعية", new[] { 64, 65, 66, 67, 68, 69, 70, 71, 73, 74 }, "social", "مواد مضافة للمجموع");
+            }
+
+            var (tc1, tc2, tc3) = upper ? (75, 76, 77) : (50, 51, 52);
+            Add("المجموع الكلى", tc1, (r, i) => r.Result.Total.IsAbsent ? "غ" : r.Result.Total.IsNumber ? r.Result.Total.ToString() : "",
+                "", "", "", FmtMax(coreMax), FmtMax(coreMax / 2m), slant: true);
+            Add("التقدير العام", tc2, (r, i) => r.Result.TotalLevel, slant: true);
+            Add("الإجراء العام", tc3, (r, i) => r.Result.GeneralProcedure, slant: true);
+            // أعمدة المجاميع العامة أوسع من أعمدة الدرجات الضيقة حتى تستوعب القيم الكبيرة والنصوص بالخط المكبّر
+            cols[cols.Count - 3].Width = 12f;
+            cols[cols.Count - 1].Width = 10f;
+
+            if (upper)
+                ExamSubject(r => ByKey(r, "ict"), "ICT", new[] { 86, 87, 88, 89, 90, 91, 92, 93, 95, 96 }, "ict", "مواد و أنشطة غير مضافة للمجموع");
+            ExamSubject(r => ByKind(r, SubjectKind.Religion), "تربية دينية",
+                new[] { 100, 101, 102, 103, 104, 105, 106, 107, 109, 110 }, "religion", "مواد و أنشطة غير مضافة للمجموع");
+
+            if (upper)
+            {
+                Activity("art", new[] { 111, 112, 113, 114, 116, 117 });
+                Activity("pe", new[] { 118, 119, 120, 121, 123, 124 });
+                Activity("fields", new[] { 125, 126, 127, 128, 130, 131 });
+                Activity("music", new[] { 135, 136, 137, 138, 139, 140 });
+            }
+            else
+            {
+                Activity("pe", new[] { 118, 119, 120, 121, 123, 124 });
+                Activity("tokkatsu", new[] { 125, 126, 127, 128, 130, 131 });
+            }
+
+            if (display.Any(s => s.Key == "level1"))
+                ExamSubject(r => ByKey(r, "level1"), display.First(s => s.Key == "level1").Name,
+                    new[] { 141, 142, 143, 144, 145, 146, 147, 148, 150, 151 }, "level1", "مواد و أنشطة غير مضافة للمجموع");
+            if (display.Any(s => s.Key == "level2"))
+                ExamSubject(r => ByKey(r, "level2"), display.First(s => s.Key == "level2").Name,
+                    new[] { 152, 153, 154, 155, 156, 157, 158, 159, 161, 162 }, "level2", "مواد و أنشطة غير مضافة للمجموع");
+
+            cols.Add(new SheetCol { Title = "نسبة الحضور", Slant = true, Width = 6.5f, Value = (r, i) => r.Result.AttendancePercent.HasValue ? Percent(r.Result.AttendancePercent.Value) : "" });
+            return cols;
+        }
+
+        /// <summary>ترتيب مواد الشهادة: الأساسية ← الدينية ← غير المضافة ← الأنشطة ← المستوى (ثابتة الاختبار الآلي على العدّات والترتيب).</summary>
+        private static int CertificateGroup(SubjectResult s)
+        {
+            if (s.Subject.Kind == SubjectKind.Core) return 0;
+            if (s.Subject.Kind == SubjectKind.Religion) return 1;
+            if (s.Subject.Key == "level1" || s.Subject.Key == "level2") return 4;
+            if (s.Subject.Kind == SubjectKind.Activity) return 3;
+            return 2;
+        }
+
+        private static readonly (int Group, string Title)[] CertificateGroups =
+        {
+            (0, "مواد أساسية مضافة للمجموع"),
+            (1, "التربية الدينية"),
+            (2, "مواد غير مضافة للمجموع"),
+            (3, "الأنشطة"),
+            (4, "مواد المستوى")
+        };
+
+        private static string CertValue(Mark m, decimal max) =>
+            m.IsAbsent ? "غ" : m.IsNumber ? $"{m} / {FmtMax(max)}" : "—";
+
+        /// <summary>
+        /// جدول شهادة تلميذ واحد كما في "شهادات نصف (2)" و"شهادات اخر" بالإكسل: بنصف العام تفصيل
+        /// أعمال السنة/الامتحان لكل مادة، وبآخر العام درجة كل فصل والمتوسط النهائي، مع التقدير والإجراء.
+        /// </summary>
+        private static void CertificateTable(IContainer container, Period period, ResultRow row, bool showPractical, bool compact = false)
+        {
+            var mid = period == Period.MidYear;
+            var titles = new List<string> { "المادة" };
+            var widths = new List<float> { 3f };
+            if (mid)
+            {
+                titles.Add("أعمال السنة"); widths.Add(1.2f);
+                if (showPractical) { titles.Add("عملى"); widths.Add(0.9f); }
+                titles.Add("الامتحان"); widths.Add(1.2f);
+            }
+            else
+            {
+                titles.Add("نصف العام"); widths.Add(1.2f);
+                titles.Add("آخر العام"); widths.Add(1.2f);
+            }
+            titles.Add("الدرجة"); widths.Add(1.3f);
+            titles.Add("التقدير"); widths.Add(1.5f);
+            titles.Add("الإجراء"); widths.Add(1.7f);
+
+            container.Table(table =>
+            {
+                table.ColumnsDefinition(d => { foreach (var w in widths) d.RelativeColumn(w); });
+                table.Header(h =>
+                {
+                    foreach (var t in titles) h.Cell().Element(c => compact ? c.Border(0.5f).BorderColor(Primary).Background(Primary).Padding(0.75f).AlignCenter().AlignMiddle() : HeadCell(c)).Text(t).FontSize(compact ? 7.5f : 10f).FontColor(Colors.White).Bold();
+                });
+                var shadeIndex = 0;
+                foreach (var (group, groupTitle) in CertificateGroups)
+                {
+                    var subjects = row.Result.Subjects.Where(s => CertificateGroup(s) == group).ToList();
+                    if (subjects.Count == 0) continue;
+                    table.Cell().ColumnSpan((uint)titles.Count)
+                        .Element(c => c.Background(Light).Border(0.5f).BorderColor(Colors.Grey.Lighten1).Padding(compact ? 1.5f : 5f))
+                        .AlignRight().Text(groupTitle).FontSize(compact ? 8f : 10f).Bold().FontColor(Primary);
+                    foreach (var s in subjects)
+                    {
+                        var shade = shadeIndex++ % 2 == 1;
+                        void AddCell(string text) =>
+                            table.Cell().ShowEntire().Element(c => Cell(c, shade, compact)).Text(text).FontSize(compact ? 7.5f : 10f);
+                        var max = s.Subject.MaxTotal;
+                        if (mid)
+                        {
+                            AddCell(s.Subject.Name);
+                            if (s.Subject.HasExam)
+                            {
+                                AddCell(CertValue(s.First.CourseworkShown, max * 0.4m));
+                                if (showPractical) AddCell(s.Subject.Key == "science" ? CertValue(s.First.Practical, 6m) : "—");
+                                AddCell(CertValue(s.First.Exam, max * 0.6m));
+                            }
+                            else
+                            {
+                                AddCell("—");
+                                if (showPractical) AddCell("—");
+                                AddCell("—");
+                            }
+                        }
+                        else
+                        {
+                            AddCell(s.Subject.Name);
+                            AddCell(CertValue(s.First.Total, max));
+                            AddCell(CertValue(s.Second.Total, max));
+                        }
+                        AddCell(s.Complete ? CertValue(s.Score, max) : "—");
+                        AddCell(s.Complete ? s.Level : "لم يرصد");
+                        AddCell(s.Complete ? s.Procedure : "");
+                    }
+                }
+            });
+        }
+
+        /// <summary>
+        /// شهادات التلاميذ كما في "شهادات نصف/اخر" بالإكسل: لكل تلميذ جدول بمواد مرتبة
+        /// (أساسية ← دينية ← غير مضافة ← أنشطة ← مستوى) ونهايات عظمى فعلية لكل مادة،
+        /// ثم المجموع بالحروف والنسبة والنتيجة وتوقيعات مسئول الحاسب ورئيس الكنترول والمدير.
+        /// </summary>
         public static IDocument Certificates(SchoolInfo school, int grade, Period period, IReadOnlyList<ResultRow> rows) =>
             Document(school, $"شهادة {PeriodName(period)} - {Grades.Name(grade)}", PageSizes.A4, column =>
             {
+                // عمود عملى العلوم يظهر فقط عند رصد عملى فعلياً (علوم نصف العام 4–6) كما في الشيت
+                var showPractical = period == Period.MidYear &&
+                    rows.Any(r => r.Result.Subjects.Any(s => s.Subject.Key == "science" && s.First.Practical.IsNumber));
                 for (var i = 0; i < rows.Count; i++)
                 {
                     var row = rows[i];
                     var r = row.Result;
-                    if (i > 0) column.Item().PageBreak();
-                    column.Item().PaddingTop(10).Background(Light).Padding(10).Column(c =>
+                    if (i > 0 && i % 2 == 0) column.Item().PageBreak(); // شهادتان (نصف ورقة A4 لكل منهما) في كل صفحة
+                    column.Item().PaddingTop(6).Background(Light).Padding(5).Column(c =>
                     {
-                        c.Item().Text("اسم التلميذ / " + row.Student.Name).FontSize(15).Bold();
+                        c.Item().Text("اسم التلميذ / " + row.Student.Name).FontSize(11.5f).Bold();
                         var birth = Student.BirthDate(row.Student.NationalId);
-                        c.Item().Text($"{Grades.Name(grade)}    |    رقم الجلوس: {row.Student.SeatNumber}    |    الفصل: {row.Student.Class}" +
-                            (birth == null ? "" : $"    |    تاريخ الميلاد: {birth.Value:dd/MM/yyyy}"));
                         var extra = new List<string>();
                         if (r.Rank > 0) extra.Add("الترتيب: " + r.Rank);
                         if (r.AttendancePercent.HasValue) extra.Add("نسبة الحضور: " + Percent(r.AttendancePercent.Value));
-                        if (extra.Count > 0) c.Item().Text(string.Join("    |    ", extra));
+                        c.Item().Text($"{Grades.Name(grade)} | رقم الجلوس: {row.Student.SeatNumber} | الفصل: {row.Student.Class}" +
+                            (birth == null ? "" : $" | تاريخ الميلاد: {birth.Value:dd/MM/yyyy}") +
+                            (extra.Count > 0 ? " | " + string.Join(" | ", extra) : "")).FontSize(8f);
                     });
-                    column.Item().PaddingTop(12).Element(e => Table(e,
-                        new[] { ("المادة", 3f), ("الدرجة", 1.2f), ("النهاية العظمى", 1.2f), ("التقدير", 1.6f), ("الإجراء", 1.8f) },
-                        r.Subjects.Select(s => new[]
-                        {
-                            s.Subject.Name, s.Complete ? s.Score.ToString() : "—", "100",
-                            s.Complete ? s.Level : "لم يرصد", s.Complete ? s.Procedure : ""
-                        })));
-                    column.Item().PaddingTop(12).Border(1.5f).BorderColor(Primary).Padding(10).Column(x =>
+                    column.Item().PaddingTop(6).Element(e => CertificateTable(e, period, row, showPractical, true));
+                    column.Item().PaddingTop(6).Border(1.5f).BorderColor(Primary).Padding(6).Column(x =>
                     {
                         x.Item().Row(y =>
                         {
-                            y.RelativeItem().Text($"المجموع: {r.Total} من {r.TotalMax:0}").FontSize(13).Bold();
-                            y.RelativeItem().AlignCenter().Text("التقدير: " + r.TotalLevel).FontSize(13).Bold();
-                            y.RelativeItem().AlignCenter().Text("النتيجة: " + r.OutcomeText).FontSize(13).Bold().FontColor(Primary);
+                            y.RelativeItem().Text($"المجموع: {r.Total} من {FmtMax(r.TotalMax)}").FontSize(10f).Bold();
+                            y.RelativeItem().AlignCenter().Text("التقدير العام: " + r.TotalLevel).FontSize(10f).Bold();
+                            y.RelativeItem().AlignCenter().Text("النتيجة: " + r.OutcomeText).FontSize(10f).Bold().FontColor(Primary);
                         });
                         if (r.Total.IsNumber)
-                        {
-                            x.Item().PaddingTop(6).Text("المجموع بالحروف: " + ArabicWords.TotalWords(r.Total.Value));
-                            x.Item().Text($"النسبة المئوية: {Percent(r.Total.Value * 100m / r.TotalMax)}");
-                        }
-                        if (row.FinalDecision != "") x.Item().PaddingTop(4).Text("القرار النهائي: " + row.FinalDecision).Bold();
+                            x.Item().PaddingTop(4).Text("المجموع بالحروف: " + ArabicWords.TotalWords(r.Total.Value) + " | النسبة المئوية: " + Percent(r.Total.Value * 100m / r.TotalMax)).FontSize(8f);
+                        if (row.FinalDecision != "") x.Item().PaddingTop(3).Text("القرار النهائي: " + row.FinalDecision).FontSize(9).Bold();
                     });
+                    if (period != Period.MidYear)
+                        column.Item().PaddingTop(4).Text(
+                            "شرط النجاح: الحصول على 50٪ على الأقل من مجموع الترمين، و30٪ على الأقل من درجة الامتحان التحريري آخر العام، ونسبة حضور 70٪ على الأقل.").FontSize(7f);
                     if (r.Outcome == Outcome.SecondRound || r.Outcome == Outcome.Remedial)
-                        column.Item().PaddingTop(8).Text(r.AttendanceFailed && !r.FailedSubjects.Any()
+                        column.Item().PaddingTop(5).Text(r.AttendanceFailed && !r.FailedSubjects.Any()
                             ? "السبب: عدم تحقيق نسبة الحضور"
                             : (r.Outcome == Outcome.SecondRound ? "مواد الدور الثاني: " : "مواد البرنامج العلاجي: ") + string.Join("، ", r.FailedSubjects) +
                               (r.AttendanceFailed ? " (بالإضافة إلى عدم تحقيق نسبة الحضور)" : ""));
                     else if (r.AttendanceFailed)
                         // كما في CN بـ"شيت نصف": الحضور أقل من 70% ملاحظة مع النجاح لا تغير النتيجة
-                        column.Item().PaddingTop(8).Text("ملاحظة: عدم تحقيق نسبة الحضور");
-                    NamedSignatures(column, school);
+                        column.Item().PaddingTop(5).Text("ملاحظة: عدم تحقيق نسبة الحضور");
+                    NamedSignatures(column, school, true);
                 }
-            });
+            }, 16f);
 
-        /// <summary>بيان نجاح (أو رسوب في الدور الثاني) لكل تلميذ، كما في صفحات "بيان نجاح 1/2/3".</summary>
+        /// <summary>بيان نجاح (أو رسوب في الدور الثاني) لكل تلميذ، كما في صفحات "بيان نجاح 1/2/3". الشهادات نفسها (Certificates) نصف ورقة A4 ‏portrait لكل تلميذ، شهادتان في الصفحة.</summary>
         public static IDocument SuccessStatement(SchoolInfo school, int grade, Period period, IReadOnlyList<ResultRow> rows) =>
             Document(school, "بيان نجاح", PageSizes.A4, column =>
             {
@@ -207,23 +829,23 @@ namespace Kontrol.Core
                     column.Item().PaddingTop(10).Background(Light).Padding(10).Column(c =>
                     {
                         c.Item().Text("اسم التلميذ / " + row.Student.Name).FontSize(15).Bold();
-                        c.Item().Text($"{Grades.Name(grade)}    |    رقم الجلوس: {row.Student.SeatNumber}    |    الفصل: {row.Student.Class}" +
-                            (birth == null ? "" : $"    |    تاريخ الميلاد: {birth.Value:dd/MM/yyyy}"));
+                        c.Item().Text($"{Grades.Name(grade)} | رقم الجلوس: {row.Student.SeatNumber} | الفصل: {row.Student.Class}" +
+                            (birth == null ? "" : $" | تاريخ الميلاد: {birth.Value:dd/MM/yyyy}"));
                     });
                     column.Item().PaddingTop(10).Text(
                         $"بالكشف في سجلات المدرسة وُجد أن التلميذ مقيد بالمدرسة بال{Grades.Name(grade)}، وبيان نتيجته ({PeriodName(period)}) كالآتي:");
                     column.Item().PaddingTop(10).Element(e => Table(e,
                         new[] { ("المادة", 3f), ("الدرجة", 1.2f), ("النهاية العظمى", 1.2f), ("التقدير", 1.6f), ("الإجراء", 1.8f) },
-                        r.Subjects.Select(s => new[]
+                        r.Subjects.OrderBy(s => CertificateGroup(s)).Select(s => new[]
                         {
-                            s.Subject.Name, s.Complete ? s.Score.ToString() : "—", "100",
+                            s.Subject.Name, s.Complete ? s.Score.ToString() : "—", FmtMax(s.Subject.MaxTotal),
                             s.Complete ? s.Level : "لم يرصد", s.Complete ? s.Procedure : ""
                         })));
                     column.Item().PaddingTop(12).Border(1.5f).BorderColor(Primary).Padding(10).Column(x =>
                     {
                         x.Item().Row(y =>
                         {
-                            y.RelativeItem().Text($"المجموع: {r.Total} من {r.TotalMax:0}").FontSize(13).Bold();
+                            y.RelativeItem().Text($"المجموع: {r.Total} من {FmtMax(r.TotalMax)}").FontSize(13).Bold();
                             y.RelativeItem().AlignCenter().Text("التقدير: " + r.TotalLevel).FontSize(13).Bold();
                         });
                         if (r.Total.IsNumber)
@@ -246,9 +868,9 @@ namespace Kontrol.Core
                 c.Item().AlignCenter().Text(school.School).FontSize(9);
                 c.Item().AlignCenter().Text(name).FontSize(12).Bold();
                 c.Item().AlignCenter().Text(seat.ToString()).FontSize(28).Bold().FontColor(Primary);
-                c.Item().AlignCenter().Text($"لجنة رقم {committee}" + (klass == "" ? "" : $"    |    فصل {klass}") +
-                    (secondRound ? "    |    الدور الثاني" : "") +
-                    (school.CommitteeLocation == "" ? "" : $"    |    مقر اللجنة: {school.CommitteeLocation}"));
+                c.Item().AlignCenter().Text($"لجنة رقم {committee}" + (klass == "" ? "" : $" | فصل {klass}") +
+                    (secondRound ? " | الدور الثاني" : "") +
+                    (school.CommitteeLocation == "" ? "" : $" | مقر اللجنة: {school.CommitteeLocation}"));
             });
         }
 
@@ -267,7 +889,7 @@ namespace Kontrol.Core
             var start = seatStart < 1 ? 1 : seatStart;
             var size = perCommittee < 1 ? 30 : perCommittee;
             return rows.Where(r => r.Result.Outcome == Outcome.SecondRound)
-                .OrderBy(r => r.Student.SeatNumber).ThenBy(r => r.Student.Name)
+                .OrderBy(r => r.Student.SeatNumber).ThenBy(r => r.Student.Name, Comparer<string>.Create(Database.CompareArabicNames))
                 .Select((r, i) => (r, start + i, i / size + 1)).ToList();
         }
 
@@ -307,18 +929,86 @@ namespace Kontrol.Core
                 }
             });
 
-        public static IDocument CommitteeList(SchoolInfo school, int grade, IReadOnlyList<Student> students) =>
-            Document(school, "كشوف مناداة اللجان - " + Grades.Name(grade), PageSizes.A4, column =>
+        /// <summary>
+        /// كشوف المناداة: لكل لجنة يظهر جدولان جنباً إلى جنب (جدول لكل صف جالس فيها حسب جلسة الصف)،
+        /// والتوزيع ثابت طوال الامتحانات فتُطبع الكشوف مرة واحدة لكل اللجان.
+        /// </summary>
+        public static IDocument CommitteeCallLists(SchoolInfo school, IReadOnlyDictionary<int, int> gradeSession, IReadOnlyDictionary<int, List<Student>> byGrade)
+        {
+            var sessionWords = new[] { "", "الجلسة الأولى", "الجلسة الثانية", "الجلسة الثالثة", "الجلسة الرابعة", "الجلسة الخامسة", "الجلسة السادسة" };
+            int SessionOf(int g) => gradeSession != null && gradeSession.TryGetValue(g, out var s) ? (s < 1 ? 1 : s > 6 ? 6 : s) : 1;
+            var presentGrades = byGrade.Keys.Where(g => byGrade[g].Any(s => s.Committee > 0)).OrderBy(g => g).ToList();
+            var severalSessions = presentGrades.Select(SessionOf).Distinct().Count() > 1;
+
+            return Document(school, "كشوف المناداة", PageSizes.A4, column =>
             {
+                var committees = presentGrades
+                    .SelectMany(g => byGrade[g])
+                    .Where(s => s.Committee > 0).Select(s => s.Committee).Distinct().OrderBy(c => c).ToList();
+                foreach (var committee in committees)
+                {
+                    var gradesHere = presentGrades.Where(g => byGrade[g].Any(s => s.Committee == committee)).ToList();
+                    column.Item().PaddingVertical(6).Text($"لجنة رقم {committee}" +
+                        (severalSessions ? $"    —    {sessionWords[SessionOf(gradesHere[0])]}" : "")).FontSize(14).Bold().FontColor(Primary);
+                    // جدولان جنباً إلى جنب في كل صف (لا يزيد عدد الجداول في الصف الواحد عن اثنين)
+                    for (var gi = 0; gi < gradesHere.Count; gi += 2)
+                    {
+                        var rowGrades = gradesHere.Skip(gi).Take(2).ToList();
+                        column.Item().Row(row =>
+                        {
+                            for (var k = 0; k < rowGrades.Count; k++)
+                            {
+                                var g = rowGrades[k];
+                                // بترتيب الفرز المحفوظ نفسه (قوائم الصفوف تأتي مرتبة من قاعدة البيانات)
+                                var members = byGrade[g].Where(s => s.Committee == committee).ToList();
+                                var cell = row.RelativeItem();
+                                if (k < rowGrades.Count - 1) cell = cell.PaddingRight(10);
+                                cell.Column(c =>
+                                {
+                                    c.Item().PaddingBottom(3).Text($"{Grades.Name(g)}    ({members.Count} تلميذ)").Bold();
+                                    c.Item().Element(t => Table(t,
+                                        new[] { ("م", 0.5f), ("الاسم", 3f), ("رقم الجلوس", 1f), ("الديانة", 0.9f), ("التوقيع", 1.3f) },
+                                        members.Select((s, i) => new[] { (i + 1).ToString(), s.Name, s.SeatNumber.ToString(), s.Religion, " " })));
+                                });
+                            }
+                        });
+                    }
+                }
+            });
+        }
+
+        /// <summary>مطبوعات الدور الثاني في ملف واحد: أرقام الجلوس أولاً ثم كشوف المناداة بعلامة (√) أمام مواد الدور الثاني.</summary>
+        public static IDocument SecondRoundPack(SchoolInfo school, int grade, IReadOnlyList<ResultRow> rows, int seatStart, int perCommittee) =>
+            Document(school, "الدور الثاني - أرقام وكشوف " + Grades.Name(grade), PageSizes.A4, column =>
+            {
+                var seats = SecondRoundSeats(rows, seatStart, perCommittee);
+                column.Item().PaddingBottom(6).Text("أرقام جلوس الدور الثاني").FontSize(13).Bold().FontColor(Primary);
+                column.Item().Table(table =>
+                {
+                    table.ColumnsDefinition(d => { d.RelativeColumn(); d.RelativeColumn(); });
+                    foreach (var (row, seat, committee) in seats) SeatLabelCell(table, school, row.Student.Name, seat, committee, row.Student.Class, true);
+                });
+                column.Item().PageBreak();
+                var subjects = Grades.DisplaySubjects(grade, school);
+                var columns = new List<(string, float)> { ("م", 0.5f), ("رقم الجلوس", 1f), ("الاسم", 2.6f) };
+                columns.AddRange(subjects.Select(s => (s.Name, 1f)));
                 var first = true;
-                foreach (var group in students.GroupBy(s => s.Committee).OrderBy(g => g.Key))
+                foreach (var group in seats.GroupBy(x => x.Committee))
                 {
                     if (!first) column.Item().PageBreak();
                     first = false;
-                    column.Item().PaddingVertical(6).Text($"لجنة رقم {group.Key}    ({group.Count()} تلميذ)").FontSize(13).Bold();
-                    column.Item().Element(c => Table(c,
-                        new[] { ("م", 0.5f), ("رقم الجلوس", 1f), ("الاسم", 3.5f), ("الديانة", 0.9f), ("حالة القيد", 1f), ("التوقيع", 1.8f) },
-                        group.Select((s, i) => new[] { (i + 1).ToString(), s.SeatNumber.ToString(), s.Name, s.Religion, s.Status, " " })));
+                    column.Item().PaddingVertical(6).Text($"لجنة رقم {group.Key}    ({group.Count()} تلميذ)    -    الدور الثاني").FontSize(13).Bold();
+                    column.Item().Element(c => Table(c, columns, group.Select((x, i) =>
+                    {
+                        var required = new HashSet<string>(GradeEngine.SecondRoundSubjects(x.Row.Result).Select(s => s.Key));
+                        var values = new List<string> { (i + 1).ToString(), x.Seat.ToString(), x.Row.Student.Name };
+                        values.AddRange(subjects.Select(d =>
+                        {
+                            var result = Grades.FindResult(x.Row.Result, d);
+                            return result != null && required.Contains(result.Subject.Key) ? "√" : "";
+                        }));
+                        return values.ToArray();
+                    })));
                 }
             });
 
@@ -383,7 +1073,7 @@ namespace Kontrol.Core
             {
                 var subjects = Grades.DisplaySubjects(grade, school);
                 column.Item().PaddingTop(10).Element(c => Table(c,
-                    new[] { ("المادة", 2.6f), ("مقيدون", 1f), ("غائب في الامتحان", 1.4f), ("حاضر", 1f), ("ناجح في الامتحان (18 فأكثر)", 1.8f), ("نسبة نجاح الامتحان", 1.5f) },
+                    new[] { ("المادة", 2.6f), ("مقيدون", 1f), ("غائب في الامتحان", 1.4f), ("حاضر", 1f), ("ناجح في الامتحان (30٪ فأكثر)", 1.8f), ("نسبة نجاح الامتحان", 1.5f) },
                     subjects.Select(subject =>
                     {
                         var exams = rows.Select(r => Grades.FindResult(r.Result, subject))
@@ -391,7 +1081,10 @@ namespace Kontrol.Core
                             .Select(s => (period == Period.MidYear ? s.First : s.Second).Exam).ToList();
                         var absent = exams.Count(e => e.IsAbsent);
                         var present = exams.Count(e => e.IsNumber);
-                        var passed = exams.Count(e => e.IsNumber && e.Value >= GradeEngine.FinalExamMinimum);
+                        // بوابة الامتحان: 30% من درجة الامتحان (60% من النهاية العظمى الفعلية للمادة)
+                        var passed = rows.Select(r => Grades.FindResult(r.Result, subject))
+                            .Count(s2 => s2 != null && (period == Period.MidYear ? s2.First : s2.Second).Exam.IsNumber
+                                && (period == Period.MidYear ? s2.First : s2.Second).Exam.Value >= s2.Subject.MaxTotal * 0.18m);
                         return new[]
                         {
                             subject.Name, rows.Count.ToString(), absent.ToString(), present.ToString(), passed.ToString(),
@@ -461,6 +1154,1006 @@ namespace Kontrol.Core
                         })));
                 }
                 NamedSignatures(column, school);
+            });
+        /// <summary>
+        /// إحصاء مستويات المواد كما في "احصاء مواد نصف/اخر" بالإكسل: ملخص الصف (مقيدون/حاضرون/غائبون/
+        /// ناجحون) بنون وبنات، ثم لكل مادة عدد الحاضرين وتوزيع المستويات (يفوق التوقعات/يمتلك المهارات/
+        /// يحتاج دعم/لم يتقن/غ) مع النسب من الحاضرين، والدين والأنشطة بتصنيف اجتاز/لم يجتز/غ.
+        /// </summary>
+        public static IDocument SubjectLevels(SchoolInfo school, int grade, Period period, IReadOnlyList<ResultRow> rows, IReadOnlyList<SubjectConfig> configs = null) =>
+            Document(school, $"إحصاء مستويات المواد {PeriodName(period)} - {Grades.Name(grade)}", PageSizes.A4.Landscape(), column =>
+            {
+                string Pct(int n, int d) => d == 0 ? "—" : Percent(n * 100m / d);
+                string GenderCount(Func<ResultRow, bool> f, string gender) =>
+                    rows.Count(r => f(r) && (gender == "" || r.Student.Gender == gender)).ToString();
+                string GenderPct(Func<ResultRow, bool> f, string gender) =>
+                    Pct(rows.Count(r => f(r) && r.Student.Gender == gender),
+                        rows.Count(r => !r.Result.OverallAbsent && r.Student.Gender == gender));
+
+                column.Item().PaddingTop(10).Text("ملخص الصف").FontSize(13).Bold().FontColor(Primary);
+                column.Item().PaddingTop(6).Element(c => Table(c,
+                    new[] { ("البيان", 3.4f), ("بنون", 1.2f), ("بنات", 1.2f), ("جملة", 1.2f) },
+                    new[]
+                    {
+                        new[] { "مقيدون", GenderCount(r => true, "ذكر"), GenderCount(r => true, "أنثى"), rows.Count.ToString() },
+                        new[] { "حاضرون", GenderCount(r => !r.Result.OverallAbsent, "ذكر"), GenderCount(r => !r.Result.OverallAbsent, "أنثى"), rows.Count(r => !r.Result.OverallAbsent).ToString() },
+                        new[] { "غائبون", GenderCount(r => r.Result.OverallAbsent, "ذكر"), GenderCount(r => r.Result.OverallAbsent, "أنثى"), rows.Count(r => r.Result.OverallAbsent).ToString() },
+                        new[] { "ناجحون", GenderCount(r => r.Result.Outcome == Outcome.Passed, "ذكر"), GenderCount(r => r.Result.Outcome == Outcome.Passed, "أنثى"), rows.Count(r => r.Result.Outcome == Outcome.Passed).ToString() },
+                        new[] { "دور ثان / برنامج علاجي", GenderCount(r => r.Result.Outcome == Outcome.SecondRound || r.Result.Outcome == Outcome.Remedial, "ذكر"), GenderCount(r => r.Result.Outcome == Outcome.SecondRound || r.Result.Outcome == Outcome.Remedial, "أنثى"), rows.Count(r => r.Result.Outcome == Outcome.SecondRound || r.Result.Outcome == Outcome.Remedial).ToString() },
+                        new[] { "رصد غير مكتمل", GenderCount(r => r.Result.Outcome == Outcome.Incomplete, "ذكر"), GenderCount(r => r.Result.Outcome == Outcome.Incomplete, "أنثى"), rows.Count(r => r.Result.Outcome == Outcome.Incomplete).ToString() },
+                        new[] { "نسبة النجاح ٪", GenderPct(r => r.Result.Outcome == Outcome.Passed, "ذكر"), GenderPct(r => r.Result.Outcome == Outcome.Passed, "أنثى"), Pct(rows.Count(r => r.Result.Outcome == Outcome.Passed), rows.Count(r => !r.Result.OverallAbsent)) }
+                    }));
+
+                var stats = Results.CountSubjectLevels(grade, rows, school, configs);
+                var levelStats = stats.Where(s => !s.PassFail).ToList();
+                if (levelStats.Count > 0)
+                {
+                    column.Item().PaddingTop(14).Text("إحصاء مستويات المواد").FontSize(13).Bold().FontColor(Primary);
+                    column.Item().PaddingTop(6).Element(c => Table(c,
+                        new[]
+                        {
+                            ("المادة", 2.2f), ("عدد الحاضرين", 1.1f),
+                            ("يفوق التوقعات", 1.2f), ("٪", 0.8f),
+                            ("يمتلك المهارات", 1.2f), ("٪", 0.8f),
+                            ("يحتاج دعم", 1.1f), ("٪", 0.8f),
+                            ("لم يتقن", 1.1f), ("٪", 0.8f),
+                            ("غ", 0.8f), ("النسبة ٪ (يحتاج دعم فأعلى)", 1.5f)
+                        },
+                        levelStats.Select(s => new[]
+                        {
+                            s.Subject.Name, s.Present.ToString(),
+                            s.Exceeds.ToString(), Pct(s.Exceeds, s.Present),
+                            s.HasSkills.ToString(), Pct(s.HasSkills, s.Present),
+                            s.NeedsSupport.ToString(), Pct(s.NeedsSupport, s.Present),
+                            s.NotMastered.ToString(), Pct(s.NotMastered, s.Present),
+                            s.Absent.ToString(),
+                            Pct(s.Exceeds + s.HasSkills + s.NeedsSupport, s.Present)
+                        })));
+                }
+
+                var passFailStats = stats.Where(s => s.PassFail).ToList();
+                if (passFailStats.Count > 0)
+                {
+                    column.Item().PaddingTop(14).Text("الدين والأنشطة (اجتاز / لم يجتز)").FontSize(13).Bold().FontColor(Primary);
+                    column.Item().PaddingTop(6).Element(c => Table(c,
+                        new[]
+                        {
+                            ("المادة", 2.6f), ("عدد الحاضرين", 1.2f),
+                            ("اجتاز", 1.2f), ("٪", 0.9f),
+                            ("لم يجتز", 1.2f), ("٪", 0.9f), ("غ", 0.9f)
+                        },
+                        passFailStats.Select(s => new[]
+                        {
+                            s.Subject.Name, s.Present.ToString(),
+                            s.Passed.ToString(), Pct(s.Passed, s.Present),
+                            s.NotPassed.ToString(), Pct(s.NotPassed, s.Present),
+                            s.Absent.ToString()
+                        })));
+                }
+
+                column.Item().PaddingTop(10).Text(
+                    "ملاحظة: تصنيف المستويات من تقدير المادة في الشيت (ممتاز ← يفوق التوقعات، جيد جداً أو جيد ← يمتلك المهارات، " +
+                    "مقبول ← يحتاج دعم، دون المستوى ← لم يتقن)، والنسب محسوبة من عدد الحاضرين في كل مادة، " +
+                    "وتُستبعد المواد غير مكتملة الرصد من العدّ.").FontSize(9);
+                NamedSignatures(column, school);
+            });
+
+        // ================= سجلات الكنترول الـ27 (من ملفات إكسل الصفوف الستة) =================
+        // قوالب رسمية بنفس نصوص وتصميم أوراق الإكسل الأصلية. وضعان للطباعة:
+        // مفرغ (فارغة تُملأ وتُوقَّع يدوياً) وبالبيانات (تُملأ من بيانات أشخاص المدرسة وتوزيع الملاحظين المحفوظ).
+
+        /// <summary>بيانات سجل كنترول عند الطباعة: المدرسة والفترة ووضع التعبئة وما يلزم التعبئة من التلاميذ واللجان والملاحظين.</summary>
+        private sealed class RegData
+        {
+            public SchoolInfo School;
+            public Period Period;
+            public bool Filled;
+            public IReadOnlyList<Student> Students;
+            public IReadOnlyList<(int Committee, int From, int To, int Count)> Ranges;
+            public IReadOnlyDictionary<int, string[]> Assignment;
+        }
+
+        private static string ExamName(Period p) => p switch
+        {
+            Period.MidYear => "امتحان نصف العام",
+            Period.SecondRound => "امتحان الدور الثاني",
+            _ => "امتحان آخر العام"
+        };
+
+        private static IDocument RegisterDocument(SchoolInfo school, Action<ColumnDescriptor> content, bool landscape = false)
+        {
+            Setup();
+            return QuestPDF.Fluent.Document.Create(doc => doc.Page(page =>
+            {
+                page.Size(landscape ? PageSizes.A4.Landscape() : PageSizes.A4);
+                page.Margin(24f);
+                page.ContentFromRightToLeft();
+                page.DefaultTextStyle(t => t.FontFamily(Font).FontSize(11));
+                page.Content().Column(content);
+                page.Footer().BorderTop(1).BorderColor(Primary).PaddingTop(4).Row(row =>
+                {
+                    row.RelativeItem().Text(Branding.Credit).FontSize(8).FontColor(Colors.Grey.Darken2);
+                    row.ConstantItem(90).Text(t =>
+                    {
+                        t.DefaultTextStyle(s => s.FontSize(8));
+                        t.Span("صفحة ");
+                        t.CurrentPageNumber();
+                        t.Span(" من ");
+                        t.TotalPages();
+                    });
+                });
+            }));
+        }
+
+        /// <summary>ترويسة نموذج: محافظة/إدارة/مدرسة يميناً، والعنوان وسطاً، وتحته نوع الامتحان والعام الدراسي — كما في أوراق الإكسل.</summary>
+        private static void RegFormHeader(ColumnDescriptor column, SchoolInfo school, Period period, string title)
+        {
+            column.Item().Row(row =>
+            {
+                row.RelativeItem().Column(c =>
+                {
+                    c.Item().Text("محافظة " + school.Governorate);
+                    c.Item().Text("إدارة " + school.Administration);
+                    c.Item().Text("مدرسة " + school.School);
+                });
+                row.RelativeItem(2).AlignCenter().AlignMiddle().Text(title).FontSize(16).Bold();
+                row.RelativeItem();
+            });
+            column.Item().PaddingTop(4).AlignCenter().Text(ExamName(period)).FontSize(13).Bold();
+            column.Item().AlignCenter().Text("العام الدراسي " + school.Year + "م");
+            column.Item().PaddingTop(12);
+        }
+
+        /// <summary>ترويسة مصغّرة للملصقات: بيانات المدرسة يميناً ونوع الامتحان والعام وسطاً.</summary>
+        private static void RegMiniHeader(ColumnDescriptor column, SchoolInfo school, Period period)
+        {
+            column.Item().Row(row =>
+            {
+                row.RelativeItem().Column(c =>
+                {
+                    c.Item().Text("محافظة " + school.Governorate).FontSize(10);
+                    c.Item().Text("إدارة " + school.Administration).FontSize(10);
+                    c.Item().Text("مدرسة " + school.School).FontSize(10);
+                });
+                row.RelativeItem(2).AlignCenter().AlignMiddle().Column(c =>
+                {
+                    c.Item().AlignCenter().Text(ExamName(period)).FontSize(13).Bold();
+                    c.Item().AlignCenter().Text("العام الدراسي " + school.Year + "م").FontSize(10);
+                });
+                row.RelativeItem();
+            });
+        }
+
+        private static void RegText(ColumnDescriptor column, string text, float size = 12f, bool bold = false)
+        {
+            var t = column.Item().PaddingBottom(6).Text(text).FontSize(size);
+            if (bold) t.Bold();
+        }
+
+        /// <summary>صف حقول تُملأ يدوياً (اليوم : ...... التاريخ : ...) بعروض متساوية أو محددة.</summary>
+        private static void RegFields(ColumnDescriptor column, params string[] fields)
+        {
+            column.Item().PaddingBottom(8).Row(row =>
+            {
+                foreach (var f in fields) row.RelativeItem().Text(f);
+            });
+        }
+
+        private static void RegFields(ColumnDescriptor column, (string Text, float Width)[] fields)
+        {
+            column.Item().PaddingBottom(8).Row(row =>
+            {
+                foreach (var f in fields) row.RelativeItem(f.Width).Text(f.Text);
+            });
+        }
+
+        private static IContainer RegHeadCell(IContainer c) =>
+            c.Border(0.6f).BorderColor(Colors.Black).Background("#D9D9D9").Padding(4).AlignCenter().AlignMiddle();
+
+        private static IContainer RegCell(IContainer c, float vPad, float fixedHeight = 0f)
+        {
+            var box = c.Border(0.5f).BorderColor(Colors.Black).Background("#FFFFFF")
+                .PaddingTop(vPad).PaddingBottom(vPad).PaddingLeft(4).PaddingRight(4);
+            if (fixedHeight > 0) box = box.Height(fixedHeight);
+            return box.AlignCenter().AlignMiddle();
+        }
+
+        /// <summary>جدول سجل: ترويسات قد تمتد صفين بدمج أعمدة وصفوف (الخلايا الفاضية تحت الرأس المدمج تختفي)، وصفوف نصوص (غالباً فارغة مرقّمة).
+        /// fixedRowHeight يجعل كل صفوف الجسم بارتفاع واحد ثابت مهما قلّ النص أو طال.</summary>
+        private static void RegTable(IContainer container, float[] widths, (string Text, int Span, int RowSpan)[][] heads, IEnumerable<string[]> rows, float vPad = 5f, float fontSize = 0f, float fixedRowHeight = 0f)
+        {
+            container.Table(table =>
+            {
+                table.ColumnsDefinition(d => { foreach (var w in widths) d.RelativeColumn(w); });
+                table.Header(h =>
+                {
+                    foreach (var head in heads)
+                        foreach (var cell in head)
+                        {
+                            var target = h.Cell();
+                            if (cell.Span > 1) target = target.ColumnSpan((uint)cell.Span);
+                            if (cell.RowSpan > 1) target = target.RowSpan((uint)cell.RowSpan);
+                            target.Element(RegHeadCell).Text(cell.Text).Bold();
+                        }
+                });
+                foreach (var row in rows)
+                    for (var i = 0; i < widths.Length; i++)
+                    {
+                        var t = table.Cell().Element(c => RegCell(c, vPad, fixedRowHeight)).Text(i < row.Length ? row[i] : "");
+                        if (fontSize > 0) t.FontSize(fontSize);
+                    }
+            });
+        }
+
+        /// <summary>صفوف فارغة مرقّمة في عمود «م» (أو بلا ترقيم عند numberCol سالب).</summary>
+        private static IEnumerable<string[]> RegBlankRows(int count, int cols, int start = 1, int numberCol = 0)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                var row = new string[cols];
+                for (var j = 0; j < cols; j++) row[j] = "";
+                if (numberCol >= 0 && numberCol < cols) row[numberCol] = (start + i).ToString();
+                yield return row;
+            }
+        }
+
+        /// <summary>صفوف مرقّمة بعمود أسماء يُملأ من قائمة عند الطباعة بالبيانات.</summary>
+        private static IEnumerable<string[]> RegNamedRows(int count, int cols, int nameCol, IReadOnlyList<string> names, bool filled)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                var row = new string[cols];
+                for (var j = 0; j < cols; j++) row[j] = "";
+                row[0] = (i + 1).ToString();
+                if (filled && names != null && nameCol >= 0 && nameCol < cols && i < names.Count) row[nameCol] = names[i];
+                yield return row;
+            }
+        }
+
+        /// <summary>نموذج سجل قصير كامل لا ينقسم بين صفحتين (للنماذج التي تتسع لها صفحة).</summary>
+        private static void RegForm(ColumnDescriptor column, Action<ColumnDescriptor> form) =>
+            column.Item().ShowEntire().Column(form);
+
+        /// <summary>اسم صاحب التوقيع من بيانات المدرسة عند الطباعة بالبيانات، أو فارغاً للنقاط.</summary>
+        private static string SignName(RegData d, string title)
+        {
+            if (!d.Filled) return "";
+            return title switch
+            {
+                "رئيس الكنترول" => d.School.ControlHead,
+                "رئيس اللجان" => d.School.CommitteesHead,
+                _ => ""
+            };
+        }
+
+        /// <summary>خطوط «اللجنة :» المرقّمة؛ تُملأ بأسماء أعضاء الكنترول عند الطباعة بالبيانات.</summary>
+        private static void RegCommittee(ColumnDescriptor column, RegData d, int count = 3, string heading = "اللجنة :")
+        {
+            if (heading != "") column.Item().PaddingBottom(4).Text(heading).Bold();
+            var members = d.School.ControlMemberList();
+            for (var i = 1; i <= count; i++)
+            {
+                var name = d.Filled && i - 1 < members.Count ? members[i - 1] : "...............................................";
+                column.Item().PaddingBottom(7).Text("-" + i + "  " + name);
+            }
+        }
+
+        /// <summary>توقيعات أسفل النموذج: العنوان فوق خط التوقيع (أو الاسم من بيانات المدرسة عند التعبئة)، من اليمين لليسار كما في إكسل.</summary>
+        private static void RegSignatures(ColumnDescriptor column, RegData d, params string[] titles)
+        {
+            column.Item().PaddingTop(20).Row(row =>
+            {
+                foreach (var title in titles)
+                {
+                    var name = SignName(d, title);
+                    row.RelativeItem().Column(c =>
+                    {
+                        c.Item().AlignCenter().Text(title).Bold();
+                        c.Item().AlignCenter().PaddingTop(12).Text(name != "" ? name : "....................");
+                    });
+                }
+            });
+        }
+
+        /// <summary>سجل الكنترول رقم <paramref name="number"/> (1..27) من فهرس «سجلات الكنترول» في ملفات إكسل الصفوف الستة.
+        /// filled=false: قالب مفرغ يُملأ يدوياً. filled=true: يُملأ من بيانات أشخاص المدرسة وتوزيع الملاحظين واللجان المحفوظ.</summary>
+        public static IDocument ControlRegister(SchoolInfo school, Period period, int number, bool filled = false,
+            IReadOnlyList<Student> students = null,
+            IReadOnlyList<(int Committee, int From, int To, int Count)> committeeRanges = null,
+            IReadOnlyDictionary<int, string[]> observerAssignment = null)
+        {
+            var d = new RegData { School = school, Period = period, Filled = filled, Students = students, Ranges = committeeRanges, Assignment = observerAssignment };
+            return number switch
+            {
+                1 => RegCommitteeFormation(d),
+                2 => RegCommitteeObservers(d),
+                3 => RegWorkPlan(d),
+                4 => RegSecurityOfficer(d),
+                5 => RegSecurityInstructions(d),
+                6 => RegConductInstructions(d),
+                7 => RegBarriersDeclaration(d),
+                8 => RegAnswerSortingMinutes(d),
+                9 => RegSecondedTeachers(d),
+                10 => RegSecondedBarriers(d),
+                11 => RegSecondedAttendance(d),
+                12 => RegExamNumbers(d),
+                13 => RegAbsenceForm(d),
+                14 => RegDailyAbsence(d),
+                15 => RegControlRoomMinutes(d),
+                16 => RegQuestionsRoomMinutes(d),
+                17 => RegEnvelopeMinutes(d),
+                18 => RegModelAnswerMinutes(d),
+                19 => RegReceiptMinutes(d),
+                20 => RegObservationDistribution(d),
+                21 => RegCorrectionDistribution(d),
+                22 => RegBellTimes(d),
+                23 => RegExtraPapersMinutes(d),
+                24 => RegTenPercentReview(d),
+                25 => RegCommitteesGuide(d),
+                26 => RegCurriculumEndDeclaration(d),
+                27 => RegControlCovers(d),
+                _ => throw new ArgumentOutOfRangeException(nameof(number))
+            };
+        }
+
+        // 1) محضر تشكيل لجنة النظام والمراقبة — مضغوط ليدخل كاملاً في صفحة واحدة بالتوقيعات
+        private static IDocument RegCommitteeFormation(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                var school = d.School;
+                RegFormHeader(column, school, d.Period, "تشكيل لجنة النظام والمراقبة");
+                RegText(column, "إنه في يوم ........................ الموافق :  /  /  20 م قد تم تكليف لجنة الكنترول على النحو التالي :", size: 11.5f);
+                RegTable(column.Item(), new float[] { 1, 3.2f, 2, 2.6f, 2 },
+                    new[] { new[] { ("م", 1, 1), ("الاسم", 1, 1), ("الوظيفة", 1, 1), ("العمل المكلف به", 1, 1), ("التوقيع", 1, 1) } },
+                    RegNamedRows(15, 5, 1, school.ControlMemberList(), d.Filled), vPad: 2.5f);
+                column.Item().PaddingTop(8);
+                RegText(column, "وعلى اللجنة مراعاة الآتي :-", size: 11.5f, bold: true);
+                var duties = new[]
+                {
+                    "الدقة التامة فى مراجعة أسماء الطلبة وبياناتهم الإدارية من واقع الكشوف",
+                    "الدقة التامة فى رصد الدرجات لكل طالب والتأكد من الدرجة هى درجته الحقيقية",
+                    "تجهيز أوراق الاجابة للسادة معاونى اللجان لتسليمهم للسادة المراقبين قبل بدأ اللجنة",
+                    "تسليم أوراق الاجابة بعد نهاية فترة الامتحان والتأكد من أن جميع البيانات كاملة",
+                    "تسليم الاوراق للمدرسين الاوائل للتصحيح بالعدد بعد التوقيع",
+                    "مراجعة الدرجات قبل الرصد والتأكد من أن جميع الجزئيات مصححة وسليمة",
+                    "رصد درجات كل مادة أول بأول ومراجعتها",
+                    "المراجعة الرأسية والأفقية مع مراعاة قانون الرفع",
+                    "استخراج النتيجة وتسليم صورة لشئون الطلبة وإعلانها"
+                };
+                for (var i = 0; i < duties.Length; i++)
+                    column.Item().PaddingBottom(2).Text((i + 1) + ". " + duties[i]).FontSize(11);
+                RegText(column, "وقد قامت اللجنة بالتصديق على ذلك .", size: 11.5f);
+                RegSignatures(column, d, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 2) تعيين مراقبي اللجان
+        private static IDocument RegCommitteeObservers(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                RegFormHeader(column, d.School, d.Period, "تعيين مراقبي اللجان");
+                RegText(column, "إنه في يوم ........................ الموافق :  /  /  20 م قد تم تكليف كل من السادة الآتية أسماؤهم كمراقبي أدوار اللجان :");
+                RegTable(column.Item(), new float[] { 1, 3.2f, 2, 2.6f, 2 },
+                    new[] { new[] { ("م", 1, 1), ("الاسم", 1, 1), ("الوظيفة", 1, 1), ("العمل المكلف به", 1, 1), ("التوقيع", 1, 1) } },
+                    RegNamedRows(10, 5, 1, d.School.ControlMemberList(), d.Filled));
+                column.Item().PaddingTop(10);
+                RegText(column, "مهام مراقبي اللجان :-", bold: true);
+                var duties = new[]
+                {
+                    "التأكد من سلامة بيانات التلاميذ و جلوس كل طالب في مكانه وهدوء اللجنة من أول يوم في الامتحانات .",
+                    "استلام أوراق الإجابة قبل الامتحان بمدة ربع ساعة .",
+                    "الالتزام في الدور الذى تشرف عليه .",
+                    "بعد انتهاء اللجنة في سلام ... عليك باستلام الأوراق و ترتيبها في كل لجنة و تسلمها بنفسك .",
+                    "يداً بيد لحجرة النظام والمراقبة وعدم المغادرة إلا بعد التأكد من سلامة جميع الأوراق .",
+                    "توقيع الملاحظين على بيانات التلاميذ واستمارة الغياب ."
+                };
+                for (var i = 0; i < duties.Length; i++) RegText(column, (i + 1) + ". " + duties[i]);
+                RegSignatures(column, d, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 3) توزيع خطة العمل داخل الكنترول — كل صفوف عمود «العمل» بارتفاع واحد ثابت مهما قلّ النص أو طال
+        private static IDocument RegWorkPlan(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                RegFormHeader(column, d.School, d.Period, "توزيع خطة العمل داخل الكنترول");
+                var works = new[]
+                {
+                    "فرز أوراق الإجابة وختمها .",
+                    "عد أوراق الإجابة ووضعها فى مظاريف الإجابة .",
+                    "تسليم أوراق الإجابة للمراقبين .",
+                    "تسجيل الغياب فى اللجان وتوزيع استمارات الغياب فى اللجان .",
+                    "استلام أوراق الإجابة من المراقبين والتأكد من سلامة الأوراق واستمارات الغياب وإمضاءات الملاحظين عليها .",
+                    "دق السرى على أوراق الإجابة",
+                    "تسليم أوراق الإجابة إلى لجنة التصحيح و استلامها بعد التصحيح .",
+                    "رصد الدرجات فى الشيت كنترول .",
+                    "كتابة الشيت الورقى .",
+                    "مراجعة رصد الدرجات ."
+                };
+                var members = d.School.ControlMemberList();
+                var rows = works.Select((t, i) => new[]
+                {
+                    (i + 1).ToString(), t,
+                    d.Filled && members.Count > 0 ? members[i % members.Count] : "",
+                    ""
+                });
+                RegTable(column.Item(), new float[] { 1, 5.2f, 2.6f, 2 },
+                    new[] { new[] { ("م", 1, 1), ("العمل", 1, 1), ("القائم بالعمل", 1, 1), ("التوقيع", 1, 1) } },
+                    rows, vPad: 2f, fontSize: 10.5f, fixedRowHeight: 54f);
+                RegSignatures(column, d, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 4) تعيين مسئول الأمن
+        private static IDocument RegSecurityOfficer(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                RegFormHeader(column, d.School, d.Period, "تعيين مسئول الأمن");
+                RegText(column, "إنه في يوم ........................ الموافق :  /  /  20 م قد تم تكليف كل من السادة الآتية أسماؤهم كمسئول أمن للجنة :");
+                var rows = new[]
+                {
+                    new[] { "1", d.Filled ? d.School.SecurityOfficer : "", "" },
+                    new[] { "2", "", "" }
+                };
+                RegTable(column.Item(), new float[] { 1, 4.2f, 2.4f },
+                    new[] { new[] { ("م", 1, 1), ("الاسم", 1, 1), ("التوقيع", 1, 1) } },
+                    rows);
+                column.Item().PaddingTop(10);
+                RegText(column, "مهام مسئول الأمن :-", bold: true);
+                RegText(column, "الالتزام بتعليمات أمن الامتحانات وعدم السماح بخروج أحد العاملين باللجنة أثناء أعمال الامتحانات إلا بعد موافقة رئيس اللجان وهيئة الكنترول للتأكد من أن جميع الأعمال المكلفين بها قد تم انجازها .");
+                RegSignatures(column, d, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 5) تعليمات أمن اللجنة
+        private static IDocument RegSecurityInstructions(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                RegFormHeader(column, d.School, d.Period, "تعليمات أمن اللجنة");
+                var items = new[]
+                {
+                    "أثناء تأدية الامتحان لا يسمح لأي شخص دخول اللجنة سوى :\n* السيد المحافظ\n* السيد وكيل أول الوزارة .\n* السيد مدير عام الإدارة التعليمية .\n* السادة متابعي المديرية و الإدارة التعليمية .",
+                    "إثبات ساعة دخول وخروج الزوار وإثبات رقم البطاقة والوظيفة .",
+                    "أي حالة تخالف ذلك يجب الرجوع إلى السيد رئيس اللجنة للتصرف .",
+                    "عدم مغادرة جميع العاملين باللجنة أو الطلاب إلا بعد انتهاء وقت الامتحان و التصحيح للمواد وتسليم المظاريف .",
+                    "توفير الهدوء اللازم لحسن سير الامتحان أثناء الفسحة .",
+                    "عدم التدخين طبقاً للقرار الوزاري الخاص بذلك أو شرب المشروبات أو تناول الأطعمة داخل اللجنة .",
+                    "فحص الحقائب واللفائف قبل دخول اللجنة .",
+                    "الأمانات الشخصية توضع في مكتب الأمن خارج اللجنة .",
+                    "عدم انصراف أعضاء الأمن إلا بعد خروج أوراق الإجابة من اللجنة .",
+                    "عدم استخدام التليفون المحمول في اللجنة .",
+                    "مراجعة التوصيلات الكهربائية قبل مغادرة اللجنة على أن يراعى أنه تتوفر بها الشروط الفنية ."
+                };
+                RegTable(column.Item(), new float[] { 1, 9.4f },
+                    new[] { new[] { ("م", 1, 1), ("التعليمات", 1, 1) } },
+                    items.Select((t, i) => new[] { (i + 1).ToString(), t }));
+                RegSignatures(column, d, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 6) تعليمات سير الامتحانات + توقيعات بالعلم بها
+        private static IDocument RegConductInstructions(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                RegForm(column, form =>
+                {
+                    RegFormHeader(form, d.School, d.Period, "تعليمات سير الامتحانات");
+                    var items = new[]
+                    {
+                        "الالتزام التام بالحضور قبل بدء الامتحان بزمن كاف لإعداد ترتيب اللجان والتلاميذ في الأماكن المخصصة لجلوسهم باللجان .",
+                        "التأكد من أن كل تلميذ يجلس في مكانه المخصص له وبهدوء .",
+                        "التأكد من أن أوراق الإجابة مطابقة لأسماء التلاميذ ومستوفاة حسب بيانات كل تلميذ .",
+                        "تسليم أوراق الإجابة في الوقت المخصص والتوقيع على صحة بيانات التلميذ بحيث يكون الاسم ثلاثياً وعدم توقيع ملاحظ لآخر تجنبا للمسؤولية .",
+                        "أن يكتب التلميذ بقلم أزرق حتى لا يتعرض الطالب للجنة خاصة في التصحيح .",
+                        "التوقيع على استمارة الغياب والتأكد منه و إبلاغ رئيس الدور و رئيس اللجنة لعمل اللازم .",
+                        "عدم الوقوف بجانب التلاميذ أثناء سير الامتحان .",
+                        "ممنوع استعمال أساليب الإرهاب والقسوة للتلاميذ أثناء سير الامتحانات والعمل على راحتهم .",
+                        "ممنوع تناول الأطعمة أو المشروبات أثناء تأدية الامتحانات وأي من أعمالها أو قراءة الصحف أو المجلات أو استخدام المحمول .",
+                        "عدم قراءة ورقة الأسئلة إلا بحضور المدرس الأول للمادة إذا كان هناك شيء يستدعى الأمر ذلك",
+                        "بث روح الاطمئنان بين الطلاب وأن يكون الامتحان في جو نظيف وهادئ .",
+                        "بعد انتهاء الوقت المناسب لكل مادة تجمع الأوراق وتسلسل و تسلم لمراقب الدور لتسليمها للجنة النظام و المراقبة ."
+                    };
+                    RegTable(form.Item(), new float[] { 1, 9.4f },
+                        new[] { new[] { ("م", 1, 1), ("التعليمات", 1, 1) } },
+                        items.Select((t, i) => new[] { (i + 1).ToString(), t }));
+                    RegSignatures(form, d, "رئيس الكنترول", "رئيس اللجان");
+                });
+                column.Item().PageBreak();
+                RegForm(column, form =>
+                {
+                    RegFormHeader(form, d.School, d.Period, "توقيعات بالعلم بتعليمات سير الامتحانات");
+                    var people = d.School.ControlMemberList().Concat(d.School.ObserverList()).ToList();
+                    RegTable(form.Item(), new float[] { 1, 3.1f, 2, 1, 3.1f, 2 },
+                        new[] { new[] { ("م", 1, 1), ("الاسم", 1, 1), ("التوقيع", 1, 1), ("م", 1, 1), ("الاسم", 1, 1), ("التوقيع", 1, 1) } },
+                        Enumerable.Range(0, 20).Select(i => new[]
+                        {
+                            (i + 1).ToString(), d.Filled && i < people.Count ? people[i] : "", "",
+                            (i + 21).ToString(), d.Filled && i + 20 < people.Count ? people[i + 20] : "", ""
+                        }));
+                    RegSignatures(form, d, "رئيس الكنترول", "رئيس اللجان");
+                });
+            });
+
+        // 7) إقرار موانع الامتحانات (+ جدول درجات القرابة كما في الورقة) — نموذج طويل يسمح بتقسيم الجدول
+        private static IDocument RegBarriersDeclaration(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                RegFormHeader(column, d.School, d.Period, "إقرار موانع الامتحانات");
+                RegText(column, "أقر أنا الموقع أدناه بأن هذا إقرار مني بوجود موانع للامتحانات من عدمه :");
+                RegTable(column.Item(), new float[] { 1, 3, 1.2f, 1.6f, 2, 1.2f, 2 },
+                    new[]
+                    {
+                        new[] { ("م", 1, 2), ("الاسم", 1, 2), ("المانع", 2, 1), ("اسم التلميذ", 1, 2), ("الصف", 1, 2), ("التوقيع", 1, 2) },
+                        new[] { ("يوجد", 1, 1), ("لا يوجد", 1, 1) }
+                    },
+                    RegNamedRows(25, 7, 1, d.School.ControlMemberList(), d.Filled), vPad: 3f);
+                RegSignatures(column, d, "رئيس الكنترول", "رئيس اللجان");
+                column.Item().PaddingTop(16);
+                RegFormHeader(column, d.School, d.Period, "درجات القرابة");
+                var kinship = new[]
+                {
+                    new[] { "الأولى", "الأب" }, new[] { "", "الأم" }, new[] { "", "الابن" }, new[] { "", "الابنة" },
+                    new[] { "الثانية", "الجد" }, new[] { "", "الجدة" }, new[] { "", "الحفيد" }, new[] { "", "الحفيدة" },
+                    new[] { "", "الأخ" }, new[] { "", "الأخت" },
+                    new[] { "الثالثة", "الأعمام" }, new[] { "", "العمات" }, new[] { "", "الأخوال" }, new[] { "", "الخالات" },
+                    new[] { "", "أولاد الأخ" }, new[] { "", "أولاد الأخت" },
+                    new[] { "الرابعة", "أبناء الأعمام" }, new[] { "", "أبناء الأخوال" }
+                };
+                RegTable(column.Item(), new float[] { 2.4f, 3.4f },
+                    new[] { new[] { ("درجة القرابة", 1, 1), ("صلة القرابة", 1, 1) } },
+                    kinship);
+                RegSignatures(column, d, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 8) محضر فرز أوراق الإجابة
+        private static IDocument RegAnswerSortingMinutes(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                RegFormHeader(column, d.School, d.Period, "محضر فرز أوراق الإجابة");
+                RegText(column, "إنه في يوم ........................ الموافق :  /  /  20 م قد تم تشكيل لجنة من السادة الإداريين لفرز أوراق الإجابة للصفوف الرابع والخامس والسادس والتأكد من صحة الأوراق ومدى مناسبتها للإجابة");
+                RegTable(column.Item(), new float[] { 1, 4.2f, 2.4f },
+                    new[] { new[] { ("م", 1, 1), ("الاسم", 1, 1), ("التوقيع", 1, 1) } },
+                    RegNamedRows(5, 3, 1, d.School.ControlMemberList(), d.Filled));
+                RegSignatures(column, d, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 9) كشف المنتدبين من خارج المدرسة
+        private static IDocument RegSecondedTeachers(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                RegFormHeader(column, d.School, d.Period, "كشف بأسماء المنتدبين من خارج المدرسة");
+                RegTable(column.Item(), new float[] { 1, 3.4f, 1, 3.4f },
+                    new[] { new[] { ("م", 1, 1), ("الاسم", 1, 1), ("م", 1, 1), ("الاسم", 1, 1) } },
+                    Enumerable.Range(0, 15).Select(i => new[] { (i + 1).ToString(), "", (i + 16).ToString(), "" }),
+                    vPad: 7f);
+                RegSignatures(column, d, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 10) إقرار موانع المنتدبين — 20 اسماً والرؤوس المفردة مدمجة عمودياً مع الخلايا الفارغة تحتها
+        private static IDocument RegSecondedBarriers(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                RegFormHeader(column, d.School, d.Period, "إقرار موانع الامتحانات للسادة المنتدبين");
+                RegText(column, "أقر أنا الموقع أدناه بأن هذا إقرار مني بوجود موانع للامتحانات من عدمه :");
+                RegTable(column.Item(), new float[] { 1, 3, 1.2f, 1.6f, 2, 1.2f, 2 },
+                    new[]
+                    {
+                        new[] { ("م", 1, 2), ("الاسم", 1, 2), ("المانع", 2, 1), ("اسم التلميذ", 1, 2), ("الصف", 1, 2), ("التوقيع", 1, 2) },
+                        new[] { ("يوجد", 1, 1), ("لا يوجد", 1, 1) }
+                    },
+                    RegBlankRows(20, 7));
+                RegSignatures(column, d, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 11) كشف حضور وانصراف المنتدبين (أفقي) — 10 أسماء، والرؤوس مدمجة عمودياً (م والاسم والأيام)
+        private static IDocument RegSecondedAttendance(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                RegFormHeader(column, d.School, d.Period, "كشف حضور وانصراف السادة المنتدبين");
+                var widths = new float[] { 1, 3.4f, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
+                var days = new[] { "السبت", "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس" };
+                var head1 = new List<(string, int, int)> { ("م", 1, 2), ("الاسم", 1, 2) };
+                var head2 = new List<(string, int, int)>();
+                foreach (var day in days)
+                {
+                    head1.Add((day, 2, 2));
+                    head2.Add(("حضور", 1, 1));
+                    head2.Add(("انصراف", 1, 1));
+                }
+                RegTable(column.Item(), widths, new[] { head1.ToArray(), head2.ToArray() },
+                    RegBlankRows(10, 14));
+                RegSignatures(column, d, "رئيس الكنترول", "رئيس اللجان");
+            }, landscape: true);
+
+        // 12) بيان أعداد التلاميذ المتقدمين للامتحان (لكل صف جدول) — خطوط مضغوطة لتدخل الجداول الستة في صفحة واحدة
+        private static IDocument RegExamNumbers(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                RegFormHeader(column, d.School, d.Period, "بيان بأعداد التلاميذ المتقدمين للامتحان");
+                for (var g = 1; g <= 6; g++)
+                {
+                    column.Item().PaddingBottom(2).Text("بيان بأعداد تلاميذ " + Grades.Name(g)).Bold().FontSize(11.5f);
+                    var boys = d.Filled && d.Students != null ? d.Students.Where(s => s.Grade == g && s.Gender == "ذكر").ToList() : new List<Student>();
+                    var girls = d.Filled && d.Students != null ? d.Students.Where(s => s.Grade == g && s.Gender == "أنثى").ToList() : new List<Student>();
+                    Func<List<Student>, string> muslim = list => d.Filled ? list.Count(s => !(s.Religion ?? "").Contains("مسيح")).ToString() : "";
+                    Func<List<Student>, string> christian = list => d.Filled ? list.Count(s => (s.Religion ?? "").Contains("مسيح")).ToString() : "";
+                    Func<List<Student>, string> total = list => d.Filled ? list.Count.ToString() : "";
+                    if (g == 1)
+                        RegTable(column.Item(), new float[] { 2, 1.4f, 1.4f, 1.4f, 1.4f },
+                            new[] { new[] { ("البيانات", 1, 1), ("مقيد", 1, 1), ("مستجد", 1, 1), ("مسلم", 1, 1), ("مسيحي", 1, 1) } },
+                            new[]
+                            {
+                                new[] { "بنون", total(boys), "", muslim(boys), christian(boys) },
+                                new[] { "بنات", total(girls), "", muslim(girls), christian(girls) },
+                                new[] { "جملة", d.Filled ? (boys.Count + girls.Count).ToString() : "", "", d.Filled ? (boys.Count(s => !(s.Religion ?? "").Contains("مسيح")) + girls.Count(s => !(s.Religion ?? "").Contains("مسيح"))).ToString() : "", d.Filled ? (boys.Count(s => (s.Religion ?? "").Contains("مسيح")) + girls.Count(s => (s.Religion ?? "").Contains("مسيح"))).ToString() : "" }
+                            }, vPad: 2f, fontSize: 9.5f);
+                    else
+                        RegTable(column.Item(), new float[] { 2, 1.4f, 1.4f, 1.4f, 1.4f, 1.4f },
+                            new[] { new[] { ("البيانات", 1, 1), ("مقيد", 1, 1), ("منقول", 1, 1), ("معيد", 1, 1), ("مسلم", 1, 1), ("مسيحي", 1, 1) } },
+                            new[]
+                            {
+                                new[] { "بنون", total(boys), "", "", muslim(boys), christian(boys) },
+                                new[] { "بنات", total(girls), "", "", muslim(girls), christian(girls) },
+                                new[] { "جملة", d.Filled ? (boys.Count + girls.Count).ToString() : "", "", "", d.Filled ? (boys.Count(s => !(s.Religion ?? "").Contains("مسيح")) + girls.Count(s => !(s.Religion ?? "").Contains("مسيح"))).ToString() : "", d.Filled ? (boys.Count(s => (s.Religion ?? "").Contains("مسيح")) + girls.Count(s => (s.Religion ?? "").Contains("مسيح"))).ToString() : "" }
+                            }, vPad: 2f, fontSize: 9.5f);
+                    column.Item().PaddingBottom(6);
+                }
+                RegSignatures(column, d, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 13) استمارة غياب (ثلاث استمارات في الصفحة، بين كل واحدة والتانية خط قصّ بمقص كما في الشيتات الجاهزة)
+        private static IDocument RegAbsenceForm(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                var supervisors = d.School.FloorSupervisorList();
+                for (var i = 1; i <= 3; i++)
+                {
+                    if (i > 1)
+                        column.Item().PaddingTop(8).PaddingBottom(4).Row(row =>
+                        {
+                            row.ConstantItem(24).Text("✂").FontSize(13).FontColor(Colors.Grey.Darken1);
+                            row.RelativeItem().Text(string.Concat(Enumerable.Repeat("– ", 72))).FontSize(10).FontColor(Colors.Grey.Darken1);
+                        });
+                    RegForm(column, form =>
+                    {
+                        RegFormHeader(form, d.School, d.Period, "استمارة غياب");
+                        RegFields(form, new[] { ("الاسم : ..........................................", 2.3f), ("رقم الجلوس : ........................", 1.7f) });
+                        RegFields(form, new[] { ("الصف : ...............................", 2f), ("المادة : .........................", 2f) });
+                        RegText(form, "التاريخ :  /  /  20 م");
+                        RegFields(form, new[] { ("الملاحظان :  1- ..........................................", 1.6f), ("2- ..........................................", 1.6f) });
+                        RegText(form, d.Filled && supervisors.Count > 0 ? "مراقب الدور : " + supervisors[0] : "مراقب الدور : ............................................");
+                    });
+                }
+            });
+
+        // 14) الغياب اليومي — بالتعبئة: ملاحظا كل لجنة من توزيع الملاحظين المحفوظ
+        private static IDocument RegDailyAbsence(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                RegFormHeader(column, d.School, d.Period, "الغياب اليومي");
+                RegFields(column, new[] { ("اليوم : .......................", 1.6f), ("التاريخ :  /  /  20 م", 1.6f) });
+                RegFields(column, new[] { ("الصف : .....................", 1.4f), ("المادة : .....................", 1.4f), ("الفترة : .....................", 1.4f) });
+                IEnumerable<string[]> rows;
+                if (d.Filled && d.Assignment != null && d.Assignment.Count > 0)
+                {
+                    var supervisors = d.School.FloorSupervisorList();
+                    rows = d.Assignment.OrderBy(kv => kv.Key).Select((kv, idx) => new[]
+                    {
+                        kv.Key.ToString(), "", "", "", "",
+                        string.Join(" - ", kv.Value.Where(x => x != "")),
+                        supervisors.Count > 0 ? supervisors[idx % supervisors.Count] : ""
+                    });
+                }
+                else rows = RegBlankRows(10, 7);
+                RegTable(column.Item(), new float[] { 1.2f, 1.2f, 1.2f, 3, 1.8f, 2, 2 },
+                    new[] { new[] { ("اللجنة", 1, 1), ("العدد", 1, 1), ("غائب", 1, 1), ("اسم التلميذ", 1, 1), ("رقم الجلوس", 1, 1), ("الملاحظان", 1, 1), ("مراقب الدور", 1, 1) } },
+                    rows, vPad: 12f);
+                RegSignatures(column, d, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 15) محضر فتح وغلق حجرة الكنترول — اللجنة 5 أعضاء، والنوبتجى ومسئول الأمن خارج عدّ اللجنة في الغلق
+        private static IDocument RegControlRoomMinutes(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                RegForm(column, form =>
+                {
+                    RegFormHeader(form, d.School, d.Period, "محضر فتح حجرة الكنترول");
+                    RegText(form, "إنه في يوم .................... الموافق  /  /  20 م وفي تمام الساعة ....... : .......");
+                    RegText(form, "تم فتح حجرة الكنترول ، ووجدنا الشمع عليها والأختام سليمة ، وتم ذلك بمعرفتنا نحن أعضاء لجنة الكنترول والمكونة من :");
+                    RegCommittee(form, d, 5);
+                    RegSignatures(form, d, "رئيس اللجان");
+                });
+                column.Item().PageBreak();
+                RegForm(column, form =>
+                {
+                    RegFormHeader(form, d.School, d.Period, "محضر غلق حجرة الكنترول");
+                    RegText(form, "إنه في يوم .................... الموافق  /  /  20 م وفي تمام الساعة ....... : .......");
+                    RegText(form, "تم غلق حجرة الكنترول ، و ختمها بالضاغط باسم السيد / ................................................");
+                    RegText(form, "وذلك بعد التأكد من سلامة غلق النوافذ وقطع التيار الكهربى وسلامة الأختام وسلمت الحجرة للنوبتجى");
+                    RegText(form, "بعد الغلق و التشميع بالشمع الأحمر و مضغوطة بالضاغط المذكور ،،،");
+                    RegCommittee(form, d, 5);
+                    RegFields(form,
+                        "النوبتجى المستلم : " + (d.Filled && d.School.NightGuard != "" ? d.School.NightGuard : ".............................."),
+                        "مسئول الأمن : " + (d.Filled && d.School.SecurityOfficer != "" ? d.School.SecurityOfficer : ".............................."));
+                    RegSignatures(form, d, "رئيس اللجان");
+                });
+            });
+
+        // 16) محضر فتح وغلق حجرة الأسئلة (نموذجان)
+        private static IDocument RegQuestionsRoomMinutes(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                RegForm(column, form =>
+                {
+                    RegFormHeader(form, d.School, d.Period, "محضر فتح حجرة الأسئلة");
+                    RegText(form, "إنه في يوم .................... الموافق  /  /  20 م وفي تمام الساعة ....... : .......");
+                    RegText(form, "تم فتح حجرة الأسئلة بعد التأكد من الغلق و الأختام");
+                    RegCommittee(form, d);
+                    RegSignatures(form, d, "رئيس اللجان");
+                });
+                column.Item().PageBreak();
+                RegForm(column, form =>
+                {
+                    RegFormHeader(form, d.School, d.Period, "محضر غلق حجرة الأسئلة");
+                    RegText(form, "إنه في يوم .................... الموافق  /  /  20 م وفي تمام الساعة ....... : .......");
+                    RegText(form, "تم غلق حجرة الأسئلة و تسليمها للعامل / .........................................");
+                    RegCommittee(form, d);
+                    RegSignatures(form, d, "رئيس اللجان");
+                });
+            });
+
+        // 17) محضر فتح مظروف الأسئلة (نموذجان في الورقة) — اللجنة 5 أعضاء
+        private static IDocument RegEnvelopeMinutes(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                for (var i = 1; i <= 2; i++)
+                {
+                    if (i > 1) column.Item().PaddingTop(26);
+                    RegForm(column, form =>
+                    {
+                        RegFormHeader(form, d.School, d.Period, "محضر فتح مظروف");
+                        RegText(form, "إنه في يوم .................... الموافق  /  /  20 م وفي تمام الساعة ....... : .......");
+                        RegText(form, "تم فتح مظروف مادة : ...................... الصف : ...................... الفترة : ......................");
+                        RegText(form, "ووجد عدد الأوراق كافٍ لعدد التلاميذ وهو ............ تلميذ و تلميذة و كان عدد الأوراق بالمظروف ............ ورقة");
+                        RegCommittee(form, d, 5);
+                        RegSignatures(form, d, "مراقب أول", "رئيس اللجان");
+                    });
+                }
+            });
+
+        // 18) محضر فتح نموذج الإجابة (نموذجان)
+        private static IDocument RegModelAnswerMinutes(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                for (var i = 1; i <= 2; i++)
+                {
+                    if (i > 1) column.Item().PaddingTop(26);
+                    RegForm(column, form =>
+                    {
+                        RegFormHeader(form, d.School, d.Period, "محضر فتح نموذج الإجابة");
+                        RegText(form, "إنه في يوم .................... الموافق  /  /  20 م وفي تمام الساعة ....... : .......");
+                        RegText(form, "تم فتح مظروف إجابة مادة : ...................... الصف : ......................");
+                        RegText(form, "ووجدت الأختام سليمة وتأكدنا أن النموذج للمادة المذكورة");
+                        RegText(form, "- وأن الإجابات مطابقة لأسئلة الامتحان والدرجات موزعة على كل جزئية من جزئيات السؤال لكل الأسئلة");
+                        RegText(form, "- وأن مجموعها على كل سؤال مطابق للتوزيع والمجموع الكلى مطابق للدرجة الكلية للمادة");
+                        RegText(form, "- ولا توجد أي أخطاء فى توزيع الدرجات أو أخطاء فى إجابات الأسئلة");
+                        RegSignatures(form, d, "المدرس الأول المسئول عن المادة", "رئيس اللجان");
+                    });
+                }
+            });
+
+        // 19) محضر استلام أوراق الإجابة للتصحيح (نموذجان)
+        private static IDocument RegReceiptMinutes(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                for (var i = 1; i <= 2; i++)
+                {
+                    if (i > 1) column.Item().PaddingTop(26);
+                    RegForm(column, form =>
+                    {
+                        RegFormHeader(form, d.School, d.Period, "محضر استلام أوراق الإجابة للتصحيح");
+                        RegText(form, "إنه في يوم .................... الموافق  /  /  20 م");
+                        RegText(form, "استلمت أنا / .............................. عدد ........ ورقة إجابة لمادة ........................ للصف ..............");
+                        RegText(form, "وتأكدت من سلامة الأوراق ولا توجد بها أى مشاكل من أى نوع وذلك حتى يتم تقدير درجات الأوراق ، وكذلك عمليات المراجعة ،،");
+                        RegText(form, "وأكون مسئول مسئولية كاملة عن إرجاعها وتسليمها إلى الكنترول مرة ثانية مصححة ومراجعة دون أى ضرر لأى ورقة ،،");
+                        RegText(form, "وأى ضرر أكون مسئول عنه بالاشتراك مع زملائى فى المادة والمشتركين فى عملية تقدير الدرجات .");
+                        RegSignatures(form, d, "المدرس الأول المسئول عن المادة", "عضو الكنترول المسلم", "رئيس اللجان");
+                    });
+                }
+            });
+
+        // 20) محضر توزيع الملاحظة — الرؤوس المفردة مدمجة عمودياً؛ وبالتعبئة: صف لكل ملاحظ من توزيع الملاحظين المحفوظ
+        private static IDocument RegObservationDistribution(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                RegFormHeader(column, d.School, d.Period, "توزيع الملاحظة");
+                RegFields(column, new[] { ("اليوم : .......................", 1.5f), ("التاريخ :  /  /  20 م", 1.5f) });
+                RegFields(column, new[] { ("الصف : .....................", 1.4f), ("المادة : .........................", 1.4f), ("الفترة : .....................", 1.4f) });
+                IEnumerable<string[]> rows;
+                if (d.Filled && d.Assignment != null && d.Assignment.Count > 0)
+                {
+                    var supervisors = d.School.FloorSupervisorList();
+                    var list = new List<string[]>();
+                    var idx = 0;
+                    foreach (var kv in d.Assignment.OrderBy(kv => kv.Key))
+                        foreach (var observer in kv.Value.Where(x => x != ""))
+                        {
+                            list.Add(new[]
+                            {
+                                kv.Key.ToString(), "", "", "", "", observer, "",
+                                supervisors.Count > 0 ? supervisors[idx % supervisors.Count] : ""
+                            });
+                            idx++;
+                        }
+                    rows = list;
+                }
+                else rows = RegBlankRows(10, 8);
+                RegTable(column.Item(), new float[] { 1.2f, 1.4f, 1.2f, 1.4f, 1.4f, 2.4f, 1.8f, 1.8f },
+                    new[]
+                    {
+                        new[] { ("اللجنة", 1, 2), ("الصف", 1, 2), ("العدد", 1, 2), ("أرقام الجلوس", 2, 1), ("اسم الملاحظ", 1, 2), ("التوقيع", 1, 2), ("المراقب", 1, 2) },
+                        new[] { ("من", 1, 1), ("إلى", 1, 1) }
+                    },
+                    rows, vPad: 12f);
+                column.Item().PaddingTop(10);
+                RegFields(column, new[] { ("الاحتياطي : الاسم ........................", 1.6f), ("التوقيع ........................", 1.4f) });
+                RegText(column, d.Filled && d.School.SecurityOfficer != "" ? "أمن اللجنة : " + d.School.SecurityOfficer : "أمن اللجنة : ........................");
+                RegSignatures(column, d, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 21) محضر توزيع التصحيح
+        private static IDocument RegCorrectionDistribution(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                RegFormHeader(column, d.School, d.Period, "محضر توزيع التصحيح");
+                RegFields(column, new[] { ("اليوم : .......................", 1.6f), ("التاريخ :  /  /  20 م", 1.6f) });
+                RegFields(column, "الصف : .....................", "المادة : .....................");
+                RegTable(column.Item(), new float[] { 1, 3, 2.6f, 1.8f, 2.2f },
+                    new[] { new[] { ("م", 1, 1), ("اسم المصحح", 1, 1), ("سؤال التصحيح", 1, 1), ("التوقيع", 1, 1), ("ملاحظات", 1, 1) } },
+                    RegBlankRows(15, 5));
+                column.Item().PaddingTop(10);
+                RegFields(column, "مجمع الدرجات : ........................", "مراجع المادة : ........................");
+                RegTable(column.Item(), new float[] { 2, 2, 2 },
+                    new[] { new[] { ("عدد الأوراق", 1, 1), ("المستلم", 1, 1), ("التوقيع", 1, 1) } },
+                    RegBlankRows(2, 3, numberCol: -1));
+                RegSignatures(column, d, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 22) مواعيد دق الجرس (نموذجان في الورقة)
+        private static IDocument RegBellTimes(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                for (var i = 1; i <= 2; i++)
+                {
+                    if (i > 1) column.Item().PageBreak();
+                    RegForm(column, form =>
+                    {
+                        RegFormHeader(form, d.School, d.Period, "مواعيد دق الجرس");
+                        RegFields(form, new[] { ("اليوم : .......................", 1.5f), ("التاريخ :  /  /  20 م", 1.5f) });
+                        RegFields(form, new[] { ("الصف : .....................", 1.4f), ("المادة : .........................", 1.4f), ("الفترة : .....................", 1.4f) });
+                        var rows = new[]
+                        {
+                            new[] { "", "", "دخول التلاميذ اللجان", "متواصل" },
+                            new[] { "", "", "توزيع اوراق الإجابة", "3دقات" },
+                            new[] { "", "", "توزيع اوراق الأسئلة", "دقتان" },
+                            new[] { "", "", "بدء زمن الإجابة", "دقة واحدة" },
+                            new[] { "", "", "نهاية زمن الإجابة و خروج التلاميذ من اللجان", "متواصل" }
+                        };
+                        RegTable(form.Item(), new float[] { 1.4f, 1.4f, 4.6f, 2 },
+                            new[]
+                            {
+                                new[] { ("الوقت", 2, 1), ("البيان", 1, 1), ("عدد الدقات", 1, 1) },
+                                new[] { ("الدقيقة", 1, 1), ("الساعة", 1, 1), ("", 1, 1), ("", 1, 1) }
+                            },
+                            rows, vPad: 7f);
+                        RegSignatures(form, d, "رئيس الكنترول", "رئيس اللجان");
+                    });
+                }
+            });
+
+        // 23) محضر الأوراق الزائدة بالمظاريف (ثلاثة نماذج في الورقة)
+        private static IDocument RegExtraPapersMinutes(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                for (var i = 1; i <= 3; i++)
+                {
+                    if (i > 1) column.Item().PaddingTop(26);
+                    RegForm(column, form =>
+                    {
+                        RegFormHeader(form, d.School, d.Period, "محضر بأوراق الأسئلة الزائدة بالمظاريف");
+                        RegFields(form, new[] { ("اليوم : .......................", 1.5f), ("التاريخ :  /  /  20 م", 1.5f) });
+                        RegFields(form, new[] { ("الصف : .....................", 1.4f), ("المادة : .........................", 1.4f), ("الفترة : .....................", 1.4f) });
+                        RegText(form, "تم فتح مظروف الأسئلة الخاص بالمادة المذكورة ووجد بعد عد الأوراق عدد ........ ورقة زائدة");
+                        RegSignatures(form, d, "رئيس الكنترول", "رئيس اللجان");
+                    });
+                }
+            });
+
+        // 24) محضر مراجعة نسبة 10٪ من أوراق الإجابة — الرؤوس المفردة مدمجة عمودياً مع الخلايا الفارغة تحتها
+        private static IDocument RegTenPercentReview(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                RegFormHeader(column, d.School, d.Period, "محضر مراجعة نسبة ال 10 ٪");
+                RegText(column, "إنه في يوم .............................. الموافق :  /  /  20 م");
+                RegText(column, "حضر السيد الأستاذ / .......................................... موجه مادة ..........................");
+                RegText(column, "وقد قام بفحص ومراجعة عينات عشوائية بنسبة 10 % من أوراق إجابة مادة / ..........................");
+                RegText(column, "للصف .......................... وتم فحص الأوراق الآتية : -");
+                RegFields(column, "مقيد : ..................", "حاضر : ..................", "غائب : ..................");
+                RegTable(column.Item(), new float[] { 1, 2, 1.8f, 1.8f, 1.8f, 1.8f, 2 },
+                    new[]
+                    {
+                        new[] { ("م", 1, 2), ("الرقم السري", 1, 2), ("قبل المراجعة", 2, 1), ("بعد المراجعة", 2, 1), ("ملاحظات", 1, 2) },
+                        new[] { ("الدرجة بالأرقام", 1, 1), ("الدرجة بالحروف", 1, 1), ("الدرجة بالأرقام", 1, 1), ("الدرجة بالحروف", 1, 1) }
+                    },
+                    RegBlankRows(15, 7));
+                RegText(column, "وقد أقر السيد الموجه بأن التصحيح سليم ومطابق للمواصفات والدرجات مطابقة للنموذج ولا توجد أخطاء");
+                RegFields(column, new[] { ("موجه المادة : الاسم / .......................................", 1.6f), ("التوقيع / .....................................", 1.4f) });
+                RegSignatures(column, d, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 25) دليل اللجان — بالتعبئة: النطاقات الفعلية من توزيع اللجان المنفّذ
+        private static IDocument RegCommitteesGuide(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                RegFormHeader(column, d.School, d.Period, "دليل اللجان");
+                IEnumerable<string[]> rows;
+                if (d.Filled && d.Ranges != null && d.Ranges.Count > 0)
+                    rows = d.Ranges.Take(20).Select((r, i) => new[]
+                    {
+                        (i + 1).ToString(), r.Committee.ToString(), r.From.ToString(), r.To.ToString(), r.Count.ToString(), ""
+                    });
+                else rows = RegBlankRows(20, 6);
+                RegTable(column.Item(), new float[] { 1, 2.2f, 2.2f, 2.2f, 1.6f, 3 },
+                    new[] { new[] { ("م", 1, 1), ("رقم اللجنة", 1, 1), ("من", 1, 1), ("إلى", 1, 1), ("العدد", 1, 1), ("ملاحظات", 1, 1) } },
+                    rows);
+                RegSignatures(column, d, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 26) إقرار الانتهاء من تدريس المناهج الدراسية — 20 اسماً
+        private static IDocument RegCurriculumEndDeclaration(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                RegFormHeader(column, d.School, d.Period, "إقرار الانتهاء من تدريس المناهج الدراسية");
+                RegText(column, "نقر نحن أعضاء هيئة التدريس بالمدرسة بأننا قد انتهينا من تدريس المناهج الدراسية قبل موعد الامتحانات");
+                RegTable(column.Item(), new float[] { 1, 3.6f, 2.6f, 2.2f },
+                    new[] { new[] { ("م", 1, 1), ("الاسم", 1, 1), ("مادة التدريس", 1, 1), ("التوقيع", 1, 1) } },
+                    RegBlankRows(20, 4));
+                RegText(column, "وهذا إقرار منا بذلك ،،،");
+                RegSignatures(column, d, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 27) أغلفة وملصقات الكنترول: ثلاثة أغلفة عامة + ملصق لجنة وملصق تفصيلي لكل صف كما في ملفات الصفوف الستة
+        private static IDocument RegControlCovers(RegData d) =>
+            RegisterDocument(d.School, column =>
+            {
+                var coverHeights = new float[] { 380f, 380f, 500f };
+                for (var i = 0; i < coverHeights.Length; i++)
+                {
+                    if (i > 0) column.Item().PageBreak();
+                    column.Item().ShowEntire().Border(1.5f).BorderColor(Colors.Black).Padding(18).Column(c =>
+                    {
+                        RegMiniHeader(c, d.School, d.Period);
+                        c.Item().PaddingTop(16).Border(0.8f).BorderColor(Colors.Black).Height(coverHeights[i]);
+                        RegSignatures(c, d, "رئيس الكنترول", "رئيس اللجان");
+                    });
+                }
+                for (var g = 1; g <= 6; g++)
+                {
+                    column.Item().PageBreak();
+                    column.Item().ShowEntire().Border(1.5f).BorderColor(Colors.Black).Padding(18).Column(c =>
+                    {
+                        RegMiniHeader(c, d.School, d.Period);
+                        c.Item().PaddingTop(22).AlignCenter().Text("لجنة رقم ( ........ )").FontSize(18).Bold();
+                        c.Item().PaddingTop(10).AlignCenter().Text(Grades.Name(g)).FontSize(15).Bold();
+                        RegSignatures(c, d, "رئيس الكنترول", "رئيس اللجان");
+                    });
+                    column.Item().PaddingTop(20);
+                    column.Item().ShowEntire().Border(1.5f).BorderColor(Colors.Black).Padding(18).Column(c =>
+                    {
+                        RegMiniHeader(c, d.School, d.Period);
+                        c.Item().PaddingTop(16).AlignCenter().Text("لجنة رقم ( ........ )").FontSize(16).Bold();
+                        c.Item().PaddingTop(12).AlignCenter().Text("عدد التلاميذ باللجنة : ........").FontSize(13);
+                        c.Item().AlignCenter().Text("أرقام الجلوس من ....... إلى .......").FontSize(13);
+                        c.Item().PaddingTop(6).AlignCenter().Text("مسلم : ........    مسيحي : ........    دمج : ........").FontSize(13);
+                        c.Item().PaddingTop(10).AlignCenter().Text(Grades.Name(g)).FontSize(14).Bold();
+                        RegSignatures(c, d, "رئيس الكنترول", "رئيس اللجان");
+                    });
+                }
             });
     }
 }

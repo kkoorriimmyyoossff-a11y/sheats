@@ -18,6 +18,22 @@ namespace Kontrol.Core
             return 0;
         }
 
+        /// <summary>عنوان قسم حالة القيد إن كان النص عنواناً (منقول/محول/مستجد)، وإلا null.</summary>
+        private static string SectionStatusOf(string name)
+        {
+            var t = name.Trim();
+            if (t.Length > 45) return null;
+            // عنوان قسم فقط: يبدأ بكلمة الحالة نفسها أو بـ«الطلاب/طلبة/التلاميذ»، حتى لا تُحسب أسماء تحوي الكلمة وسطها
+            var starts = t.StartsWith("منقول") || t.StartsWith("محول") || t.StartsWith("مستجد") || t.StartsWith("باق")
+                || t.StartsWith("الطلاب") || t.StartsWith("طلبة") || t.StartsWith("التلاميذ");
+            if (!starts) return null;
+            if (t.Contains("للإعادة") || t.Contains("للاعادة")) return "باقٍ للإعادة";
+            if (t.Contains("مستجد")) return "مستجد";
+            if (t.Contains("محول")) return "محول";
+            if (t.Contains("منقول")) return "منقول";
+            return null;
+        }
+
         /// <summary>
         /// يقرأ الأسماء من أي ملف فيه عمود عنوانه "الاسم" أو "اسم التلميذ"، ويدعم عدة صفوف متجاورة (مثل كنترول.xlsx).
         /// الصف يؤخذ من العنوان فوق العمود، أو من اسم الصفحة، وإلا يستخدم defaultGrade.
@@ -60,10 +76,15 @@ namespace Kontrol.Core
                         var statusCol = Find("القيد", from, to);
 
                         var last = sheet.Column(col).LastCellUsed()?.Address.RowNumber ?? row;
+                        var sectionStatus = "";
                         for (var r = row + 1; r <= last; r++)
                         {
                             var name = string.Join(" ", sheet.Cell(r, col).GetFormattedString().Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
                             if (name.Length < 3) continue;
+                            // صفوف عناوين الأقسام (المنقولون/المحولون/المستجدون) تحدد حالة قيد ما بعدها ولا تُعد تلاميذ أبداً
+                            var section = SectionStatusOf(name);
+                            if (section != null && new[] { idCol, codeCol, classCol }.All(c => c == 0 || sheet.Cell(r, c).GetFormattedString().Trim() == ""))
+                            { sectionStatus = section; continue; }
                             string Text(int c) => c == 0 ? "" : sheet.Cell(r, c).Value.ToString().Trim();
                             var nationalId = Mark.NormalizeDigits(Text(idCol));
                             var religionText = Text(religionCol);
@@ -76,6 +97,7 @@ namespace Kontrol.Core
                             };
                             var statusText = Text(statusCol).Trim();
                             if (statusText != "") student.Status = statusText.TrimEnd('*');
+                            else if (sectionStatus != "") student.Status = sectionStatus;
                             result.Add(student);
                         }
                     }
@@ -124,9 +146,46 @@ namespace Kontrol.Core
                 range.Style.Border.SetInsideBorder(XLBorderStyleValues.Thin).Border.SetOutsideBorder(XLBorderStyleValues.Thin);
                 range.Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
                 sheet.Range(3, 1, 3, table.Columns.Count).Style.Font.SetBold().Fill.SetBackgroundColor(XLColor.FromHtml("#DCEEF2"));
+                sheet.Range(3, 1, 3, table.Columns.Count).Style.Alignment.SetWrapText(true);
+                sheet.Row(3).Height = 30;
                 sheet.Cell(table.Rows.Count + 5, 1).Value = Branding.Credit;
                 sheet.Columns().AdjustToContents(3, 200);
                 sheet.SheetView.FreezeRows(3);
+                book.SaveAs(path);
+            }
+        }
+
+        /// <summary>قالب تلاميذ جاهز بأقسام حالة القيد (منقول/محول/مستجد)؛ يملأه المستخدم ويستورده فيفهم البرنامج الأقسام تلقائياً.</summary>
+        public static void WriteStudentsTemplate(int grade, string path)
+        {
+            using (var book = new XLWorkbook())
+            {
+                var sheet = book.Worksheets.Add("البيانات الأساسية");
+                sheet.RightToLeft = true;
+                sheet.Cell(1, 1).Value = $"بيانات تلاميذ {Grades.Name(grade)}";
+                sheet.Cell(1, 1).Style.Font.SetBold().Font.SetFontSize(14);
+                var headers = new[] { "الاسم", "الرقم القومي", "الفصل", "الديانة", "حالة القيد" };
+                for (var c = 0; c < headers.Length; c++)
+                {
+                    var cell = sheet.Cell(2, c + 1);
+                    cell.Value = headers[c];
+                    cell.Style.Font.SetBold().Fill.SetBackgroundColor(XLColor.FromHtml("#DCEEF2"));
+                }
+                var r = 3;
+                foreach (var section in new[] { "الطلاب المنقولون", "الطلاب المحولون", "الطلاب المستجدون" })
+                {
+                    var head = sheet.Cell(r++, 1);
+                    head.Value = section;
+                    head.Style.Font.SetBold().Font.SetFontColor(XLColor.FromHtml("#0F4C5C"));
+                    r += 8; // صفوف فارغة يكتب فيها المستخدم
+                }
+                for (var c = 1; c <= headers.Length; c++) sheet.Column(c).Width = 22;
+                sheet.Column(2).Width = 18;
+                var guide = book.Worksheets.Add("تعليمات");
+                guide.RightToLeft = true;
+                guide.Cell(1, 1).Value = "اكتب كل تلميذ في صف مستقل داخل قسم حالته (منقول / محول / مستجد).";
+                guide.Cell(2, 1).Value = "عناوين الأقسام لا تُعد تلاميذ. ويمكنك كتابة حالة القيد صراحة في عمودها فتتقدّم على القسم.";
+                guide.Cell(3, 1).Value = "ثم استورد الملف من زر (استيراد من Excel) في صفحة التلاميذ.";
                 book.SaveAs(path);
             }
         }
@@ -146,6 +205,8 @@ namespace Kontrol.Core
                     for (var c = 0; c < table.Columns.Count; c++)
                         sheet.Cell(r + 3, c + 1).Value = Convert.ToString(table.Rows[r][c]);
                 sheet.Row(2).Style.Font.SetBold();
+                sheet.Row(2).Style.Alignment.SetWrapText(true);
+                sheet.Row(2).Height = 30;
                 sheet.Columns().AdjustToContents(2, 100);
                 book.SaveAs(path);
             }
@@ -158,7 +219,7 @@ namespace Kontrol.Core
             table.Columns.Add("name").Caption = "الاسم";
             table.Columns.Add("seat").Caption = "رقم الجلوس";
             foreach (var (key, caption) in MarkColumns(subject, term))
-                table.Columns.Add(key).Caption = $"{caption} ({Components.Max(subject, term, key):0})";
+                table.Columns.Add(key).Caption = $"{caption}\n{Components.Max(subject, term, key):0}";
             var scores = db.Scores(grade);
             foreach (var s in db.Students(grade))
             {
@@ -179,14 +240,14 @@ namespace Kontrol.Core
             if (term == 3) return new[] { (Components.Total, "درجة الدور الثاني") };
             if (!subject.HasExam) return new[] { (Components.Total, "الدرجة") };
             var columns = Components.Coursework.Select(c => (c.Key, c.Name))
-                .Concat(new[] { (Components.Total, "أو مجموع أعمال السنة"), (Components.Exam, "الامتحان") }).ToList();
+                .Concat(new[] { (Components.Total, "المجموع"), (Components.Exam, "الامتحان") }).ToList();
             // عملى العلوم بنصف العام (4–6) من 6 درجات، كما في "شيت نصف"
             if (subject.Key == "science" && term == 1) columns.Add((Components.Practical, "عملى العلوم"));
             return columns;
         }
 
         /// <summary>يستورد قالب الرصد كله أو لا شيء. أي خطأ يوقف العملية ويذكر مكانه.</summary>
-        public static int ImportMarks(Database db, string path)
+        public static int ImportMarks(Database db, string path, string expectedSubjectKey = null)
         {
             using (var book = new XLWorkbook(path))
             {
@@ -195,6 +256,8 @@ namespace Kontrol.Core
                 if (meta.Length != 3) throw new InvalidOperationException("الملف ليس قالب رصد صادراً من البرنامج");
                 var grade = int.Parse(meta[0]);
                 var subject = Grades.Find(grade, meta[1], db.School);
+                if (expectedSubjectKey != null && expectedSubjectKey != subject.Key)
+                    throw new InvalidOperationException($"المادة في الملف هي ({subject.Name}) وليست المادة المقصودة حالياً. لم يُستورد شيء — افتح رصد المادة الصحيحة ثم أعد الاستيراد.");
                 var term = int.Parse(meta[2]);
                 var columns = MarkColumns(subject, term).ToList();
                 var students = db.Students(grade).ToDictionary(s => s.Id);
@@ -207,13 +270,24 @@ namespace Kontrol.Core
                         if (!long.TryParse(sheet.Cell(r, 1).Value.ToString(), out var id)) continue;
                         if (!students.TryGetValue(id, out var student) || student.Name != sheet.Cell(r, 2).GetString())
                             throw new InvalidOperationException($"الصف {r}: التلميذ لا يطابق قاعدة البيانات");
+                        var texts = columns.Select((cc, i) => sheet.Cell(r, 4 + i).Value.ToString()).ToList();
+                        var partKeys = Components.Coursework.Select(cp => cp.Key).ToList();
+                        var splitImport = subject.HasExam && term < 3;
+                        var hasParts = splitImport && columns
+                            .Select((cc, i) => (cc.Key, Text: texts[i])).Any(x => partKeys.Contains(x.Key) && x.Text.Trim() != "");
                         for (var i = 0; i < columns.Count; i++)
                         {
                             var key = columns[i].Key;
-                            var text = sheet.Cell(r, 4 + i).Value.ToString();
-                            if (!Mark.TryParse(text, Components.Max(subject, term, key), out var mark, out var error))
+                            if (splitImport && key == Components.Total && hasParts) continue;
+                            if (splitImport && partKeys.Contains(key) && !hasParts) continue;
+                            if (!Mark.TryParseEntry(texts[i], Components.Max(subject, term, key), out var mark, out var error))
                                 throw new InvalidOperationException($"الصف {r} ({student.Name}): {error}");
                             db.SetMark(id, subject.Key, term, key, mark);
+                        }
+                        if (splitImport)
+                        {
+                            if (hasParts) db.SetMark(id, subject.Key, term, Components.Total, Mark.Empty);
+                            else foreach (var k in partKeys) db.SetMark(id, subject.Key, term, k, Mark.Empty);
                         }
                         count++;
                     }

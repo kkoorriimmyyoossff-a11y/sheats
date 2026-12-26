@@ -122,8 +122,27 @@ namespace Kontrol.Tests
             }
         }
 
+        [Fact]
+        public void LicenseRoundTripAndMachineBinding()
+        {
+            using (var key = ECDsa.Create(ECCurve.NamedCurves.nistP256))
+            {
+                var q = key.ExportParameters(false).Q;
+                var pub = Convert.ToBase64String(q.X.Concat(q.Y).ToArray());
+                Assert.Equal(64, Convert.FromBase64String(pub).Length);
+                var machine = LicenseCodec.MachineCode("test-guid-1", "1234ABCD");
+                var permanent = LicenseCodec.Create(key, machine, null);
+                Assert.True(LicenseCodec.Verify(pub, machine, permanent, out var exp) && exp == null);
+                Assert.False(LicenseCodec.Verify(pub, LicenseCodec.MachineCode("other-guid", "XXXX0000"), permanent, out _));
+                var exp30 = LicenseCodec.Create(key, machine, DateTime.UtcNow.Date.AddDays(30));
+                Assert.True(LicenseCodec.Verify(pub, machine, exp30, out var exp2)
+                    && exp2 != null && (exp2.Value.Date - DateTime.UtcNow.Date).TotalDays == 30);
+                Assert.False(LicenseCodec.Verify(pub, machine, permanent + "X", out _));
+            }
+        }
+
         [Theory]
-        [InlineData("كنترول.xlsx", new[] { 171, 194, 190, 200, 187, 155 })]
+        [InlineData("كنترول.xlsx", new[] { 171, 193, 188, 198, 185, 154 })] // بلا عناوين الأقسام الوهمية (محولون/باقون)
         [InlineData("اسماء التلاميذ كنترول.xlsx", new[] { 171, 193, 188, 198, 185, 154 })]
         [InlineData("أسماء التلاميذ.xlsx", new[] { 162, 188, 185, 193, 182, 149 })]
         public void ImportsTheSchoolFiles(string file, int[] counts)
@@ -176,11 +195,12 @@ namespace Kontrol.Tests
             {
                 foreach (var n in new[] { "ياسر", "أحمد", "منى" })
                     db.Save(new Student { Grade = 1, Name = n, Gender = n == "منى" ? "أنثى" : "ذكر" });
-                db.AssignSeats(1, 100, 2, "بنات");
+                db.AssignCommittees(100, new[] { 2 }, new[] { 1, 1, 1, 1, 1, 1 });
                 var list = db.Students(1);
-                Assert.Equal(new[] { "منى", "أحمد", "ياسر" }, list.Select(s => s.Name).ToArray());
+                Assert.Equal(new[] { "أحمد", "منى", "ياسر" }, list.Select(s => s.Name).ToArray());
                 Assert.Equal(new[] { 100, 101, 102 }, list.Select(s => s.SeatNumber).ToArray());
-                Assert.Equal(new[] { 1, 1, 2 }, list.Select(s => s.Committee).ToArray());
+                Assert.Equal(new[] { 1, 1, 1 }, list.Select(s => s.Committee).ToArray());
+                Assert.Equal(new[] { 1, 1, 2 }, list.Select(s => s.Desk).ToArray());
             }
         }
     }

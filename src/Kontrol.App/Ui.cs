@@ -190,6 +190,8 @@ namespace Kontrol.App
             }, "AccentButton");
             activate.IsEnabled = license.ActivationAvailable;
             panel.Children.Add(activate);
+            if (!license.ActivationAvailable)
+                panel.Children.Add(Ui.Text("ملاحظة: هذه النسخة تجريبية والتفعيل غير مهيأ فيها بعد، تواصل مع المطور."));
             if (!license.ActivationAvailable) panel.Children.Add(Ui.Text("هذه نسخة تجريبية لم يضف إليها مفتاح المطور بعد.", 12));
             if (status.State == LicenseState.Expired)
                 panel.Children.Add(Ui.Button("حفظ نسخة احتياطية من بياناتي", () =>

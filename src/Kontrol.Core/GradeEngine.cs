@@ -14,6 +14,11 @@ namespace Kontrol.Core
         public const string Passed = "اجتاز";
         public const string NotPassed = "لم يجتز";
         public const string Absent = "غ";
+        // أسماء مستويات "احصاء مواد" في ملفات الإكسل
+        public const string ExceedsExpectations = "يفوق التوقعات";
+        public const string HasSkills = "يمتلك المهارات";
+        public const string NeedsSupport = "يحتاج دعم";
+        public const string NotMastered = "لم يتقن";
 
         /// <summary>دون 50%، مقبول حتى 59.9%، جيد حتى 74.9%، جيد جداً حتى 84.9%، ثم ممتاز.</summary>
         public static string Of(decimal score, decimal max)
@@ -26,6 +31,20 @@ namespace Kontrol.Core
         }
 
         public static bool IsFailure(string level) => level == Fail || level == NotPassed || level == Absent;
+
+        /// <summary>
+        /// تصنيف تقدير الشيت إلى مستويات "احصاء مواد" في الإكسل: العمودان يفوق/يمتلك كانا يحسبان
+        /// من تقدير المادة نفسه (COUNTIF على عمود التقدير)، فالتعيين هنا تجميع مباشر لدرجات التقدير الخمس:
+        /// ممتاز ← يفوق التوقعات، جيد جداً أو جيد ← يمتلك المهارات، مقبول ← يحتاج دعم، دون المستوى ← لم يتقن.
+        /// </summary>
+        public static string BandOf(string level) => level switch
+        {
+            Excellent => ExceedsExpectations,
+            VeryGood or Good => HasSkills,
+            Acceptable => NeedsSupport,
+            Fail => NotMastered,
+            _ => ""
+        };
 
         /// <summary>الإجراء المقابل للتقدير كما في الشيتات (EC1/EC2 في "شيت نصف").</summary>
         public static string ProcedureOf(string level, bool passFail)
@@ -55,7 +74,7 @@ namespace Kontrol.Core
             set => _marks[(subject, term, component)] = value;
         }
 
-        /// <summary>نسخ درجات مادة إلى أخرى عند غيابها (ترحيل مفتاح الدين القديم "religion").</summary>
+        /// <summary>نسخ درجات مادة إلى أخرى عند غيابها (ترحيل درجات الدين القديمة إسلامي/مسيحي إلى المفتاح الموحد "religion").</summary>
         public void CopyMarks(string fromKey, string toKey)
         {
             foreach (var pair in _marks.ToList())
@@ -67,6 +86,10 @@ namespace Kontrol.Core
     public sealed class TermScore
     {
         public Mark Coursework;
+        /// <summary>أعمال السنة كما تُعرض في الشيت: مجموع ما رُصد فعلاً من المكونات (كمعادلة SUM في صفحات المواد بالإكسل)، للعرض فقط.</summary>
+        public Mark CourseworkShown;
+        /// <summary>درجة عملى العلوم (تُحسب في المجموع بنصف العام للصفوف 4–6 فقط).</summary>
+        public Mark Practical;
         public Mark Exam;
         public Mark Total;
         public bool Complete;
@@ -131,7 +154,6 @@ namespace Kontrol.Core
     /// </summary>
     public static class GradeEngine
     {
-        public const decimal FinalExamMinimum = 18m; // 30% من 60
         public const decimal AttendanceMinimum = 70m;
 
         public static TermScore Term(Subject subject, ScoreSet scores, int term) => Term(subject, scores, term, true);
@@ -157,6 +179,13 @@ namespace Kontrol.Core
             else if (parts.All(p => !p.IsEmpty)) t.Coursework = Mark.Of(parts.Sum(p => p.Value));
             else t.Coursework = Mark.Empty; // خانات ناقصة
 
+            // للعرض في الشيت: مجموع المكونات المرصودة فعلاً كما في SUM(F:J) بصفحات المواد
+            t.CourseworkShown = parts.All(p => p.IsEmpty) ? direct
+                : parts.All(p => p.IsAbsent) ? Mark.Absent
+                : parts.Any(p => p.IsNumber) ? Mark.Of(parts.Where(p => p.IsNumber).Sum(p => p.Value))
+                : Mark.Of(0);
+            t.Practical = scores[subject.Key, term, Components.Practical];
+
             t.Exam = scores[subject.Key, term, Components.Exam];
             t.Total = Sum(t.Coursework, t.Exam);
             // عملى العلوم في نصف العام (4–6): خانة AE في "شيت نصف" داخلة في SUM(AD:AF)، من 6 درجات.
@@ -178,10 +207,12 @@ namespace Kontrol.Core
         public static StudentResult MidYear(int grade, ScoreSet scores) => MidYear(grade, scores, null, "مسلم", null);
 
         /// <summary>نتيجة الفصل الدراسي الأول لتلميذ بعينه بديانته ومواد صفه الاختيارية ونسبة حضوره.</summary>
-        public static StudentResult MidYear(int grade, ScoreSet scores, SchoolInfo school, string religion, decimal? attendancePercent)
+        public static StudentResult MidYear(int grade, ScoreSet scores, SchoolInfo school, string religion, decimal? attendancePercent, IReadOnlyList<SubjectConfig> configs = null)
         {
             var result = StudentResultShell(grade, attendancePercent);
-            foreach (var subject in Grades.SubjectsFor(grade, school, religion))
+            var subjects = Grades.ApplyConfig(Grades.SubjectsFor(grade, school, religion), configs);
+            result.TotalMax = subjects.Where(s => s.Counted).Sum(s => s.MaxTotal);
+            foreach (var subject in subjects)
             {
                 var term = Term(subject, scores, 1);
                 var r = new SubjectResult { Subject = subject, First = term, Score = term.Total, Complete = term.Complete };
@@ -206,7 +237,7 @@ namespace Kontrol.Core
         {
             if (total.IsAbsent) return Levels.Absent;
             if (subject.Kind == SubjectKind.Core || subject.Kind == SubjectKind.Language)
-                return Levels.Of(total.Value, 100m);
+                return Levels.Of(total.Value, subject.MaxTotal);
             return total.Value < subject.PassMark ? Levels.NotPassed : Levels.Passed;
         }
 
@@ -215,10 +246,12 @@ namespace Kontrol.Core
             Annual(grade, scores, null, "مسلم", attendancePercent);
 
         /// <summary>نتيجة آخر العام لتلميذ بعينه بديانته ومواد صفه الاختيارية ونسبة حضوره (متوسط الترمين).</summary>
-        public static StudentResult Annual(int grade, ScoreSet scores, SchoolInfo school, string religion, decimal? attendancePercent)
+        public static StudentResult Annual(int grade, ScoreSet scores, SchoolInfo school, string religion, decimal? attendancePercent, IReadOnlyList<SubjectConfig> configs = null)
         {
             var result = StudentResultShell(grade, attendancePercent);
-            foreach (var subject in Grades.SubjectsFor(grade, school, religion))
+            var subjects = Grades.ApplyConfig(Grades.SubjectsFor(grade, school, religion), configs);
+            result.TotalMax = subjects.Where(s => s.Counted).Sum(s => s.MaxTotal);
+            foreach (var subject in subjects)
             {
                 var first = Term(subject, scores, 1, false);
                 var second = Term(subject, scores, 2, false);
@@ -258,11 +291,11 @@ namespace Kontrol.Core
             var fail = subject.Kind == SubjectKind.Religion ? Levels.NotPassed : Levels.Fail;
             if (r.Second.Exam.IsAbsent) return Levels.Absent;
             if (r.First.Exam.IsAbsent) return fail;
-            if (r.Second.Exam.Value < FinalExamMinimum) return fail;
+            if (r.Second.Exam.Value < subject.MaxTotal * 0.18m) return fail; // بوابة امتحان الترم الثاني: 30% من الامتحان
             if (r.Score.IsAbsent) return Levels.Absent;
             if (subject.Kind == SubjectKind.Religion)
                 return r.Score.Value < subject.PassMark ? Levels.NotPassed : Levels.Passed;
-            return Levels.Of(r.Score.Value, 100m);
+            return Levels.Of(r.Score.Value, subject.MaxTotal);
         }
 
         private static void Finish(StudentResult result, Outcome failure)
