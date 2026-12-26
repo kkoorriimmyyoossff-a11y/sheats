@@ -245,7 +245,9 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                     else
                         for (var k = 0; k < filled.Count; k++)
                         {
-                            var startR = k == 0 ? 0 : filled[k - 1] + 1;
+                            // المقاطع تقسّم صفوف الترويسة الستة دون تداخل: كل مقطع يبدأ عند خليته المليانة
+                            // (أو من الصفر للمقطع الأول) ويمتد لأسفل فوق الصفوف الفاضية التالية حتى الخلية المليانة التالية
+                            var startR = k == 0 ? 0 : filled[k];
                             var endR = k + 1 < filled.Count ? filled[k + 1] - 1 : 5;
                             list.Add((startR, filled[k], endR - startR + 1, cellsArr[filled[k]]));
                         }
