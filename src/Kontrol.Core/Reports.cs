@@ -229,7 +229,6 @@ namespace Kontrol.Core
         {
             var table = new DataTable();
             void Add(string name, string caption) => table.Columns.Add(name).Caption = caption;
-            string Mx(decimal d) => d.ToString("0.##", CultureInfo.InvariantCulture);
             var list = rows.ToList();
             var display = Grades.DisplaySubjects(grade, school, configs);
             var mid = period == Period.MidYear;
