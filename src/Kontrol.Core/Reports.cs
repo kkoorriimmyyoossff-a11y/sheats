@@ -155,7 +155,7 @@ namespace Kontrol.Core
             void S(string key, string group, string sub, string max = "") => list.Add((key, group, sub, max));
             if (!s.HasExam)
             {
-                if (mid) S(s.Key + "_total", "الفصل الأول", "الدرجة", tot);
+                if (mid) S(s.Key + "_total", "", "الدرجة", tot);
                 else
                 {
                     S(s.Key + "_total1", "الفصل الأول", "الدرجة", tot);
@@ -166,10 +166,10 @@ namespace Kontrol.Core
             }
             else if (mid)
             {
-                S(s.Key + "_file", "الفصل الأول", "ملف التقييم", cw);
-                if (s.Key == "science" && grade >= 4) S(s.Key + "_practical", "الفصل الأول", "عملى", Mx(Components.Max(s, 1, Components.Practical)));
-                S(s.Key + "_exam", "الفصل الأول", "امتحان", ex);
-                S(s.Key + "_total", "الفصل الأول", "المجموع", tot);
+                S(s.Key + "_file", "", "ملف التقييم", cw);
+                if (s.Key == "science" && grade >= 4) S(s.Key + "_practical", "", "عملى", Mx(Components.Max(s, 1, Components.Practical)));
+                S(s.Key + "_exam", "", "امتحان", ex);
+                S(s.Key + "_total", "", "المجموع", tot);
             }
             else
             {
