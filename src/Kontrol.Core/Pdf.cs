@@ -127,7 +127,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             Setup();
             var mid = period == Period.MidYear;
             var cols = mid ? MidSheetColumns(school, grade, configs) : YearSheetColumns(school, grade, configs);
-            var font = mid ? 7.5f : 6.5f;
+            var font = mid ? 11.5f : 10.5f;
             return QuestPDF.Fluent.Document.Create(doc => doc.Page(page =>
             {
                 page.Size(new PageSize(100, 60, Unit.Centimetre));
@@ -153,7 +153,14 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                         });
                         row.RelativeItem();
                     });
-                    column.Item().Element(c => SheetTable(c, cols, rows, font));
+                    // كل ورقة (صفحة) فيها 50 طالباً كحد أقصى وبخط كبير واضح، وتتكرر الترويسة في كل ورقة
+                    for (var start = 0; start < Math.Max(rows.Count, 1); start += 50)
+                    {
+                        var chunk = rows.Skip(start).Take(50).ToList();
+                        if (start > 0) column.Item().PageBreak();
+                        var offset = start + 1;
+                        column.Item().Element(c => SheetTable(c, cols, chunk, font, offset));
+                    }
                 });
                 page.Footer().PaddingTop(4).Row(row =>
                 {
@@ -181,26 +188,39 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             public Func<ResultRow, int, string> Value;
         }
 
-        private static IContainer SheetHead(IContainer c, string bg, bool rotate = false)
+        private static IContainer SheetHead(IContainer c, string bg, bool strong = false)
         {
             var cont = c.Border(0.5f).BorderColor(Primary).Background(bg).Padding(2).AlignCenter().AlignMiddle();
-            return rotate ? cont.RotateLeft() : cont;
+            // فاصل واضح جداً بين المواد: حد سميك داكن على يمين أول عمود في كل مادة فلا يتششت القارئ بين المواد
+            return strong ? cont.BorderRight(2.2f) : cont;
         }
 
-        private static void SheetTable(IContainer container, List<SheetCol> cols, IReadOnlyList<ResultRow> rows, float font)
+        private static void SheetTable(IContainer container, List<SheetCol> cols, IReadOnlyList<ResultRow> rows, float font, int firstSeq = 1)
         {
             // تُحسب القيم مقدماً لحذف أي عمود فارغ تماماً من الشيت المطبوع (لا خلايا فارغة غير مستخدمة)
             var values = new List<string[]>();
             for (var i = 0; i < rows.Count; i++)
-                values.Add(cols.Select(c => c.Value != null ? c.Value(rows[i], i + 1) : "").ToArray());
+                values.Add(cols.Select(c => c.Value != null ? c.Value(rows[i], firstSeq + i) : "").ToArray());
             var keep = new List<int>();
             for (var ci = 0; ci < cols.Count; ci++)
                 if (cols[ci].Title == "م" || cols[ci].Title == "اسم التلميذ" || values.Any(v => v[ci] != "")) keep.Add(ci);
             var shown = keep.Select(i => cols[i]).ToList();
+            string rowTextsSubject(SheetCol c) => c.Subject ?? "";
 
+            // حدود المواد: أول عمود في كل مادة (وقبل المجموع الكلى والنتيجة النهائية) له فاصل سميك واضح
+            var groupStartShown = new bool[shown.Count];
+            var prevSubjectShown = "";
+            for (var i = 0; i < shown.Count; i++)
+            {
+                var stShown = rowTextsSubject(shown[i]);
+                if (stShown != "" && stShown != prevSubjectShown) { groupStartShown[i] = true; prevSubjectShown = stShown; }
+                if (shown[i].Title == "المجموع الكلى" || shown[i].Title == "النتيجة النهائية") groupStartShown[i] = true;
+            }
             container.Table(table =>
             {
-                table.ColumnsDefinition(d => { foreach (var c in shown) d.RelativeColumn(c.Width); });
+                // أوزان الأعمدة: خلايا الدرجات الضيقة تُعطى مساحة كافية لرقم من ثلاث خانات بخط واضح،
+                // والأعمدة الواسعة أصلاً (الاسم والمجاميع) لا تتضخم أكثر من اللازم على حساب الباقي
+                table.ColumnsDefinition(d => { foreach (var c in shown) d.RelativeColumn(c.Width < 6f ? c.Width * 1.75f : c.Width * 1.12f); });
                 // ترويسة الشيت: دمج رأسي (الخلية الفاضية تلتحم بالمليانة المجاورة لها في نفس العمود)
                 // وأفقي للمجموعات المتجاورة، وألوان هادئة مميزة لكل مادة وتميّز صفوف الدرجات.
                 var rowTexts = shown.Select(c => new[] { c.Group ?? "", c.Subject ?? "", c.Title ?? "", c.Max ?? "", c.Min ?? "" }).ToList();
@@ -255,24 +275,30 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                                     if (ns.Text == seg.Text && ns.Len == seg.Len && ns.Filled == seg.Filled) span++; else break;
                                 }
                             var bg = SegColor(i, seg);
-                            // عناوين طويلة في عمود ضيق وحيد الخلية تميل 90° كي تُقرأ بوضوح كما في شيتات الورق
-                            var rotate = span == 1 && seg.Len == 1 && seg.Text.Length >= 7 && shown[i].Width < 8.5f;
-                            var size = seg.Filled >= 3 ? font * 0.9f : font;
-                            var t = h.Cell().ColumnSpan((uint)span).RowSpan((uint)seg.Len).Element(c => SheetHead(c, bg, rotate)).Text(seg.Text).FontSize(size).Bold();
+                            var strong = groupStartShown[i];
+                            var size = seg.Filled >= 3 ? font * 0.85f : font * 0.95f;
+                            var t = h.Cell().ColumnSpan((uint)span).RowSpan((uint)seg.Len).Element(c => SheetHead(c, bg, strong)).Text(seg.Text).FontSize(size).Bold();
                             if (seg.Filled == 0 && seg.Len == 1) t.FontColor(Colors.White);
                             i += span;
                         }
                     }
                 });
+                var shownPos = new Dictionary<int, int>();
+                for (var pIdx = 0; pIdx < keep.Count; pIdx++) shownPos[keep[pIdx]] = pIdx;
                 for (var ri = 0; ri < rows.Count; ri++)
                 {
                     var shade = ri % 2 == 1;
                     foreach (var ci in keep)
                     {
                         var value = values[ri][ci];
+                        var strongCell = groupStartShown[shownPos[ci]];
                         table.Cell().ShowEntire().Element(c =>
-                            c.Border(0.5f).BorderColor(Colors.Grey.Lighten1).Background(shade ? Light : "#FFFFFF").Padding(2).AlignCenter().AlignMiddle())
-                            .Text(value).FontSize(font);
+                        {
+                            var box = c.Border(0.5f).BorderColor(strongCell ? Primary : Colors.Grey.Lighten1)
+                                .Background(shade ? Light : "#FFFFFF").Padding(2).AlignCenter().AlignMiddle();
+                            return strongCell ? box.BorderRight(2.2f) : box;
+                        })
+                        .Text(value).FontSize(font);
                     }
                 }
             });

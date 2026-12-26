@@ -379,24 +379,20 @@ namespace Kontrol.App
             {
                 var number = i + 1;
                 var name = registerNames[i];
-                var preview = BuildRegisterPreview(number);
                 var card = new Border
                 {
                     Style = (Style)FindResource("Card"),
                     Padding = new Thickness(10),
                     Margin = new Thickness(4),
-                    Width = 30 + preview.Width + 245
+                    Width = 315
                 };
-                var row = new StackPanel { Orientation = Orientation.Horizontal };
-                row.Children.Add(preview);
-                var texts = new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = System.Windows.VerticalAlignment.Center };
-                texts.Children.Add(new TextBlock { Text = number + ". " + name, Width = 225, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.Bold, FontSize = 14 });
+                var stack = new StackPanel();
+                stack.Children.Add(new TextBlock { Text = number + ". " + name, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.Bold, FontSize = 14 });
                 var btnRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
                 btnRow.Children.Add(Ui.Button("طباعة بالبيانات", () => PrintRegister(number, name, true)));
                 btnRow.Children.Add(Ui.Button("طباعة مفرغ", () => PrintRegister(number, name, false)));
-                texts.Children.Add(btnRow);
-                row.Children.Add(texts);
-                card.Child = row;
+                stack.Children.Add(btnRow);
+                card.Child = stack;
                 RegistersPanel.Children.Add(card);
             }
             void PrintRegister(int n, string regName, bool filled)
@@ -746,38 +742,6 @@ namespace Kontrol.App
         private int _distributionGrade;
         private Dictionary<int, string[]> _pendingObservers;
 
-        // أشكال السجلات الـ27 للمعاينات التوضيحية المصغّرة داخل كروت «سجلات الكنترول»:
-        // لكل صفحة (أعمدة، صفوف، نماذج في الورقة، أفقي، خط قص بمقص) — رسم توضيحي للشكل لا صورة حقيقية
-        private static readonly (int Cols, int Rows, int Forms, bool Landscape, bool Cut)[][] RegisterShapes =
-        {
-            new[] { (5, 15, 1, false, false) },                                            // 1 تشكيل لجنة النظام والمراقبة
-            new[] { (5, 10, 1, false, false) },                                            // 2 تعيين مراقبي اللجان
-            new[] { (4, 10, 1, false, false) },                                            // 3 توزيع خطة العمل
-            new[] { (3, 2, 1, false, false) },                                             // 4 تعيين مسئول الأمن
-            new[] { (2, 11, 1, false, false) },                                            // 5 تعليمات أمن اللجنة
-            new[] { (2, 12, 1, false, false), (6, 20, 1, false, false) },                  // 6 تعليمات سير الامتحان + توقيعات بالعلم
-            new[] { (7, 25, 1, false, false), (2, 16, 1, false, false) },                  // 7 إقرار موانع الامتحانات + درجات القرابة
-            new[] { (3, 5, 1, false, false) },                                             // 8 محضر فرز أوراق الإجابة
-            new[] { (4, 15, 1, false, false) },                                            // 9 كشف المنتدبين
-            new[] { (7, 20, 1, false, false) },                                            // 10 إقرار موانع المنتدبين
-            new[] { (14, 10, 1, true, false) },                                            // 11 كشف حضور وانصراف المنتدبين (أفقي)
-            new[] { (6, 3, 6, false, false) },                                             // 12 بيان أعداد المتقدمين (جدول لكل صف)
-            new[] { (2, 3, 3, false, true) },                                              // 13 استمارة غياب (ثلاث بخط قص)
-            new[] { (7, 10, 1, false, false) },                                            // 14 الغياب اليومي
-            new[] { (3, 5, 1, false, false), (3, 5, 1, false, false) },                    // 15 محضر فتح وغلق حجرة الكنترول
-            new[] { (3, 4, 1, false, false), (3, 4, 1, false, false) },                    // 16 محضر فتح وغلق حجرة الأسئلة
-            new[] { (2, 3, 2, false, false) },                                             // 17 محضر فتح مظروف الأسئلة (نموذجان)
-            new[] { (2, 3, 2, false, false) },                                             // 18 محضر فتح نموذج الإجابة (نموذجان)
-            new[] { (2, 3, 2, false, false) },                                             // 19 محضر استلام أوراق الإجابة (نموذجان)
-            new[] { (8, 10, 1, false, false) },                                            // 20 محضر توزيع الملاحظة
-            new[] { (5, 15, 1, false, false) },                                            // 21 محضر توزيع التصحيح
-            new[] { (4, 5, 1, false, false), (4, 5, 1, false, false) },                    // 22 مواعيد دق الجرس (نموذجان بصفحتين)
-            new[] { (2, 2, 3, false, false) },                                             // 23 محضر الأوراق الزائدة (ثلاثة نماذج)
-            new[] { (7, 15, 1, false, false) },                                            // 24 محضر مراجعة نسبة 10٪
-            new[] { (6, 20, 1, false, false) },                                            // 25 دليل اللجان
-            new[] { (4, 20, 1, false, false) },                                            // 26 إقرار الانتهاء من تدريس المناهج
-            new[] { (1, 1, 1, false, false), (1, 1, 2, false, false) }                     // 27 أغلفة وملصقات الكنترول
-        };
         private bool _loadingDistribution;
 
         /// <summary>الصفوف المحددة في جدول النتائج (تُستخدم لاستخراج الشهادات للتلاميذ المحددين فقط).</summary>
@@ -801,8 +765,163 @@ namespace Kontrol.App
             var rows = CurrentResults();
             _lastResults = rows;
             SyncTermButtons();
-            Show(ResultsGrid, Results.ToTable(Grade, rows, _db.School, _db.SubjectConfigs(Grade), CurrentPeriod));
+            // ترويسة الشيت في الشاشة: خلية كبيرة واحدة فيها اسم المادة فوق خلاياها الفرعية مباشرة،
+            // وأعمدة ثابتة العرض تتزامن معها الترويسة الشريطية عند التمرير الأفقي (ColumnHeaderHeight=0 في XAML)
+            var header = Results.SheetScreenHeader(Grade, _db.School, _db.SubjectConfigs(Grade), CurrentPeriod);
+            var flat = header.SelectMany(g => g.Subs).ToList();
+            var widths = flat.Select(SheetSubWidth).ToArray();
+            Show(ResultsGrid, Results.ToTable(Grade, rows, _db.School, _db.SubjectConfigs(Grade), CurrentPeriod), widths);
+            for (var i = 0; i < ResultsGrid.Columns.Count && i < flat.Count; i++)
+                ResultsGrid.Columns[i].Header = flat[i];
+            BuildSheetStrip(header, widths);
+            if (!_sheetStripWired)
+            {
+                _sheetStripWired = true;
+                SheetHeaderHost.SizeChanged += (snd, e) => LayoutSheetStrip();
+                ResultsGrid.Loaded += (snd, e) => HookSheetScroll();
+            }
             // بطاقات الأعداد انتقلت إلى تاب «الإحصاءات والنتائج» في شاشة الطباعة (LoadReportsStats)
+        }
+
+        /// <summary>عرض العمود الفرعي في شاشة الشيت حسب نوعه: الأسماء والإجراءات أوسع، والدرجات مضبوطة على قدرها.</summary>
+        private static double SheetSubWidth(string sub)
+        {
+            if (sub == "م") return 46;
+            if (sub == "الاسم") return 235;
+            if (sub == "رقم الجلوس") return 96;
+            if (sub.Contains("الإجراء")) return 154;
+            if (sub.Contains("التقدير")) return 100;
+            if (sub == "ملاحظات") return 210;
+            if (sub == "النتيجة") return 104;
+            if (sub == "الترتيب") return 78;
+            if (sub.StartsWith("المجموع\n")) return 106;
+            return 86;
+        }
+
+        // حالة الترويسة الشريطية لشاشة الشيت (العمودان المجمدان ثابتان وباقي الأعمدة تتحرك مع التمرير)
+        private double[] _sheetWidths;
+        private Canvas _sheetScrollCanvas;
+        private readonly List<Border> _sheetFrozenCells = new List<Border>();
+        private TranslateTransform _sheetStripShift;
+        private bool _sheetStripWired;
+        private bool _sheetScrollHooked;
+
+        private Border StripCell(string text, bool band, double height = 0)
+        {
+            var tb = new TextBlock
+            {
+                Text = text,
+                TextWrapping = TextWrapping.Wrap,
+                TextAlignment = TextAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                FontSize = band ? 13.5 : 11.5,
+                FontWeight = band ? FontWeights.Bold : FontWeights.SemiBold,
+                Foreground = band ? Brushes.White : Ui.Brush("#16323F"),
+                LineHeight = 14
+            };
+            tb.Margin = new Thickness(2, 0, 2, 0);
+            var cell = new Border
+            {
+                Child = tb,
+                BorderThickness = new Thickness(0.6),
+                BorderBrush = Ui.Brush("#9FB6C4"),
+                Background = band ? (Brush)FindResource("Primary") : Ui.Brush("#E9F1F6")
+            };
+            if (height > 0) cell.Height = height;
+            return cell;
+        }
+
+        /// <summary>بناء الترويسة الشريطية: صف المادة الكبير فوق الخلايا الفرعية، والأعمدة المفردة والمجمدة ممتدة بالصفين.</summary>
+        private void BuildSheetStrip(IReadOnlyList<Results.SheetHeaderGroup> header, double[] widths)
+        {
+            _sheetWidths = widths;
+            _sheetFrozenCells.Clear();
+            _sheetStripShift = new TranslateTransform();
+            var scrollGrid = new Grid { RenderTransform = _sheetStripShift, Height = 66 };
+            for (var i = 2; i < widths.Length; i++)
+                scrollGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(widths[i]) });
+            scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(26) });
+            scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(40) });
+            _sheetScrollCanvas = new Canvas { Height = 66 };
+            _sheetScrollCanvas.Children.Add(scrollGrid);
+            SheetHeaderHost.Child = _sheetScrollCanvas;
+            var col = 0;
+            foreach (var g in header)
+            {
+                if (col < 2)
+                {
+                    var frozen = StripCell(g.Subs[0], false, 66);
+                    frozen.Width = widths[col];
+                    frozen.Background = Ui.Brush("#DCE8F0");
+                    _sheetFrozenCells.Add(frozen);
+                    _sheetScrollCanvas.Children.Add(frozen);
+                    col++;
+                    continue;
+                }
+                if (g.Title != "")
+                {
+                    var band = StripCell(g.Title, true);
+                    Grid.SetColumn(band, col - 2);
+                    Grid.SetColumnSpan(band, g.Subs.Count);
+                    scrollGrid.Children.Add(band);
+                }
+                for (var k = 0; k < g.Subs.Count; k++)
+                {
+                    var cell = StripCell(g.Subs[k], false);
+                    Grid.SetColumn(cell, col - 2 + k);
+                    if (g.Title == "") Grid.SetRowSpan(cell, 2);
+                    scrollGrid.Children.Add(cell);
+                }
+                col += g.Subs.Count;
+            }
+            LayoutSheetStrip();
+            HookSheetScroll();
+        }
+
+        /// <summary>تموضع الترويسة عند تغيير الحجم: المجمدان يميناً وباقي الشبكة تلتصق ببداية منطقة التمرير.</summary>
+        private void LayoutSheetStrip()
+        {
+            if (_sheetScrollCanvas == null || _sheetWidths == null) return;
+            var w = SheetHeaderHost.ActualWidth;
+            if (w <= 0) return;
+            var frozenW = _sheetWidths.Length > 1 ? _sheetWidths[0] + _sheetWidths[1] : 0;
+            var scrollTotal = _sheetWidths.Skip(2).Sum();
+            Canvas.SetLeft(_sheetScrollCanvas, w - frozenW - scrollTotal);
+            Canvas.SetTop(_sheetScrollCanvas, 0);
+            var x = w;
+            for (var i = 0; i < _sheetFrozenCells.Count; i++)
+            {
+                x -= _sheetWidths[i];
+                Canvas.SetLeft(_sheetFrozenCells[i], x);
+                Canvas.SetTop(_sheetFrozenCells[i], 0);
+            }
+        }
+
+        /// <summary>ربط انزياح الترويسة الشريطية بتمرير الجريد الأفقي مرة واحدة عند توفر عارض التمرير الداخلي.</summary>
+        private void HookSheetScroll()
+        {
+            if (_sheetScrollHooked || _sheetStripShift == null) return;
+            var sv = FindScrollViewer(ResultsGrid);
+            if (sv == null) return;
+            _sheetScrollHooked = true;
+            sv.ScrollChanged += (snd, e) =>
+            {
+                if (_sheetStripShift != null) _sheetStripShift.X = e.HorizontalOffset;
+            };
+            _sheetStripShift.X = sv.HorizontalOffset;
+        }
+
+        private static ScrollViewer FindScrollViewer(DependencyObject root)
+        {
+            if (root == null) return null;
+            if (root is ScrollViewer sv) return sv;
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var found = FindScrollViewer(VisualTreeHelper.GetChild(root, i));
+                if (found != null) return found;
+            }
+            return null;
         }
 
         private void LoadReportsStats()
@@ -823,21 +942,25 @@ namespace Kontrol.App
             Stat("رصد غير مكتمل", rows.Count(r => r.Result.Outcome == Outcome.Incomplete), "#8A99A1");
         }
 
-        private static void Show(DataGrid grid, DataTable table)
+        private static void Show(DataGrid grid, DataTable table, double[] widths = null)
         {
             grid.Columns.Clear();
+            var colIndex = 0;
             foreach (DataColumn c in table.Columns)
             {
+                var fixedWidth = widths != null && colIndex < widths.Length ? widths[colIndex] : 0;
+                colIndex++;
                 var column = new DataGridTextColumn
                 {
                     // الفرز بالترتيب المحفوظ فقط (زر «طريقة الفرز والترتيب») — النقر على رأس العمود لا يغيّر الترتيب أبداً
                     CanUserSort = false,
                     Header = c.Caption, Binding = new Binding("[" + c.ColumnName + "]"),
                     ElementStyle = Ui.CellText(c.ColumnName == "name" || c.ColumnName == "notes" || c.ColumnName == "action"),
-                    Width = c.ColumnName == "seq" ? new DataGridLength(40)
+                    Width = fixedWidth > 0 ? new DataGridLength(fixedWidth)
+                        : c.ColumnName == "seq" ? new DataGridLength(40)
                         : c.ColumnName == "name" && !table.Columns.Contains("committee") ? new DataGridLength(230)
                         : c.ColumnName == "action" || c.ColumnName == "name" ? new DataGridLength(1, DataGridLengthUnitType.Star) : DataGridLength.Auto,
-                    MinWidth = c.ColumnName == "seq" ? 30 : 76
+                    MinWidth = fixedWidth > 0 ? fixedWidth * 0.9 : c.ColumnName == "seq" ? 30 : 76
                 };
                 if (c.ColumnName == "outcome")
                 {
@@ -904,115 +1027,6 @@ namespace Kontrol.App
                 "لجنة " + kv.Key + ": " + (kv.Value == null || kv.Value.Length == 0 ? "— بلا ملاحظ —" : string.Join(" - ", kv.Value)));
             ObserversSummary.Text = (saved ? "توزيع الملاحظين المحفوظ (يظهر في سجلات الطباعة بالبيانات):\n"
                 : "توزيع مقترح جديد (لم يُحفظ بعد — اضغط «طبق» لحفظه):\n") + string.Join("\n", lines);
-        }
-
-        /// <summary>معاينة توضيحية مصغّرة لشكل السجل (رسم خطي: صفحات/نماذج وأعمدة وصفوف) أسفلها وصف موجز للشكل.</summary>
-        private StackPanel BuildRegisterPreview(int number)
-        {
-            var pages = RegisterShapes[number - 1];
-            var holder = new StackPanel { ToolTip = "معاينة توضيحية لشكل السجل" };
-            var pagesRow = new StackPanel { Orientation = Orientation.Horizontal };
-            foreach (var page in pages)
-            {
-                if (pagesRow.Children.Count > 0) pagesRow.Children.Add(new Border { Width = 6 });
-                pagesRow.Children.Add(MiniFormPage(page.Cols, page.Rows, page.Forms, page.Landscape, page.Cut, pages.Length > 1));
-            }
-            holder.Children.Add(pagesRow);
-            var first = pages[0];
-            var caption = first.Landscape ? "ورقة أفقية"
-                : pages.Length > 1 ? (pages.Length == 2 ? "صفحتان" : pages.Length + " صفحات")
-                : first.Forms > 1 ? (first.Forms == 2 ? "نموذجان في الورقة" : first.Forms + " نماذج في الورقة")
-                : "صفحة واحدة";
-            holder.Children.Add(new TextBlock
-            {
-                Text = caption,
-                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
-                Margin = new Thickness(0, 3, 0, 0),
-                FontSize = 10.5,
-                Foreground = (Brush)FindResource("Muted")
-            });
-            holder.Width = pagesRow.Children.Count == 0 ? 0 : pages.Sum(pg => pg.Landscape ? 216 : pages.Length > 1 ? 96 : 118) + (pages.Length - 1) * 6;
-            return holder;
-        }
-
-        /// <summary>صفحة مصغّرة واحدة مرسومة بالخطوط: ترويسة (بيانات المدرسة يميناً وعنوان وسطاً)، جدول بالرأس المظلّل والأعمدة والصفوف، وتوقيعان أسفل كل نموذج.</summary>
-        private static Canvas MiniFormPage(int cols, int rows, int forms, bool landscape, bool cutMark, bool shrink)
-        {
-            var w = landscape ? 216.0 : shrink ? 96.0 : 118.0;
-            var h = landscape ? 96.0 : 134.0;
-            var canvas = new Canvas { Width = w, Height = h };
-            var ink = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x44, 0x44, 0x44));
-            var headFill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xD9, 0xD9, 0xD9));
-            var greyFill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x99, 0x99, 0x99));
-
-            void Rect(double x, double y, double width, double height, Brush fill, double thickness = 0.7)
-            {
-                if (width <= 0 || height <= 0) return;
-                var r = new System.Windows.Shapes.Rectangle { Width = width, Height = height, Stroke = ink, StrokeThickness = thickness, Fill = fill };
-                Canvas.SetLeft(r, x); Canvas.SetTop(r, y);
-                canvas.Children.Add(r);
-            }
-            void HLine(double x1, double x2, double y, bool dashed = false)
-            {
-                var line = new System.Windows.Shapes.Line { X1 = x1, X2 = x2, Y1 = y, Y2 = y, Stroke = ink, StrokeThickness = 0.7 };
-                if (dashed) line.StrokeDashArray = new DoubleCollection { 3, 2 };
-                canvas.Children.Add(line);
-            }
-            void VLine(double x, double y1, double y2)
-            {
-                canvas.Children.Add(new System.Windows.Shapes.Line { X1 = x, X2 = x, Y1 = y1, Y2 = y2, Stroke = ink, StrokeThickness = 0.7 });
-            }
-
-            Rect(0.5, 0.5, w - 1, h - 1, Brushes.White, 1);
-            var pad = 6.0;
-            var gap = forms > 1 ? 7.0 : 0;
-            var formH = (h - 2 * pad - (forms - 1) * gap) / forms;
-            var multi = forms > 1;
-            var headZone = multi ? 7.5 : 14.0;
-            var sigZone = multi ? 4.0 : 9.0;
-            for (var f = 0; f < forms; f++)
-            {
-                var top = pad + f * (formH + gap);
-                var bottom = top + formH;
-                // ترويسة النموذج: ثلاث خطوط دقيقة لبيانات المدرسة يميناً (أول نموذج فقط) وشريط العنوان وسطاً
-                if (f == 0 && !multi)
-                    for (var k = 0; k < 3; k++)
-                        Rect(w - pad - 30, top + 0.5 + k * 3.4, 30, 1.4, greyFill, 0);
-                Rect(w / 2 - w * 0.26, top + 1, w * 0.52, multi ? 3.4 : 5, greyFill, 0);
-                // جدول النموذج
-                var tx = pad;
-                var tw = w - 2 * pad;
-                var ty = top + headZone;
-                var th = formH - headZone - sigZone;
-                if (th > 3)
-                {
-                    var hh = Math.Min(9.0, Math.Max(3.5, th * 0.12));
-                    Rect(tx, ty, tw, th, Brushes.White, 0.7);
-                    Rect(tx, ty, tw, hh, headFill, 0);
-                    for (var c = 1; c < cols; c++) VLine(tx + tw * c / cols, ty, ty + th);
-                    if (rows > 1)
-                    {
-                        var rh = (th - hh) / rows;
-                        for (var r = 1; r < rows; r++) HLine(tx, tx + tw, ty + hh + rh * r);
-                    }
-                    HLine(tx, tx + tw, ty + hh);
-                }
-                // التوقيعان أسفل النموذج
-                var sigY = bottom - 2.5;
-                HLine(tx + 2, tx + tw * 0.3, sigY);
-                HLine(tx + tw * 0.7, tx + tw - 2, sigY);
-                // خط القص بين النماذج المكدّسة (استمارة الغياب)
-                if (f < forms - 1 && cutMark)
-                {
-                    var y = bottom + gap / 2;
-                    HLine(tx, tx + tw, y, dashed: true);
-                    var scissors = new TextBlock { Text = "✂", FontSize = 9, Foreground = ink };
-                    Canvas.SetLeft(scissors, tx + tw - 11);
-                    Canvas.SetTop(scissors, y - 6);
-                    canvas.Children.Add(scissors);
-                }
-            }
-            return canvas;
         }
 
         private static string SessionWord(int session) =>

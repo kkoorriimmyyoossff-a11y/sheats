@@ -144,6 +144,82 @@ namespace Kontrol.Core
                 : Outcome.Passed;
         }
 
+        /// <summary>الأعمدة الفرعية لمادة في الشيت (مفتاح العمود، عنوانه الفرعي، نهايته العظمى المعروضة) بنفس ترتيب قيم الصفوف في ToTable.</summary>
+        private static List<(string Key, string Sub, string Max)> SubjectSubs(int grade, bool mid, bool secondRound, Subject s)
+        {
+            string Mx(decimal d) => d.ToString("0.##", CultureInfo.InvariantCulture);
+            var cw = Mx(s.MaxTotal * 0.4m);
+            var ex = Mx(s.MaxTotal * 0.6m);
+            var tot = Mx(s.MaxTotal);
+            var list = new List<(string, string, string)>();
+            void S(string key, string sub, string max = "") => list.Add((key, sub, max));
+            if (!s.HasExam)
+            {
+                if (mid) S(s.Key + "_total", "الدرجة", tot);
+                else
+                {
+                    S(s.Key + "_total1", "نصف العام", tot);
+                    S(s.Key + "_total2", "آخر العام", tot);
+                    S(s.Key + "_sum", "مجموع الفصلين");
+                    S(s.Key + "_final", secondRound ? "الدرجة النهائية" : "متوسط الفصلين", tot);
+                }
+            }
+            else if (mid)
+            {
+                S(s.Key + "_file", "ملف التقييم", cw);
+                if (s.Key == "science" && grade >= 4) S(s.Key + "_practical", "عملى", Mx(Components.Max(s, 1, Components.Practical)));
+                S(s.Key + "_exam", "امتحان", ex);
+                S(s.Key + "_total", "المجموع", tot);
+            }
+            else
+            {
+                S(s.Key + "_file1", "ملف نصف العام", cw);
+                S(s.Key + "_exam1", "امتحان نصف العام", ex);
+                S(s.Key + "_total1", "مجموع نصف العام", tot);
+                S(s.Key + "_file2", "ملف آخر العام", cw);
+                S(s.Key + "_exam2", "امتحان آخر العام", ex);
+                S(s.Key + "_total2", "مجموع آخر العام", tot);
+                S(s.Key + "_sum", "مجموع الفصلين", Mx(s.MaxTotal * 2m));
+                S(s.Key + "_final", secondRound ? "الدرجة النهائية" : "متوسط الفصلين", tot);
+            }
+            S(s.Key + "_level", "التقدير");
+            S(s.Key + "_proc", "الإجراء");
+            return list;
+        }
+
+        /// <summary>مجموعة ترويسة شاشة الشيت: اسم المادة خلية كبيرة واحدة فوق خلاياها الفرعية (Title فارغ للعمود المفرد الممتد بالصفين).</summary>
+        public sealed class SheetHeaderGroup
+        {
+            public string Title = "";
+            public readonly List<string> Subs = new List<string>();
+        }
+
+        /// <summary>مجموعات ترويسة الشاشة بنفس ترتيب أعمدة ToTable تماماً: المجموعات الأولى مفردة (م/الاسم/رقم الجلوس)،
+        /// ثم مجموعة لكل مادة (اسمها فوق عناوين أعمدتها الفرعية)، ثم أعمدة المجموع والتقدير العام مفردة.</summary>
+        public static List<SheetHeaderGroup> SheetScreenHeader(int grade, SchoolInfo school, IReadOnlyList<SubjectConfig> configs, Period period)
+        {
+            var groups = new List<SheetHeaderGroup>();
+            void Single(string label)
+            {
+                var g = new SheetHeaderGroup();
+                g.Subs.Add(label);
+                groups.Add(g);
+            }
+            Single("م"); Single("الاسم"); Single("رقم الجلوس");
+            var mid = period == Period.MidYear;
+            var secondRound = period == Period.SecondRound;
+            foreach (var s in Grades.DisplaySubjects(grade, school, configs))
+            {
+                var g = new SheetHeaderGroup { Title = s.Name };
+                foreach (var (_, sub, max) in SubjectSubs(grade, mid, secondRound, s))
+                    g.Subs.Add(max == "" ? sub : sub + "\n" + max);
+                groups.Add(g);
+            }
+            Single("المجموع\n" + Grades.TotalMax(grade).ToString("0", CultureInfo.InvariantCulture));
+            Single("التقدير العام"); Single("الإجراء العام"); Single("النتيجة"); Single("الترتيب"); Single("ملاحظات");
+            return groups;
+        }
+
         /// <summary>
         /// جدول النتائج كما في الشيت المستخرج: لكل مادة أعمدة منفصلة (ملف التقييم والامتحان والمجموع والتقدير
         /// والإجراء بنصف العام، ودرجات الفصلين ومجموعهما ومتوسطهما بآخر العام)، والأنشطة بدرجتها من نهايتها
@@ -166,49 +242,15 @@ namespace Kontrol.Core
             foreach (var s in display)
             {
                 var before = table.Columns.Count;
-                var cw = Mx(s.MaxTotal * 0.4m);
-                var ex = Mx(s.MaxTotal * 0.6m);
-                var tot = Mx(s.MaxTotal);
                 // اسم المادة مرة واحدة فوق أول عمود فرعي لها فقط، وبقية الأعمدة الفرعية بسطر أول فارغ
                 // لتظهر رؤوسها (ملف التقييم/الامتحان/المجموع/التقدير...) تحت اسم المادة دون تكراره
                 var firstSub = true;
-                void Sub(string key, string sub, string max = "")
+                foreach (var (key, sub, max) in SubjectSubs(grade, mid, secondRound, s))
                 {
                     var head1 = firstSub ? s.Name : "";
                     firstSub = false;
                     Add(key, max == "" ? $"{head1}\n{sub}" : $"{head1}\n{sub}\n{max}");
                 }
-                if (!s.HasExam)
-                {
-                    if (mid) Sub(s.Key + "_total", "الدرجة", tot);
-                    else
-                    {
-                        Sub(s.Key + "_total1", "نصف العام", tot);
-                        Sub(s.Key + "_total2", "آخر العام", tot);
-                        Sub(s.Key + "_sum", "مجموع الفصلين");
-                        Sub(s.Key + "_final", secondRound ? "الدرجة النهائية" : "متوسط الفصلين", tot);
-                    }
-                }
-                else if (mid)
-                {
-                    Sub(s.Key + "_file", "ملف التقييم", cw);
-                    if (s.Key == "science" && grade >= 4) Sub(s.Key + "_practical", "عملى", Mx(Components.Max(s, 1, Components.Practical)));
-                    Sub(s.Key + "_exam", "امتحان", ex);
-                    Sub(s.Key + "_total", "المجموع", tot);
-                }
-                else
-                {
-                    Sub(s.Key + "_file1", "ملف نصف العام", cw);
-                    Sub(s.Key + "_exam1", "امتحان نصف العام", ex);
-                    Sub(s.Key + "_total1", "مجموع نصف العام", tot);
-                    Sub(s.Key + "_file2", "ملف آخر العام", cw);
-                    Sub(s.Key + "_exam2", "امتحان آخر العام", ex);
-                    Sub(s.Key + "_total2", "مجموع آخر العام", tot);
-                    Sub(s.Key + "_sum", "مجموع الفصلين", Mx(s.MaxTotal * 2m));
-                    Sub(s.Key + "_final", secondRound ? "الدرجة النهائية" : "متوسط الفصلين", tot);
-                }
-                Sub(s.Key + "_level", "التقدير");
-                Sub(s.Key + "_proc", "الإجراء");
                 subjectCols.Add(table.Columns.Count - before);
             }
             Add("total", $"المجموع\n{(list.Count > 0 ? list[0].Result.TotalMax : Grades.TotalMax(grade)):0}");
