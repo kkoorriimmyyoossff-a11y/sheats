@@ -26,12 +26,10 @@ namespace Kontrol.Core
         public override string ToString() => Name;
     }
 
-    /// <summary>إعدادات مادة لكل صف: الظهور في الرصد والشيت والنهاية العظمى.</summary>
+    /// <summary>إعدادات مادة: النهاية العظمى (تُطبَّق على كامل البرنامج).</summary>
     public sealed class SubjectConfig
     {
         public string Key;
-        public bool ShowEntry = true;
-        public bool ShowSheet = true;
         public decimal MaxTotal = 100m;
     }
 
@@ -85,7 +83,6 @@ namespace Kontrol.Core
             foreach (var s in list)
             {
                 if (!byKey.TryGetValue(s.Key, out var cfg)) { result.Add(s); continue; }
-                if (!cfg.ShowEntry) continue;
                 result.Add(cfg.MaxTotal != s.MaxTotal ? s.WithMax(cfg.MaxTotal) : s);
             }
             return result;
@@ -97,17 +94,9 @@ namespace Kontrol.Core
         /// </summary>
         public static List<Subject> DisplaySubjects(int grade, SchoolInfo school) => DisplaySubjects(grade, school, null);
 
-        /// <summary>قائمة العرض مع إعدادات المواد؛ forSheet يحذف أيضاً مواد الشيت المخفية (لا يؤثر في الحساب).</summary>
-        public static List<Subject> DisplaySubjects(int grade, SchoolInfo school, IReadOnlyList<SubjectConfig> configs, bool forSheet = false)
-        {
-            var result = ApplyConfig(SubjectsFor(grade, school, null), configs);
-            if (forSheet && configs != null)
-            {
-                var hidden = new HashSet<string>(configs.Where(c => !c.ShowSheet).Select(c => c.Key));
-                result.RemoveAll(s => hidden.Contains(s.Key));
-            }
-            return result;
-        }
+        /// <summary>قائمة العرض مع إعدادات المواد (النهاية العظمى فقط؛ خاصية الإخفاء/الإظهار ملغاة — كل المواد تظهر دائماً).</summary>
+        public static List<Subject> DisplaySubjects(int grade, SchoolInfo school, IReadOnlyList<SubjectConfig> configs, bool forSheet = false) =>
+            ApplyConfig(SubjectsFor(grade, school, null), configs);
 
         /// <summary>نتيجة مادة عرض معينة لتلميذ (الدين من مادته الفعلية).</summary>
         public static SubjectResult FindResult(StudentResult result, Subject display)

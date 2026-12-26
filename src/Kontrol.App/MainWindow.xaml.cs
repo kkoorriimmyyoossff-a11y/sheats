@@ -363,7 +363,7 @@ namespace Kontrol.App
             Click(RepSecondRound, PrintSecondRound);
             Click(RepExcel, PrintExcelResults);
 
-            // سجلات الكنترول الـ27 من ملفات إكسل الصفوف الستة: زر لكل سجل يُخرج قالب PDF مستقلاً يُملأ يدوياً
+            // سجلات الكنترول الـ27 من ملفات إكسل الصفوف الستة: لكل سجل زران — «طباعة بالبيانات» يملأ من بيانات المدرسة وتوزيع الملاحظين المحفوظ، و«طباعة مفرغ» قالب فارغ يُملأ يدوياً
             var registerNames = new[]
             {
                 "محضر تشكيل لجنة النظام والمراقبة", "تعيين مراقبي اللجان", "توزيع خطة العمل داخل الكنترول",
@@ -379,13 +379,26 @@ namespace Kontrol.App
             {
                 var number = i + 1;
                 var name = registerNames[i];
-                var button = new Button { Content = number + ". " + name, Tag = number };
-                button.Click += (s, e) =>
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2) };
+                row.Children.Add(new TextBlock { Text = number + ". " + name, Width = 300, VerticalAlignment = VerticalAlignment.Center });
+                row.Children.Add(Ui.Button("طباعة بالبيانات", () => PrintRegister(number, name, true)));
+                row.Children.Add(Ui.Button("طباعة مفرغ", () => PrintRegister(number, name, false)));
+                RegistersPanel.Children.Add(row);
+            }
+            void PrintRegister(int n, string regName, bool filled)
+            {
+                var period = ReportsPeriod.SelectedIndex switch { 0 => Period.MidYear, 2 => Period.SecondRound, _ => Period.Annual };
+                if (!filled)
                 {
-                    var period = ReportsPeriod.SelectedIndex switch { 0 => Period.MidYear, 2 => Period.SecondRound, _ => Period.Annual };
-                    ExportPdf("سجل " + number + " - " + name, Pdf.ControlRegister(_db.School, period, number));
-                };
-                RegistersPanel.Children.Add(button);
+                    ExportPdf("سجل " + n + " - " + regName + " (مفرغ)", Pdf.ControlRegister(_db.School, period, n));
+                    return;
+                }
+                var all = Enumerable.Range(1, 6).SelectMany(g => _db.Students(g)).ToList();
+                var ranges = all.Where(st => st.Committee > 0).GroupBy(st => st.Committee)
+                    .Select(g => (Committee: g.Key, From: g.Min(st => st.SeatNumber), To: g.Max(st => st.SeatNumber), Count: g.Count()))
+                    .OrderBy(r => r.Committee).ToList();
+                ExportPdf("سجل " + n + " - " + regName + " (بالبيانات)",
+                    Pdf.ControlRegister(_db.School, period, n, true, all, ranges, _db.ObserverAssignment()));
             }
 
             Click(StudentSort, () =>
@@ -443,6 +456,35 @@ namespace Kontrol.App
             Click(PdfLabels, PrintLabels); Click(RepLabels, PrintLabels);
             Click(PdfCommittees, PrintCommittees); Click(RepCommittees, PrintCommittees);
             Click(PdfSecondPack, PrintSecondPack); Click(RepSecondPack, PrintSecondPack);
+
+            Click(DistributeObservers, () =>
+            {
+                var committees = Enumerable.Range(1, 6).SelectMany(g => _db.Students(g))
+                    .Where(st => st.Committee > 0).Select(st => st.Committee)
+                    .Distinct().OrderBy(c => c).ToList();
+                if (committees.Count == 0)
+                { Ui.Error("لا يوجد توزيع لجان بعد — نفّذ توزيع اللجان أولاً من زر «إعدادات اللجان وتوزيعها»"); return; }
+                var names = _db.School.ObserverList();
+                if (names.Count == 0)
+                { Ui.Error("لا توجد أسماء ملاحظين — أضف الملاحظين من «الإعدادات» (قائمة الملاحظين، كل اسم في سطر) ثم احفظ بيانات المدرسة"); return; }
+                var planned = ObserverPlanner.Distribute(names, committees.Count);
+                _pendingObservers = committees.Select((c, i) => new { Committee = c, Pair = planned[i + 1] })
+                    .ToDictionary(x => x.Committee, x => x.Pair);
+                RenderObservers(_pendingObservers, false);
+                var shortOnes = ObserverPlanner.ShortCommittees(_pendingObservers);
+                if (shortOnes.Count > 0)
+                    Ui.Info("تنبيه: عدد الملاحظين (" + names.Count + ") لا يكفي لملاحظين اثنين لكل لجنة (" + committees.Count + " لجنة تحتاج " + committees.Count * 2 + " ملاحظاً). "
+                        + "وُزّع بالمتاح، وستبقى اللجان التالية بملاحظ واحد وحده لحين حل الموضوع بين المعلمين: "
+                        + string.Join("، ", shortOnes.Select(c => "لجنة " + c)) + ".");
+            });
+            Click(ApplyObservers, () =>
+            {
+                if (_pendingObservers == null)
+                { Ui.Info("اضغط «توزيع الملاحظين» أولاً لتوليد توزيع جديد، ثم «طبق» لحفظه"); return; }
+                _db.SetObserverAssignment(_pendingObservers);
+                RenderObservers(_pendingObservers, true);
+                Notify("تم حفظ توزيع الملاحظين — سيظهر في سجلات «توزيع الملاحظة» و«الغياب اليومي» و«استمارة الغياب» عند «طباعة بالبيانات»");
+            });
 
             Click(Backup, () =>
             {
@@ -688,6 +730,7 @@ namespace Kontrol.App
         private List<ResultRow> _lastResults = new List<ResultRow>();
         private readonly List<int> _distributionGrades = new List<int>();
         private int _distributionGrade;
+        private Dictionary<int, string[]> _pendingObservers;
         private bool _loadingDistribution;
 
         /// <summary>الصفوف المحددة في جدول النتائج (تُستخدم لاستخراج الشهادات للتلاميذ المحددين فقط).</summary>
@@ -795,7 +838,26 @@ namespace Kontrol.App
             return list;
         }
 
-        private void LoadSeatsTab() => LoadDistributionDisplay();
+        private void LoadSeatsTab()
+        {
+            LoadDistributionDisplay();
+            if (_pendingObservers != null) RenderObservers(_pendingObservers, false);
+            else
+            {
+                var saved = _db.ObserverAssignment();
+                if (saved.Count > 0) RenderObservers(saved, true);
+            }
+        }
+
+        /// <summary>عرض من توزّع فين: كل لجنة وملاحظاها (المقترح قبل الحفظ أو المحفوظ).</summary>
+        private void RenderObservers(IReadOnlyDictionary<int, string[]> assignment, bool saved)
+        {
+            if (assignment == null || assignment.Count == 0) { ObserversSummary.Text = ""; return; }
+            var lines = assignment.OrderBy(kv => kv.Key).Select(kv =>
+                "لجنة " + kv.Key + ": " + (kv.Value == null || kv.Value.Length == 0 ? "— بلا ملاحظ —" : string.Join(" - ", kv.Value)));
+            ObserversSummary.Text = (saved ? "توزيع الملاحظين المحفوظ (يظهر في سجلات الطباعة بالبيانات):\n"
+                : "توزيع مقترح جديد (لم يُحفظ بعد — اضغط «طبق» لحفظه):\n") + string.Join("\n", lines);
+        }
 
         private static string SessionWord(int session) =>
             new[] { "", "الجلسة الأولى", "الجلسة الثانية", "الجلسة الثالثة", "الجلسة الرابعة", "الجلسة الخامسة", "الجلسة السادسة" }[(session < 1 ? 1 : session > 6 ? 6 : session)];
@@ -916,6 +978,21 @@ namespace Kontrol.App
             var manager = Field("مدير المدرسة", school.Manager);
             var head = Field("رئيس الكنترول", school.ControlHead);
             var computer = Field("مسئول الحاسب الآلي", school.ComputerTeacher);
+            var committeesHead = Field("رئيس اللجان", school.CommitteesHead);
+            var security = Field("مسئول الأمن", school.SecurityOfficer);
+            var nightGuard = Field("النوبتجي", school.NightGuard);
+            TextBox ListField(string label, string value)
+            {
+                var holder = new StackPanel { Margin = new Thickness(6) };
+                holder.Children.Add(new TextBlock { Text = label, Margin = new Thickness(4, 0, 4, 0), FontSize = 12 });
+                var box = new TextBox { Text = value, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 72, VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto };
+                holder.Children.Add(box);
+                fields.Children.Add(holder);
+                return box;
+            }
+            var controlMembers = ListField("أعضاء لجنة الكنترول (كل اسم في سطر)", school.ControlMembers);
+            var observers = ListField("الملاحظون (كل اسم في سطر) — يُوزَّعون من تاب «الجلوس واللجان»", school.Observers);
+            var floorSupervisors = ListField("مراقبو الأدوار (كل اسم في سطر)", school.FloorSupervisors);
             var days1 = Field("عدد أيام الدراسة - الترم الأول", school.SchoolDaysTerm1.ToString());
             var days2 = Field("عدد أيام الدراسة - الترم الثاني", school.SchoolDaysTerm2.ToString());
             var opt1 = Field("المادة الاختيارية الأولى (فارغ = لا توجد)", school.Optional1Name);
@@ -927,11 +1004,11 @@ namespace Kontrol.App
             var form = new StackPanel();
             form.Children.Add(fields);
             form.Children.Add(buttons);
-            // إعدادات المواد على كامل البرنامج: الظهور في الرصد والشيت وتعديل النهاية العظمى لكل الصفوف
+            // إعدادات المواد على كامل البرنامج: النهاية العظمى لكل مادة لكل الصفوف (لا إخفاء/إظهار — كل المواد تظهر دائماً)
             var subjPanel = new StackPanel { Margin = new Thickness(6, 14, 6, 0) };
             subjPanel.Children.Add(new TextBlock { Text = "إعدادات المواد (على كامل البرنامج — تُطبق على كل الصفوف)", FontWeight = FontWeights.Bold, FontSize = 14, Margin = new Thickness(4, 0, 4, 6) });
             var cfg0 = _db.SubjectConfigs(Grade).GroupBy(c => c.Key).ToDictionary(g => g.Key, g => g.First());
-            var rowsCfg = new List<(SubjectConfig Cfg, CheckBox Entry, CheckBox Sheet, TextBox Max)>();
+            var rowsCfg = new List<(SubjectConfig Cfg, TextBox Max)>();
             var allSubjects = Enumerable.Range(1, 6)
                 .SelectMany(g => Grades.SubjectsFor(g, school, null))
                 .GroupBy(s => s.Key).Select(g => g.First()).ToList();
@@ -940,25 +1017,19 @@ namespace Kontrol.App
                 cfg0.TryGetValue(s.Key, out var c0);
                 var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 2, 4, 2) };
                 row.Children.Add(new TextBlock { Text = s.Name, Width = 200, VerticalAlignment = System.Windows.VerticalAlignment.Center });
-                var showEntry = new CheckBox { Content = "في الرصد", IsChecked = c0 == null || c0.ShowEntry, FlowDirection = System.Windows.FlowDirection.LeftToRight, VerticalAlignment = System.Windows.VerticalAlignment.Center, Margin = new Thickness(4, 0, 8, 0) };
-                var showSheet = new CheckBox { Content = "في الشيت", IsChecked = c0 == null || c0.ShowSheet, FlowDirection = System.Windows.FlowDirection.LeftToRight, VerticalAlignment = System.Windows.VerticalAlignment.Center, Margin = new Thickness(4, 0, 8, 0) };
                 var maxBox = new TextBox { Text = (c0?.MaxTotal ?? 100m).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture), Width = 80, VerticalAlignment = System.Windows.VerticalAlignment.Center };
-                row.Children.Add(showEntry);
-                row.Children.Add(showSheet);
                 row.Children.Add(new TextBlock { Text = "النهاية العظمى:", VerticalAlignment = System.Windows.VerticalAlignment.Center, Margin = new Thickness(8, 0, 4, 0) });
                 row.Children.Add(maxBox);
                 subjPanel.Children.Add(row);
-                rowsCfg.Add((new SubjectConfig { Key = s.Key }, showEntry, showSheet, maxBox));
+                rowsCfg.Add((new SubjectConfig { Key = s.Key }, maxBox));
             }
             subjPanel.Children.Add(Ui.Button("حفظ إعدادات المواد", () =>
             {
                 var list = new List<SubjectConfig>();
-                foreach (var (cfg, showEntry, showSheet, maxBox) in rowsCfg)
+                foreach (var (cfg, maxBox) in rowsCfg)
                 {
                     if (!decimal.TryParse(Mark.NormalizeDigits(maxBox.Text), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var mx) || mx <= 0)
                     { Ui.Error("النهاية العظمى غير صحيحة في مادة: " + cfg.Key); return; }
-                    cfg.ShowEntry = showEntry.IsChecked == true;
-                    cfg.ShowSheet = showSheet.IsChecked == true;
                     cfg.MaxTotal = mx;
                     list.Add(cfg);
                 }
@@ -983,6 +1054,8 @@ namespace Kontrol.App
                 {
                     Governorate = governorate.Text, Directorate = directorate.Text, Administration = administration.Text, School = name.Text, Manager = manager.Text,
                     ControlHead = head.Text, ComputerTeacher = computer.Text, Year = year.Text,
+                    CommitteesHead = committeesHead.Text.Trim(), SecurityOfficer = security.Text.Trim(), NightGuard = nightGuard.Text.Trim(),
+                    ControlMembers = controlMembers.Text, Observers = observers.Text, FloorSupervisors = floorSupervisors.Text,
                     SchoolDaysTerm1 = d1, SchoolDaysTerm2 = d2,
                     Optional1Name = opt1.Text.Trim(), Optional2Name = opt2.Text.Trim(), CommitteeLocation = location.Text.Trim(),
                     SecondRoundSeatStart = srSeatText == "" ? 0 : int.Parse(srSeatText), SecondRoundDate = srDateValue

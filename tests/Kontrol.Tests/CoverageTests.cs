@@ -418,18 +418,40 @@ namespace Kontrol.Tests
         }
 
         [Fact]
-        public void HiddenSubjectIsExcludedFromResultsAndTotals()
+        public void SubjectMaxSettingPersistsAndSubjectAlwaysShown()
         {
             using (var db = Setup(out var school))
             {
-                db.SaveSubjectConfigs(Grade, new[] { new SubjectConfig { Key = "social", ShowEntry = false } });
+                // لا إخفاء/إظهار للمواد بعد الآن: كل المواد تظهر دائماً في الرصد والشيت، ويبقى ضبط النهاية العظمى فقط
+                db.SaveSubjectConfigs(Grade, new[] { new SubjectConfig { Key = "social", MaxTotal = 80m } });
                 var rows = Results.Build(db, Grade, Period.Annual);
                 var ok = Row(rows, "ناجح كامل");
-                Assert.DoesNotContain(ok.Result.Subjects, s => s.Subject.Key == "social");
-                Assert.Equal(400m, ok.Result.TotalMax);
-                Assert.Equal(400m, ok.Result.Total.Value);
-                // الإعدادات محفوظة وقابلة للقراءة
-                Assert.False(db.SubjectConfigs(Grade).Single(c => c.Key == "social").ShowEntry);
+                Assert.Contains(ok.Result.Subjects, s => s.Subject.Key == "social");
+                Assert.Equal(80m, db.SubjectConfigs(Grade).Single(c => c.Key == "social").MaxTotal);
+            }
+        }
+
+        [Fact]
+        public void ObserverDistributionPairsAndShortage()
+        {
+            var names = new[] { "أحمد", "محمد", "علي", "سارة", "منى" };
+            var plan = ObserverPlanner.Distribute(names, 2, seed: 7);
+            Assert.Equal(2, plan.Count);
+            Assert.All(plan.Values, pair => Assert.Equal(2, pair.Length));
+            Assert.Equal(4, plan.Values.SelectMany(p => p).Distinct().Count());
+            // كل ضغطة خلط جديد: بذور مختلفة تعطي توزيعات مختلفة غالباً
+            var again = ObserverPlanner.Distribute(names, 2, seed: 99);
+            Assert.True(plan[1][0] != again[1][0] || plan[2][0] != again[2][0]);
+            // نقص: لجنة أخيرة بملاحظ واحد وحده
+            var shortPlan = ObserverPlanner.Distribute(names, 3, seed: 3);
+            Assert.Equal(1, shortPlan[3].Length);
+            Assert.Equal(new[] { 3 }, ObserverPlanner.ShortCommittees(shortPlan));
+            using (var db = Setup(out _))
+            {
+                db.SetObserverAssignment(shortPlan);
+                var saved = db.ObserverAssignment();
+                Assert.Equal(shortPlan[1], saved[1]);
+                Assert.Equal(1, saved[3].Length);
             }
         }
 
@@ -566,26 +588,25 @@ namespace Kontrol.Tests
         }
 
         [Fact]
-        public void SubjectHidingAppliesToAllGrades()
+        public void SubjectMaxAppliesToAllGrades()
         {
             using (var db = Setup(out var school))
             {
-                // الإخفاء من الشيت يُضبط من أي صف ويُطبق على كامل البرنامج
-                db.SaveSubjectConfigs(4, new[] { new SubjectConfig { Key = "arabic", ShowSheet = false } });
+                // النهاية العظمى تُضبط من أي صف وتُطبق على كامل البرنامج، والمادة تظهر دائماً في الرصد والشيت
+                db.SaveSubjectConfigs(4, new[] { new SubjectConfig { Key = "arabic", MaxTotal = 120m } });
                 var configs = db.SubjectConfigs(1);
-                Assert.False(configs.Single(c => c.Key == "arabic").ShowSheet);
-                Assert.DoesNotContain(Grades.DisplaySubjects(1, school, configs, true), s => s.Key == "arabic");
-                Assert.DoesNotContain(Grades.DisplaySubjects(6, school, configs, true), s => s.Key == "arabic");
-                // وتبقى المادة في الرصد ما لم تُخفَ منه صراحة
+                Assert.Equal(120m, configs.Single(c => c.Key == "arabic").MaxTotal);
                 Assert.Contains(Grades.DisplaySubjects(1, school, configs), s => s.Key == "arabic");
+                Assert.Contains(Grades.DisplaySubjects(1, school, configs, true), s => s.Key == "arabic");
+                Assert.Contains(Grades.DisplaySubjects(6, school, configs, true), s => s.Key == "arabic");
             }
 
-            // توافق رجعي: ضبط قديم خاص بصف يُقرأ كإعداد عام قبل أول حفظ جديد
+            // توافق رجعي: صيغة قديمة (مفتاح,ظهور الرصد,ظهور الشيت,النهاية) تُقرأ نهايتها العظمى ويُتجاهل الإخفاء
             using (var legacy = new Database(Path.Combine(Temp.Folder(), "legacy.db")))
             {
-                legacy.Set("subjectcfg5", "math,1,0,100");
+                legacy.Set("subjectcfg5", "math,1,0,140");
                 var configs = legacy.SubjectConfigs(2);
-                Assert.False(configs.Single(c => c.Key == "math").ShowSheet);
+                Assert.Equal(140m, configs.Single(c => c.Key == "math").MaxTotal);
             }
         }
 

@@ -97,6 +97,8 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
                 {
                     Governorate = Get("governorate"), Administration = Get("administration"), Directorate = Get("directorate"), School = Get("school"),
                     Manager = Get("manager"), ControlHead = Get("controlHead"), ComputerTeacher = Get("computerTeacher"),
+                    CommitteesHead = Get("committeesHead"), SecurityOfficer = Get("securityOfficer"), NightGuard = Get("nightGuard"),
+                    ControlMembers = Get("controlMembers"), Observers = Get("observers"), FloorSupervisors = Get("floorSupervisors"),
                     Year = Get("year", d.Year),
                     SchoolDaysTerm1 = int.Parse(Get("days1", d.SchoolDaysTerm1.ToString())),
                     SchoolDaysTerm2 = int.Parse(Get("days2", d.SchoolDaysTerm2.ToString())),
@@ -111,6 +113,8 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
             {
                 Set("governorate", value.Governorate); Set("administration", value.Administration); Set("directorate", value.Directorate); Set("school", value.School);
                 Set("manager", value.Manager); Set("controlHead", value.ControlHead); Set("computerTeacher", value.ComputerTeacher);
+                Set("committeesHead", value.CommitteesHead); Set("securityOfficer", value.SecurityOfficer); Set("nightGuard", value.NightGuard);
+                Set("controlMembers", value.ControlMembers); Set("observers", value.Observers); Set("floorSupervisors", value.FloorSupervisors);
                 Set("year", value.Year);
                 Set("days1", value.SchoolDaysTerm1.ToString()); Set("days2", value.SchoolDaysTerm2.ToString());
                 Set("optional1", value.Optional1Name); Set("optional2", value.Optional2Name);
@@ -120,7 +124,7 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
             });
         }
 
-        /// <summary>إعدادات مواد صف: الظهور في الرصد/الشيت والنهاية العظمى (تُحفظ في جدول الإعدادات).</summary>
+        /// <summary>إعدادات المواد: النهاية العظمى لكل مادة (تُحفظ في جدول الإعدادات).</summary>
         /// <summary>إعدادات المواد على كامل البرنامج لكل الصفوف (تُحفظ تحت مفتاح عام واحد؛
         /// بارامتر الصف باقٍ للتوافق مع مواضع الاستدعاء). قبل أول حفظ عام تُقرأ الإعدادات
         /// القديمة الخاصة بأي صفٍّ ضُبطت سابقاً احتراماً لضبط المستخدم.</summary>
@@ -134,13 +138,13 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
             foreach (var part in raw.Split(';'))
             {
                 var f = part.Split(',');
-                if (f.Length != 4) continue;
+                if (f.Length < 2) continue;
+                // الصيغة القديمة: مفتاح,ظهور الرصد,ظهور الشيت,النهاية — والجديدة: مفتاح,النهاية (الإخفاء ملغى)
+                var maxText = f[f.Length - 1];
                 result.Add(new SubjectConfig
                 {
                     Key = f[0],
-                    ShowEntry = f[1] == "1",
-                    ShowSheet = f[2] == "1",
-                    MaxTotal = decimal.TryParse(f[3], NumberStyles.Number, CultureInfo.InvariantCulture, out var m) ? m : 100m
+                    MaxTotal = decimal.TryParse(maxText, NumberStyles.Number, CultureInfo.InvariantCulture, out var m) ? m : 100m
                 });
             }
             // ضبط قديم بمفتاحي الدين المفصولين يُقرأ على المادة الموحدة «religion»
@@ -148,7 +152,7 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
             {
                 var legacyCfg = result.FirstOrDefault(c => c.Key == "religion-islam") ?? result.FirstOrDefault(c => c.Key == "religion-christian");
                 if (legacyCfg != null)
-                    result.Add(new SubjectConfig { Key = "religion", ShowEntry = legacyCfg.ShowEntry, ShowSheet = legacyCfg.ShowSheet, MaxTotal = legacyCfg.MaxTotal });
+                    result.Add(new SubjectConfig { Key = "religion", MaxTotal = legacyCfg.MaxTotal });
             }
             return result;
         }
@@ -156,7 +160,7 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
         public void SaveSubjectConfigs(int grade, IEnumerable<SubjectConfig> configs)
         {
             var raw = string.Join(";", configs.Select(c =>
-                $"{c.Key},{(c.ShowEntry ? 1 : 0)},{(c.ShowSheet ? 1 : 0)},{c.MaxTotal.ToString(CultureInfo.InvariantCulture)}"));
+                $"{c.Key},{c.MaxTotal.ToString(CultureInfo.InvariantCulture)}"));
             Set("subjectcfg", raw);
             Log("إعدادات المواد (كامل البرنامج)");
         }
@@ -354,6 +358,31 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
 
         public void SaveCommitteesDesks(IEnumerable<int> desksPerCommittee) =>
             Set("committeesDesks", string.Join(",", desksPerCommittee));
+
+        /// <summary>حفظ توزيع الملاحظين على اللجان (يُستخدم في طباعة السجلات بالبيانات: توزيع الملاحظة والغياب اليومي واستمارة الغياب).</summary>
+        public void SetObserverAssignment(IReadOnlyDictionary<int, string[]> assignment)
+        {
+            var raw = assignment == null ? "" : string.Join(";", assignment.OrderBy(kv => kv.Key).Select(kv =>
+                kv.Key + ":" + string.Join("|", kv.Value.Select(n => (n ?? "").Replace(";", " ").Replace("|", " ").Replace(":", " ").Trim()))));
+            Set("observerAssignment", raw);
+            Log("حفظ توزيع الملاحظين على اللجان");
+        }
+
+        /// <summary>توزيع الملاحظين المحفوظ على اللجان (رقم اللجنة ← الملاحظان).</summary>
+        public Dictionary<int, string[]> ObserverAssignment()
+        {
+            var result = new Dictionary<int, string[]>();
+            var raw = Get("observerAssignment");
+            if (raw == "") return result;
+            foreach (var part in raw.Split(';'))
+            {
+                var idx = part.IndexOf(':');
+                if (idx < 0 || !int.TryParse(part.Substring(0, idx), out var committee)) continue;
+                result[committee] = part.Substring(idx + 1).Split('|')
+                    .Select(x => x.Trim()).Where(x => x != "").ToArray();
+            }
+            return result;
+        }
 
         /// <summary>
         /// توزيع اللجان والأدراج على المدرسة كلها: الصفان المشتركان في جلسة الامتحان نفسها
