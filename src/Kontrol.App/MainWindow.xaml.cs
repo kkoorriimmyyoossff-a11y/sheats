@@ -11,7 +11,6 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Shapes;
 using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
 using Kontrol.Core;
@@ -942,26 +941,26 @@ namespace Kontrol.App
             var w = landscape ? 216.0 : shrink ? 96.0 : 118.0;
             var h = landscape ? 96.0 : 134.0;
             var canvas = new Canvas { Width = w, Height = h };
-            var ink = new SolidColorBrush(Color.FromRgb(0x44, 0x44, 0x44));
-            var headFill = new SolidColorBrush(Color.FromRgb(0xD9, 0xD9, 0xD9));
-            var greyFill = new SolidColorBrush(Color.FromRgb(0x99, 0x99, 0x99));
+            var ink = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x44, 0x44, 0x44));
+            var headFill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xD9, 0xD9, 0xD9));
+            var greyFill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x99, 0x99, 0x99));
 
             void Rect(double x, double y, double width, double height, Brush fill, double thickness = 0.7)
             {
                 if (width <= 0 || height <= 0) return;
-                var r = new Rectangle { Width = width, Height = height, Stroke = ink, StrokeThickness = thickness, Fill = fill };
+                var r = new System.Windows.Shapes.Rectangle { Width = width, Height = height, Stroke = ink, StrokeThickness = thickness, Fill = fill };
                 Canvas.SetLeft(r, x); Canvas.SetTop(r, y);
                 canvas.Children.Add(r);
             }
             void HLine(double x1, double x2, double y, bool dashed = false)
             {
-                var line = new Line { X1 = x1, X2 = x2, Y1 = y, Y2 = y, Stroke = ink, StrokeThickness = 0.7 };
+                var line = new System.Windows.Shapes.Line { X1 = x1, X2 = x2, Y1 = y, Y2 = y, Stroke = ink, StrokeThickness = 0.7 };
                 if (dashed) line.StrokeDashArray = new DoubleCollection { 3, 2 };
                 canvas.Children.Add(line);
             }
             void VLine(double x, double y1, double y2)
             {
-                canvas.Children.Add(new Line { X1 = x, X2 = x, Y1 = y1, Y2 = y2, Stroke = ink, StrokeThickness = 0.7 });
+                canvas.Children.Add(new System.Windows.Shapes.Line { X1 = x, X2 = x, Y1 = y1, Y2 = y2, Stroke = ink, StrokeThickness = 0.7 });
             }
 
             Rect(0.5, 0.5, w - 1, h - 1, Brushes.White, 1);
