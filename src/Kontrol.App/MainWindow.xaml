@@ -283,7 +283,7 @@
                             <Border Style="{StaticResource Card}" Padding="1">
                                 <DockPanel>
                                     <Border x:Name="SheetHeaderHost" DockPanel.Dock="Top" Height="66" ClipToBounds="True" Background="Transparent"/>
-                                    <DataGrid x:Name="ResultsGrid" IsReadOnly="True" FrozenColumnCount="2" ColumnHeaderHeight="0" CanUserResizeColumns="False"/>
+                                    <DataGrid x:Name="ResultsGrid" IsReadOnly="True" FrozenColumnCount="2" HeadersVisibility="None" CanUserResizeColumns="False"/>
                                 </DockPanel>
                             </Border>
                         </DockPanel>

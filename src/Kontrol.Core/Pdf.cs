@@ -130,7 +130,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             var font = mid ? 10.5f : 9.5f;
             return QuestPDF.Fluent.Document.Create(doc => doc.Page(page =>
             {
-                page.Size(new PageSize(100, 60, Unit.Centimetre));
+                page.Size(new PageSize(120, 70, Unit.Centimetre));
                 page.Margin(20);
                 page.ContentFromRightToLeft();
                 page.DefaultTextStyle(t => t.FontFamily(Font).FontSize(font));

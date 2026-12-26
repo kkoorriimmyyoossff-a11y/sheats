@@ -800,8 +800,21 @@ namespace Kontrol.App
 
         // حالة الترويسة الشريطية لشاشة الشيت (شبكة: العمودان المجمدان يميناً ومنطقة تمرير مقصوصة بجانبهما)
         private TranslateTransform _sheetStripShift;
+        private Grid _sheetScrollGrid;
+        private Border _sheetScrollClip;
+        private double _sheetScrollTotal;
         private bool _sheetStripWired;
         private bool _sheetScrollHooked;
+
+        /// <summary>تموضع شبكة التمرير داخل المنطقة المقصوصة: حافتها اليمنى عند حافة المنطقة اليمنى (اتجاه RTL).</summary>
+        private void LayoutSheetStripScroll()
+        {
+            if (_sheetScrollGrid == null || _sheetScrollClip == null) return;
+            var w = _sheetScrollClip.ActualWidth;
+            if (w <= 0) return;
+            Canvas.SetLeft(_sheetScrollGrid, w - _sheetScrollTotal);
+            Canvas.SetTop(_sheetScrollGrid, 0);
+        }
 
         private Border StripCell(string text, bool band)
         {
@@ -848,19 +861,24 @@ namespace Kontrol.App
             var scrollClip = new Border { ClipToBounds = true };
             Grid.SetColumn(scrollClip, 1);
             outer.Children.Add(scrollClip);
+            var scrollCanvas = new Canvas();
+            scrollClip.Child = scrollCanvas;
             var scrollGrid = new Grid
             {
                 RenderTransform = _sheetStripShift,
-                Height = 66,
-                HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
-                VerticalAlignment = System.Windows.VerticalAlignment.Top
+                Height = 66
             };
+            _sheetScrollGrid = scrollGrid;
+            _sheetScrollClip = scrollClip;
+            _sheetScrollTotal = widths.Skip(2).Sum();
+            scrollClip.SizeChanged += (snd, e) => LayoutSheetStripScroll();
             for (var i = 2; i < widths.Length; i++)
                 scrollGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(widths[i]) });
             scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(26) });
             scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(40) });
-            scrollClip.Child = scrollGrid;
+            scrollCanvas.Children.Add(scrollGrid);
             SheetHeaderHost.Child = outer;
+            LayoutSheetStripScroll();
 
             var col = 0;
             foreach (var g in header)
