@@ -159,7 +159,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                         var chunk = rows.Skip(start).Take(50).ToList();
                         if (start > 0) column.Item().PageBreak();
                         var offset = start + 1;
-                        column.Item().Element(c => SheetTable(c, cols, chunk, font, offset));
+                        column.Item().Element(c => SheetTable(c, cols, chunk, font, mid ? 9f : 10.5f, offset));
                     }
                 });
                 page.Footer().PaddingTop(4).Row(row =>
@@ -197,7 +197,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             return strong ? cont.BorderRight(1.6f) : cont;
         }
 
-        private static void SheetTable(IContainer container, List<SheetCol> cols, IReadOnlyList<ResultRow> rows, float font, int firstSeq = 1)
+        private static void SheetTable(IContainer container, List<SheetCol> cols, IReadOnlyList<ResultRow> rows, float font, float padY = 8.5f, int firstSeq = 1)
         {
             // تُحسب القيم مقدماً لحذف أي عمود فارغ تماماً من الشيت المطبوع (لا خلايا فارغة غير مستخدمة)
             var values = new List<string[]>();
@@ -306,7 +306,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                         table.Cell().ShowEntire().Element(c =>
                         {
                             var box = c.Border(1.1f).BorderColor(Primary)
-                                .Background(shade ? Light : "#FFFFFF").PaddingTop(8.5f).PaddingBottom(8.5f).PaddingLeft(3f).PaddingRight(3f).AlignCenter().AlignMiddle();
+                                .Background(shade ? Light : "#FFFFFF").PaddingTop(padY).PaddingBottom(padY).PaddingLeft(3f).PaddingRight(3f).AlignCenter().AlignMiddle();
                             return strongCell ? box.BorderRight(2.4f) : box;
                         })
                         .Text(value).FontSize(font).Bold();
@@ -450,6 +450,10 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             Add("نتيجة التلميذ", 13, (r, i) => r.Result.Outcome == Outcome.Passed ? "ناجح"
                 : r.Result.Outcome == Outcome.Remedial ? "برنامج علاجي" : "غير مكتمل", slant: true);
             Add("الترتيب", 14, (r, i) => r.Result.Rank == 0 ? "" : r.Result.Rank.ToString(), slant: true);
+            // توسيع أعمدة البيانات النصية الضيقة حتى لا تلف قيمها (مسلم/منقول/تاريخ الميلاد) لسطرين بالخط المكبّر
+            cols[5].Width *= 1.6f;
+            cols[6].Width *= 1.6f;
+            cols[7].Width *= 1.6f;
 
             void ExamSubject(Func<ResultRow, SubjectResult> pick, string name, int c1, string group, bool practical, string metaKey)
             {
@@ -557,6 +561,10 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             Add("الرقم السرى الفصل الثاني", 14, (r, i) => r.Student.Code, slant: true);
             Add("نتيجة التلميذ", 15, (r, i) => YearOutcomeText(r), slant: true);
             Add("الترتيب", 16, (r, i) => r.Result.Rank == 0 ? "" : r.Result.Rank.ToString(), slant: true);
+            // توسيع أعمدة البيانات النصية الضيقة حتى لا تلف قيمها (مسلم/منقول/تاريخ الميلاد) لسطرين بالخط المكبّر
+            cols[5].Width *= 1.6f;
+            cols[6].Width *= 1.6f;
+            cols[7].Width *= 1.6f;
 
             void ExamSubject(Func<ResultRow, SubjectResult> pick, string name, int[] idx, string metaKey, string band)
             {
