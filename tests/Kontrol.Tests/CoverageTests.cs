@@ -374,6 +374,21 @@ namespace Kontrol.Tests
         }
 
         [Fact]
+        public void ArabicLinguisticSortMatchesExcelOrder()
+        {
+            using (var db = new Database(Path.Combine(Temp.Folder(), "k.db")))
+            {
+                db.School = new SchoolInfo { Year = "2026/2027" };
+                foreach (var name in new[] { "إسلام وليد", "آية محمد", "أحمد سامي", "ابراهيم كريم" })
+                    db.Save(new Student { Grade = 1, Name = name, Gender = "ذكر", Religion = "مسلم", Status = "منقول" });
+                // الفرز اللغوي العربي (كما في إكسل): الهمزات أ/إ/آ في موضع الألف،
+                // فيتقدم «ابراهيم» (ب) على «أحمد» (ح) على «إسلام» (س) على «آية» (ي)
+                Assert.Equal(new[] { "ابراهيم كريم", "أحمد سامي", "إسلام وليد", "آية محمد" },
+                    db.Students(1).Select(s => s.Name).ToArray());
+            }
+        }
+
+        [Fact]
         public void GradeSessionsRoundTripInsufficientDesksAndClear()
         {
             using (var db = new Database(Path.Combine(Temp.Folder(), "k.db")))

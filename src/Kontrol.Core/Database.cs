@@ -191,6 +191,19 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
 
         public void SortStudents(List<Student> list) => SortStudents(list, StudentSort());
 
+        private static readonly StringComparer ArabicNameComparer =
+            StringComparer.Create(new CultureInfo("ar-EG"), false);
+
+        /// <summary>
+        /// مقارنة أسماء بالترتيب الأبجدي اللغوي العربي (كما في فرز إكسل: الألف بهمزاتها
+        /// أ/إ/آ في موضع الألف لغوياً، لا بترتيب رموز الحروف)، مع احتياطي رمزي عند التعادل اللغوي.
+        /// </summary>
+        public static int CompareArabicNames(string x, string y)
+        {
+            var c = ArabicNameComparer.Compare(x, y);
+            return c != 0 ? c : string.CompareOrdinal(x, y);
+        }
+
         public static void SortStudents(List<Student> list, StudentSortMode mode)
         {
             int GenderRank(Student s)
@@ -205,7 +218,7 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
                     var byGender = GenderRank(a).CompareTo(GenderRank(b));
                     if (byGender != 0) return byGender;
                 }
-                var byName = string.CompareOrdinal(a.Name, b.Name);
+                var byName = CompareArabicNames(a.Name, b.Name);
                 return byName != 0 ? byName : a.Id.CompareTo(b.Id);
             });
         }
@@ -278,11 +291,10 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
         public void AssignSecretCodes(int grade, int start, SecretCodeMode mode)
         {
             if (start < 0) throw new ArgumentException("بداية الرقم السري غير صحيحة");
-            var comparer = StringComparer.Create(new CultureInfo("ar-EG"), false);
             var list = Students(grade)
                 .OrderBy(s => s.SeatNumber == 0 ? 1 : 0)
                 .ThenBy(s => s.SeatNumber)
-                .ThenBy(s => s.Name, comparer).ToList();
+                .ThenBy(s => s.Name, Comparer<string>.Create(CompareArabicNames)).ToList();
             Transaction(() =>
             {
                 for (var i = 0; i < list.Count; i++)

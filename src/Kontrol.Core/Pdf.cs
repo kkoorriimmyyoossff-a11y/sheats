@@ -859,7 +859,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             var start = seatStart < 1 ? 1 : seatStart;
             var size = perCommittee < 1 ? 30 : perCommittee;
             return rows.Where(r => r.Result.Outcome == Outcome.SecondRound)
-                .OrderBy(r => r.Student.SeatNumber).ThenBy(r => r.Student.Name)
+                .OrderBy(r => r.Student.SeatNumber).ThenBy(r => r.Student.Name, Comparer<string>.Create(Database.CompareArabicNames))
                 .Select((r, i) => (r, start + i, i / size + 1)).ToList();
         }
 
