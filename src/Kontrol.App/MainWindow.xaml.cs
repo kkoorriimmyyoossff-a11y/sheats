@@ -798,23 +798,10 @@ namespace Kontrol.App
             return 86;
         }
 
-        // حالة الترويسة الشريطية لشاشة الشيت (شبكة: العمودان المجمدان يميناً ومنطقة تمرير مقصوصة بجانبهما)
-        private TranslateTransform _sheetStripShift;
-        private Grid _sheetScrollGrid;
-        private Border _sheetScrollClip;
-        private double _sheetScrollTotal;
+        // حالة الترويسة الشريطية لشاشة الشيت (شبكة: العمودان المجمدان يميناً ومنطقة تمرير بجانبهما تتزامن مع تمرير الجريد)
+        private ScrollViewer _sheetStripViewer;
         private bool _sheetStripWired;
         private bool _sheetScrollHooked;
-
-        /// <summary>تموضع شبكة التمرير داخل المنطقة المقصوصة: حافتها اليمنى عند حافة المنطقة اليمنى (اتجاه RTL).</summary>
-        private void LayoutSheetStripScroll()
-        {
-            if (_sheetScrollGrid == null || _sheetScrollClip == null) return;
-            var w = _sheetScrollClip.ActualWidth;
-            if (w <= 0) return;
-            Canvas.SetLeft(_sheetScrollGrid, w - _sheetScrollTotal);
-            Canvas.SetTop(_sheetScrollGrid, 0);
-        }
 
         private Border StripCell(string text, bool band)
         {
@@ -845,7 +832,6 @@ namespace Kontrol.App
         /// والأعمدة المفردة ممتدة بالصفين.</summary>
         private void BuildSheetStrip(IReadOnlyList<Results.SheetHeaderGroup> header, double[] widths)
         {
-            _sheetStripShift = new TranslateTransform();
             var frozenW = widths.Length > 1 ? widths[0] + widths[1] : 0;
             var outer = new Grid();
             outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(frozenW) });
@@ -858,27 +844,23 @@ namespace Kontrol.App
             Grid.SetColumn(frozenGrid, 0);
             outer.Children.Add(frozenGrid);
 
-            var scrollClip = new Border { ClipToBounds = true };
-            Grid.SetColumn(scrollClip, 1);
-            outer.Children.Add(scrollClip);
-            var scrollCanvas = new Canvas();
-            scrollClip.Child = scrollCanvas;
-            var scrollGrid = new Grid
+            // منطقة تمرير للترويسة تتزامن إزاحتها مع تمرير الجريد الأفقي (نفس قيمة الإزاحة في الاتجاهين)
+            var scrollViewer = new ScrollViewer
             {
-                RenderTransform = _sheetStripShift,
-                Height = 66
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                CanContentScroll = false
             };
-            _sheetScrollGrid = scrollGrid;
-            _sheetScrollClip = scrollClip;
-            _sheetScrollTotal = widths.Skip(2).Sum();
-            scrollClip.SizeChanged += (snd, e) => LayoutSheetStripScroll();
+            Grid.SetColumn(scrollViewer, 1);
+            outer.Children.Add(scrollViewer);
+            _sheetStripViewer = scrollViewer;
+            var scrollGrid = new Grid { Height = 66, Width = widths.Skip(2).Sum() };
             for (var i = 2; i < widths.Length; i++)
                 scrollGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(widths[i]) });
             scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(26) });
             scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(40) });
-            scrollCanvas.Children.Add(scrollGrid);
+            scrollViewer.Content = scrollGrid;
             SheetHeaderHost.Child = outer;
-            LayoutSheetStripScroll();
 
             var col = 0;
             foreach (var g in header)
@@ -913,18 +895,15 @@ namespace Kontrol.App
             HookSheetScroll();
         }
 
-        /// <summary>ربط انزياح الترويسة الشريطية بتمرير الجريد الأفقي مرة واحدة عند توفر عارض التمرير الداخلي.</summary>
+        /// <summary>مزامنة تمرير الترويسة الشريطية مع تمرير الجريد الأفقي مرة واحدة عند توفر عارضي التمرير.</summary>
         private void HookSheetScroll()
         {
-            if (_sheetScrollHooked || _sheetStripShift == null) return;
+            if (_sheetScrollHooked || _sheetStripViewer == null) return;
             var sv = FindScrollViewer(ResultsGrid);
             if (sv == null) return;
             _sheetScrollHooked = true;
-            sv.ScrollChanged += (snd, e) =>
-            {
-                if (_sheetStripShift != null) _sheetStripShift.X = e.HorizontalOffset;
-            };
-            _sheetStripShift.X = sv.HorizontalOffset;
+            sv.ScrollChanged += (snd, e) => _sheetStripViewer?.ScrollToHorizontalOffset(e.HorizontalOffset);
+            _sheetStripViewer.ScrollToHorizontalOffset(sv.HorizontalOffset);
         }
 
         private static ScrollViewer FindScrollViewer(DependencyObject root)
