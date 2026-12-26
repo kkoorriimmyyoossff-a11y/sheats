@@ -30,7 +30,7 @@ namespace Kontrol.App
             ("التلاميذ", "عدّل أي خانة مباشرة، ويحفظ التعديل عند الانتقال لصف آخر في الجدول"),
             ("رصد الدرجات", "اختر المادة من القائمة ثم اكتب الدرجات"),
             ("الشيت", "جدول النتائج وطباعة الشيت PDF"),
-            ("الطباعة", "الإحصاءات وسجلات الكنترول"),
+            ("الطباعة", "الإحصاءات والنتائج وسجلات الكنترول"),
             ("الجلوس واللجان", "وزع الأرقام مرة واحدة ثم اطبع"),
             ("النسخ والبيانات", "احم بياناتك من الضياع"),
             ("الإعدادات", "تظهر هذه البيانات في رأس كل مطبوعة"),
@@ -363,6 +363,31 @@ namespace Kontrol.App
             Click(RepSecondRound, PrintSecondRound);
             Click(RepExcel, PrintExcelResults);
 
+            // سجلات الكنترول الـ27 من ملفات إكسل الصفوف الستة: زر لكل سجل يُخرج قالب PDF مستقلاً يُملأ يدوياً
+            var registerNames = new[]
+            {
+                "محضر تشكيل لجنة النظام والمراقبة", "تعيين مراقبي اللجان", "توزيع خطة العمل داخل الكنترول",
+                "تعيين مسئول الأمن", "تعليمات أمن اللجنة", "تعليمات سير الامتحان", "إقرار موانع الامتحانات",
+                "محضر فرز أوراق الإجابة", "كشف المنتدبين", "إقرار موانع المنتدبين", "كشف حضور وانصراف المنتدبين",
+                "بيان أعداد التلاميذ المتقدمين", "استمارة غياب", "الغياب اليومي", "محضر فتح وغلق حجرة الكنترول",
+                "محضر فتح وغلق حجرة الأسئلة", "محضر فتح مظاريف الأسئلة", "محضر فتح نموذج الإجابة",
+                "محضر استلام أوراق الإجابة للتصحيح", "محضر توزيع الملاحظة", "محضر توزيع التصحيح", "مواعيد دق الجرس",
+                "محضر الأوراق الزائدة", "محضر مراجعة نسبة 10٪", "دليل اللجان", "إقرار الانتهاء من تدريس المناهج",
+                "أغلفة وملصقات الكنترول"
+            };
+            for (var i = 0; i < registerNames.Length; i++)
+            {
+                var number = i + 1;
+                var name = registerNames[i];
+                var button = new Button { Content = number + ". " + name, Tag = number };
+                button.Click += (s, e) =>
+                {
+                    var period = ReportsPeriod.SelectedIndex switch { 0 => Period.MidYear, 2 => Period.SecondRound, _ => Period.Annual };
+                    ExportPdf("سجل " + number + " - " + name, Pdf.ControlRegister(_db.School, period, number));
+                };
+                RegistersPanel.Children.Add(button);
+            }
+
             Click(StudentSort, () =>
             {
                 var window = new StudentSortWindow(_db.StudentSort(), mode =>
@@ -687,7 +712,7 @@ namespace Kontrol.App
             _lastResults = rows;
             SyncTermButtons();
             Show(ResultsGrid, Results.ToTable(Grade, rows, _db.School, _db.SubjectConfigs(Grade), CurrentPeriod));
-            // بطاقات الأعداد انتقلت إلى تاب «الإحصاءات» في شاشة الطباعة (LoadReportsStats)
+            // بطاقات الأعداد انتقلت إلى تاب «الإحصاءات والنتائج» في شاشة الطباعة (LoadReportsStats)
         }
 
         private void LoadReportsStats()

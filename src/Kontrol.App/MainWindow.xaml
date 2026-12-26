@@ -297,7 +297,7 @@
                                 </StackPanel>
                             </DockPanel>
                             <TabControl x:Name="ReportsTabs">
-                                <TabItem Header="الإحصاءات">
+                                <TabItem Header="الإحصاءات والنتائج">
                                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                                         <StackPanel Margin="0,10,0,0">
                                             <UniformGrid x:Name="ReportsStats" Rows="1" Margin="-6,0,-6,12"/>
@@ -313,12 +313,6 @@
                                                     </WrapPanel>
                                                 </StackPanel>
                                             </Border>
-                                        </StackPanel>
-                                    </ScrollViewer>
-                                </TabItem>
-                                <TabItem Header="سجلات الكنترول">
-                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                        <StackPanel Margin="0,10,0,0">
                                             <Border Style="{StaticResource Card}" Padding="14" Margin="0,0,0,12">
                                                 <StackPanel>
                                                     <TextBlock Text="الشهادات والمستندات الرسمية" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Primary}"/>
@@ -359,7 +353,19 @@
                                                     </WrapPanel>
                                                 </StackPanel>
                                             </Border>
-                                            <TextBlock Text="سجلات إضافية من ملفات الإكسل الستة ستُضاف إلى هذا التاب تباعاً بطلبك." Foreground="{DynamicResource Muted}" Margin="4,0,0,10"/>
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </TabItem>
+                                <TabItem Header="سجلات الكنترول">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                        <StackPanel Margin="0,10,0,0">
+                                            <Border Style="{StaticResource Card}" Padding="14" Margin="0,0,0,12">
+                                                <StackPanel>
+                                                    <TextBlock Text="سجلات أعمال الكنترول" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Primary}"/>
+                                                    <TextBlock Text="السجلات الرسمية الـ27 من ملفات إكسل الصفوف الستة — تُطبع فارغة بنفس تصميم الورقة الأصلية لتُملأ وتُوقَّع يدوياً، وكل سجل في ملف PDF مستقل حسب فترة التقرير المحددة أعلاه" Foreground="{DynamicResource Muted}" Margin="0,2,0,8"/>
+                                                    <WrapPanel x:Name="RegistersPanel"/>
+                                                </StackPanel>
+                                            </Border>
                                         </StackPanel>
                                     </ScrollViewer>
                                 </TabItem>

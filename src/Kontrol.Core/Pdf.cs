@@ -1208,5 +1208,819 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 NamedSignatures(column, school);
             });
 
+        // ================= سجلات الكنترول الـ27 (من ملفات إكسل الصفوف الستة) =================
+        // قوالب رسمية تُطبع فارغة لتُملأ وتُوقَّع يدوياً، بنفس نصوص وتصميم أوراق الإكسل الأصلية.
+        // كل سجل في ملف PDF مستقل، ونوع الامتحان يأتي من فترة التقرير المحددة في الشاشة.
+
+        private static string ExamName(Period p) => p switch
+        {
+            Period.MidYear => "امتحان نصف العام",
+            Period.SecondRound => "امتحان الدور الثاني",
+            _ => "امتحان آخر العام"
+        };
+
+        private static IDocument RegisterDocument(SchoolInfo school, Action<ColumnDescriptor> content, bool landscape = false)
+        {
+            Setup();
+            return QuestPDF.Fluent.Document.Create(doc => doc.Page(page =>
+            {
+                page.Size(landscape ? PageSizes.A4.Landscape() : PageSizes.A4);
+                page.Margin(30f);
+                page.ContentFromRightToLeft();
+                page.DefaultTextStyle(t => t.FontFamily(Font).FontSize(11));
+                page.Content().Column(content);
+                page.Footer().BorderTop(1).BorderColor(Primary).PaddingTop(4).Row(row =>
+                {
+                    row.RelativeItem().Text(Branding.Credit).FontSize(8).FontColor(Colors.Grey.Darken2);
+                    row.ConstantItem(90).Text(t =>
+                    {
+                        t.DefaultTextStyle(s => s.FontSize(8));
+                        t.Span("صفحة ");
+                        t.CurrentPageNumber();
+                        t.Span(" من ");
+                        t.TotalPages();
+                    });
+                });
+            }));
+        }
+
+        /// <summary>ترويسة نموذج: محافظة/إدارة/مدرسة يميناً، والعنوان وسطاً، وتحته نوع الامتحان والعام الدراسي — كما في أوراق الإكسل.</summary>
+        private static void RegFormHeader(ColumnDescriptor column, SchoolInfo school, Period period, string title)
+        {
+            column.Item().Row(row =>
+            {
+                row.RelativeItem().Column(c =>
+                {
+                    c.Item().Text("محافظة " + school.Governorate);
+                    c.Item().Text("إدارة " + school.Administration);
+                    c.Item().Text("مدرسة " + school.School);
+                });
+                row.RelativeItem(2).AlignCenter().AlignMiddle().Text(title).FontSize(16).Bold();
+                row.RelativeItem();
+            });
+            column.Item().PaddingTop(4).AlignCenter().Text(ExamName(period)).FontSize(13).Bold();
+            column.Item().AlignCenter().Text("العام الدراسي " + school.Year + "م");
+            column.Item().PaddingTop(12);
+        }
+
+        /// <summary>ترويسة مصغّرة للملصقات: بيانات المدرسة يميناً ونوع الامتحان والعام وسطاً.</summary>
+        private static void RegMiniHeader(ColumnDescriptor column, SchoolInfo school, Period period)
+        {
+            column.Item().Row(row =>
+            {
+                row.RelativeItem().Column(c =>
+                {
+                    c.Item().Text("محافظة " + school.Governorate).FontSize(10);
+                    c.Item().Text("إدارة " + school.Administration).FontSize(10);
+                    c.Item().Text("مدرسة " + school.School).FontSize(10);
+                });
+                row.RelativeItem(2).AlignCenter().AlignMiddle().Column(c =>
+                {
+                    c.Item().AlignCenter().Text(ExamName(period)).FontSize(13).Bold();
+                    c.Item().AlignCenter().Text("العام الدراسي " + school.Year + "م").FontSize(10);
+                });
+                row.RelativeItem();
+            });
+        }
+
+        private static void RegText(ColumnDescriptor column, string text, float size = 12f, bool bold = false)
+        {
+            var t = column.Item().PaddingBottom(6).Text(text).FontSize(size);
+            if (bold) t.Bold();
+        }
+
+        /// <summary>صف حقول تُملأ يدوياً (اليوم : ...... التاريخ : ...) بعروض متساوية أو محددة.</summary>
+        private static void RegFields(ColumnDescriptor column, params string[] fields)
+        {
+            column.Item().PaddingBottom(8).Row(row =>
+            {
+                foreach (var f in fields) row.RelativeItem().Text(f);
+            });
+        }
+
+        private static void RegFields(ColumnDescriptor column, (string Text, float Width)[] fields)
+        {
+            column.Item().PaddingBottom(8).Row(row =>
+            {
+                foreach (var f in fields) row.RelativeItem(f.Width).Text(f.Text);
+            });
+        }
+
+        private static IContainer RegHeadCell(IContainer c) =>
+            c.Border(0.6f).BorderColor(Colors.Black).Background("#D9D9D9").Padding(4).AlignCenter().AlignMiddle();
+
+        private static IContainer RegCell(IContainer c, float vPad) =>
+            c.Border(0.5f).BorderColor(Colors.Black).Background("#FFFFFF")
+                .PaddingTop(vPad).PaddingBottom(vPad).PaddingLeft(4).PaddingRight(4).AlignCenter().AlignMiddle();
+
+        /// <summary>جدول سجل: ترويسات قد تمتد صفين بدمج أعمدة، وصفوف نصوص (غالباً فارغة مرقّمة).</summary>
+        private static void RegTable(IContainer container, float[] widths, (string Text, int Span)[][] heads, IEnumerable<string[]> rows, float vPad = 5f)
+        {
+            container.Table(table =>
+            {
+                table.ColumnsDefinition(d => { foreach (var w in widths) d.RelativeColumn(w); });
+                table.Header(h =>
+                {
+                    foreach (var head in heads)
+                        foreach (var cell in head)
+                        {
+                            var target = h.Cell();
+                            if (cell.Span > 1) target = target.ColumnSpan((uint)cell.Span);
+                            target.Element(RegHeadCell).Text(cell.Text).Bold();
+                        }
+                });
+                foreach (var row in rows)
+                    for (var i = 0; i < widths.Length; i++)
+                        table.Cell().Element(c => RegCell(c, vPad)).Text(i < row.Length ? row[i] : "");
+            });
+        }
+
+        /// <summary>صفوف فارغة مرقّمة في عمود «م» (أو بلا ترقيم عند numberCol سالب).</summary>
+        private static IEnumerable<string[]> RegBlankRows(int count, int cols, int start = 1, int numberCol = 0)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                var row = new string[cols];
+                for (var j = 0; j < cols; j++) row[j] = "";
+                if (numberCol >= 0 && numberCol < cols) row[numberCol] = (start + i).ToString();
+                yield return row;
+            }
+        }
+
+        /// <summary>صفوف بعمود نصي جاهز (مهام/تعليمات) وباقي الأعمدة فارغة.</summary>
+        private static IEnumerable<string[]> RegTextRows(IEnumerable<string> texts, int cols, int textCol = 1)
+        {
+            var i = 0;
+            foreach (var text in texts)
+            {
+                var row = new string[cols];
+                for (var j = 0; j < cols; j++) row[j] = "";
+                row[0] = (++i).ToString();
+                row[textCol] = text;
+                yield return row;
+            }
+        }
+
+        /// <summary>نموذج سجل كامل لا ينقسم بين صفحتين.</summary>
+        private static void RegForm(ColumnDescriptor column, Action<ColumnDescriptor> form) =>
+            column.Item().ShowEntire().Column(form);
+
+        /// <summary>خطوط «اللجنة :» المرقّمة بفراغات للأسماء كما في المحاضر.</summary>
+        private static void RegCommittee(ColumnDescriptor column, int count = 3, string heading = "اللجنة :")
+        {
+            if (heading != "") column.Item().PaddingBottom(4).Text(heading).Bold();
+            for (var i = 1; i <= count; i++)
+                column.Item().PaddingBottom(7).Text("-" + i + "  ...............................................");
+        }
+
+        /// <summary>توقيعات أسفل النموذج: العنوان فوق خط التوقيع، من اليمين لليسار كما في إكسل.</summary>
+        private static void RegSignatures(ColumnDescriptor column, params string[] titles)
+        {
+            column.Item().PaddingTop(20).Row(row =>
+            {
+                foreach (var title in titles)
+                    row.RelativeItem().Column(c =>
+                    {
+                        c.Item().AlignCenter().Text(title).Bold();
+                        c.Item().AlignCenter().PaddingTop(12).Text("....................");
+                    });
+            });
+        }
+
+        private const string IntroDay = "إنه في يوم ........................ الموافق :  /  /  20 م";
+
+        /// <summary>سجل الكنترول رقم <paramref name="number"/> (1..27) من فهرس «سجلات الكنترول» في ملفات إكسل الصفوف الستة.</summary>
+        public static IDocument ControlRegister(SchoolInfo school, Period period, int number) => number switch
+        {
+            1 => RegCommitteeFormation(school, period),
+            2 => RegCommitteeObservers(school, period),
+            3 => RegWorkPlan(school, period),
+            4 => RegSecurityOfficer(school, period),
+            5 => RegSecurityInstructions(school, period),
+            6 => RegConductInstructions(school, period),
+            7 => RegBarriersDeclaration(school, period),
+            8 => RegAnswerSortingMinutes(school, period),
+            9 => RegSecondedTeachers(school, period),
+            10 => RegSecondedBarriers(school, period),
+            11 => RegSecondedAttendance(school, period),
+            12 => RegExamNumbers(school, period),
+            13 => RegAbsenceForm(school, period),
+            14 => RegDailyAbsence(school, period),
+            15 => RegControlRoomMinutes(school, period),
+            16 => RegQuestionsRoomMinutes(school, period),
+            17 => RegEnvelopeMinutes(school, period),
+            18 => RegModelAnswerMinutes(school, period),
+            19 => RegReceiptMinutes(school, period),
+            20 => RegObservationDistribution(school, period),
+            21 => RegCorrectionDistribution(school, period),
+            22 => RegBellTimes(school, period),
+            23 => RegExtraPapersMinutes(school, period),
+            24 => RegTenPercentReview(school, period),
+            25 => RegCommitteesGuide(school, period),
+            26 => RegCurriculumEndDeclaration(school, period),
+            27 => RegControlCovers(school, period),
+            _ => throw new ArgumentOutOfRangeException(nameof(number))
+        };
+
+        // 1) محضر تشكيل لجنة النظام والمراقبة
+        private static IDocument RegCommitteeFormation(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                RegFormHeader(column, school, period, "تشكيل لجنة النظام والمراقبة");
+                RegText(column, "إنه في يوم ........................ الموافق :  /  /  20 م قد تم تكليف لجنة الكنترول على النحو التالي :");
+                RegTable(column.Item(), new float[] { 1, 3.2f, 2, 2.6f, 2 },
+                    new[] { new[] { ("م", 1), ("الاسم", 1), ("الوظيفة", 1), ("العمل المكلف به", 1), ("التوقيع", 1) } },
+                    RegBlankRows(15, 5));
+                column.Item().PaddingTop(10);
+                RegText(column, "وعلى اللجنة مراعاة الآتي :-", bold: true);
+                var duties = new[]
+                {
+                    "الدقة التامة فى مراجعة أسماء الطلبة وبياناتهم الإدارية من واقع الكشوف",
+                    "الدقة التامة فى رصد الدرجات لكل طالب والتأكد من الدرجة هى درجته الحقيقية",
+                    "تجهيز أوراق الاجابة للسادة معاونى اللجان لتسليمهم للسادة المراقبين قبل بدأ اللجنة",
+                    "تسليم أوراق الاجابة بعد نهاية فترة الامتحان والتأكد من أن جميع البيانات كاملة",
+                    "تسليم الاوراق للمدرسين الاوائل للتصحيح بالعدد بعد التوقيع",
+                    "مراجعة الدرجات قبل الرصد والتأكد من أن جميع الجزئيات مصححة وسليمة",
+                    "رصد درجات كل مادة أول بأول ومراجعتها",
+                    "المراجعة الرأسية والأفقية مع مراعاة قانون الرفع",
+                    "استخراج النتيجة وتسليم صورة لشئون الطلبة وإعلانها"
+                };
+                for (var i = 0; i < duties.Length; i++) RegText(column, (i + 1) + ". " + duties[i]);
+                RegText(column, "وقد قامت اللجنة بالتصديق على ذلك .");
+                RegSignatures(column, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 2) تعيين مراقبي اللجان
+        private static IDocument RegCommitteeObservers(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                RegFormHeader(column, school, period, "تعيين مراقبي اللجان");
+                RegText(column, "إنه في يوم ........................ الموافق :  /  /  20 م قد تم تكليف كل من السادة الآتية أسماؤهم كمراقبي أدوار اللجان :");
+                RegTable(column.Item(), new float[] { 1, 3.2f, 2, 2.6f, 2 },
+                    new[] { new[] { ("م", 1), ("الاسم", 1), ("الوظيفة", 1), ("العمل المكلف به", 1), ("التوقيع", 1) } },
+                    RegBlankRows(10, 5));
+                column.Item().PaddingTop(10);
+                RegText(column, "مهام مراقبي اللجان :-", bold: true);
+                var duties = new[]
+                {
+                    "التأكد من سلامة بيانات التلاميذ و جلوس كل طالب في مكانه وهدوء اللجنة من أول يوم في الامتحانات .",
+                    "استلام أوراق الإجابة قبل الامتحان بمدة ربع ساعة .",
+                    "الالتزام في الدور الذى تشرف عليه .",
+                    "بعد انتهاء اللجنة في سلام ... عليك باستلام الأوراق و ترتيبها في كل لجنة و تسلمها بنفسك .",
+                    "يداً بيد لحجرة النظام والمراقبة وعدم المغادرة إلا بعد التأكد من سلامة جميع الأوراق .",
+                    "توقيع الملاحظين على بيانات التلاميذ واستمارة الغياب ."
+                };
+                for (var i = 0; i < duties.Length; i++) RegText(column, (i + 1) + ". " + duties[i]);
+                RegSignatures(column, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 3) توزيع خطة العمل داخل الكنترول
+        private static IDocument RegWorkPlan(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                RegFormHeader(column, school, period, "توزيع خطة العمل داخل الكنترول");
+                var works = new[]
+                {
+                    "فرز أوراق الإجابة وختمها .",
+                    "عد أوراق الإجابة ووضعها فى مظاريف الإجابة .",
+                    "تسليم أوراق الإجابة للمراقبين .",
+                    "تسجيل الغياب فى اللجان وتوزيع استمارات الغياب فى اللجان .",
+                    "استلام أوراق الإجابة من المراقبين والتأكد من سلامة الأوراق واستمارات الغياب وإمضاءات الملاحظين عليها .",
+                    "دق السرى على أوراق الإجابة",
+                    "تسليم أوراق الإجابة إلى لجنة التصحيح و استلامها بعد التصحيح .",
+                    "رصد الدرجات فى الشيت كنترول .",
+                    "كتابة الشيت الورقى .",
+                    "مراجعة رصد الدرجات ."
+                };
+                RegTable(column.Item(), new float[] { 1, 4.6f, 2.6f, 2 },
+                    new[] { new[] { ("م", 1), ("العمل", 1), ("القائم بالعمل", 1), ("التوقيع", 1) } },
+                    RegTextRows(works, 4));
+                RegSignatures(column, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 4) تعيين مسئول الأمن
+        private static IDocument RegSecurityOfficer(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                RegFormHeader(column, school, period, "تعيين مسئول الأمن");
+                RegText(column, "إنه في يوم ........................ الموافق :  /  /  20 م قد تم تكليف كل من السادة الآتية أسماؤهم كمسئول أمن للجنة :");
+                RegTable(column.Item(), new float[] { 1, 4.2f, 2.4f },
+                    new[] { new[] { ("م", 1), ("الاسم", 1), ("التوقيع", 1) } },
+                    RegBlankRows(2, 3));
+                column.Item().PaddingTop(10);
+                RegText(column, "مهام مسئول الأمن :-", bold: true);
+                RegText(column, "الالتزام بتعليمات أمن الامتحانات وعدم السماح بخروج أحد العاملين باللجنة أثناء أعمال الامتحانات إلا بعد موافقة رئيس اللجان وهيئة الكنترول للتأكد من أن جميع الأعمال المكلفين بها قد تم انجازها .");
+                RegSignatures(column, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 5) تعليمات أمن اللجنة
+        private static IDocument RegSecurityInstructions(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                RegFormHeader(column, school, period, "تعليمات أمن اللجنة");
+                var items = new[]
+                {
+                    "أثناء تأدية الامتحان لا يسمح لأي شخص دخول اللجنة سوى :\n* السيد المحافظ\n* السيد وكيل أول الوزارة .\n* السيد مدير عام الإدارة التعليمية .\n* السادة متابعي المديرية و الإدارة التعليمية .",
+                    "إثبات ساعة دخول وخروج الزوار وإثبات رقم البطاقة والوظيفة .",
+                    "أي حالة تخالف ذلك يجب الرجوع إلى السيد رئيس اللجنة للتصرف .",
+                    "عدم مغادرة جميع العاملين باللجنة أو الطلاب إلا بعد انتهاء وقت الامتحان و التصحيح للمواد وتسليم المظاريف .",
+                    "توفير الهدوء اللازم لحسن سير الامتحان أثناء الفسحة .",
+                    "عدم التدخين طبقاً للقرار الوزاري الخاص بذلك أو شرب المشروبات أو تناول الأطعمة داخل اللجنة .",
+                    "فحص الحقائب واللفائف قبل دخول اللجنة .",
+                    "الأمانات الشخصية توضع في مكتب الأمن خارج اللجنة .",
+                    "عدم انصراف أعضاء الأمن إلا بعد خروج أوراق الإجابة من اللجنة .",
+                    "عدم استخدام التليفون المحمول في اللجنة .",
+                    "مراجعة التوصيلات الكهربائية قبل مغادرة اللجنة على أن يراعى أنه تتوفر بها الشروط الفنية ."
+                };
+                RegTable(column.Item(), new float[] { 1, 9.4f },
+                    new[] { new[] { ("م", 1), ("التعليمات", 1) } },
+                    RegTextRows(items, 2));
+                RegSignatures(column, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 6) تعليمات سير الامتحانات + توقيعات بالعلم بها
+        private static IDocument RegConductInstructions(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                RegForm(column, form =>
+                {
+                    RegFormHeader(form, school, period, "تعليمات سير الامتحانات");
+                    var items = new[]
+                    {
+                        "الالتزام التام بالحضور قبل بدء الامتحان بزمن كاف لإعداد ترتيب اللجان والتلاميذ في الأماكن المخصصة لجلوسهم باللجان .",
+                        "التأكد من أن كل تلميذ يجلس في مكانه المخصص له وبهدوء .",
+                        "التأكد من أن أوراق الإجابة مطابقة لأسماء التلاميذ ومستوفاة حسب بيانات كل تلميذ .",
+                        "تسليم أوراق الإجابة في الوقت المخصص والتوقيع على صحة بيانات التلميذ بحيث يكون الاسم ثلاثياً وعدم توقيع ملاحظ لآخر تجنبا للمسؤولية .",
+                        "أن يكتب التلميذ بقلم أزرق حتى لا يتعرض الطالب للجنة خاصة في التصحيح .",
+                        "التوقيع على استمارة الغياب والتأكد منه و إبلاغ رئيس الدور و رئيس اللجنة لعمل اللازم .",
+                        "عدم الوقوف بجانب التلاميذ أثناء سير الامتحان .",
+                        "ممنوع استعمال أساليب الإرهاب والقسوة للتلاميذ أثناء سير الامتحانات والعمل على راحتهم .",
+                        "ممنوع تناول الأطعمة أو المشروبات أثناء تأدية الامتحانات وأي من أعمالها أو قراءة الصحف أو المجلات أو استخدام المحمول .",
+                        "عدم قراءة ورقة الأسئلة إلا بحضور المدرس الأول للمادة إذا كان هناك شيء يستدعى الأمر ذلك",
+                        "بث روح الاطمئنان بين الطلاب وأن يكون الامتحان في جو نظيف وهادئ .",
+                        "بعد انتهاء الوقت المناسب لكل مادة تجمع الأوراق وتسلسل و تسلم لمراقب الدور لتسليمها للجنة النظام و المراقبة ."
+                    };
+                    RegTable(form.Item(), new float[] { 1, 9.4f },
+                        new[] { new[] { ("م", 1), ("التعليمات", 1) } },
+                        RegTextRows(items, 2));
+                    RegSignatures(form, "رئيس الكنترول", "رئيس اللجان");
+                });
+                column.Item().PageBreak();
+                RegForm(column, form =>
+                {
+                    RegFormHeader(form, school, period, "توقيعات بالعلم بتعليمات سير الامتحانات");
+                    RegTable(form.Item(), new float[] { 1, 3.1f, 2, 1, 3.1f, 2 },
+                        new[] { new[] { ("م", 1), ("الاسم", 1), ("التوقيع", 1), ("م", 1), ("الاسم", 1), ("التوقيع", 1) } },
+                        Enumerable.Range(0, 20).Select(i => new[] { (i + 1).ToString(), "", "", (i + 21).ToString(), "", "" }));
+                    RegSignatures(form, "رئيس الكنترول", "رئيس اللجان");
+                });
+            });
+
+        // 7) إقرار موانع الامتحانات (+ جدول درجات القرابة كما في الورقة)
+        private static IDocument RegBarriersDeclaration(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                RegForm(column, form =>
+                {
+                    RegFormHeader(form, school, period, "إقرار موانع الامتحانات");
+                    RegText(form, "أقر أنا الموقع أدناه بأن هذا إقرار مني بوجود موانع للامتحانات من عدمه :");
+                    RegTable(form.Item(), new float[] { 1, 3, 1.2f, 1.6f, 2, 1.2f, 2 },
+                        new[]
+                        {
+                            new[] { ("م", 1), ("الاسم", 1), ("المانع", 2), ("اسم التلميذ", 1), ("الصف", 1), ("التوقيع", 1) },
+                            new[] { ("", 1), ("", 1), ("يوجد", 1), ("لا يوجد", 1), ("", 1), ("", 1), ("", 1) }
+                        },
+                        RegBlankRows(25, 7));
+                    RegSignatures(form, "رئيس الكنترول", "رئيس اللجان");
+                });
+                column.Item().PaddingTop(16);
+                RegForm(column, form =>
+                {
+                    RegFormHeader(form, school, period, "درجات القرابة");
+                    var kinship = new[]
+                    {
+                        new[] { "الأولى", "الأب" }, new[] { "", "الأم" }, new[] { "", "الابن" }, new[] { "", "الابنة" },
+                        new[] { "الثانية", "الجد" }, new[] { "", "الجدة" }, new[] { "", "الحفيد" }, new[] { "", "الحفيدة" },
+                        new[] { "", "الأخ" }, new[] { "", "الأخت" },
+                        new[] { "الثالثة", "الأعمام" }, new[] { "", "العمات" }, new[] { "", "الأخوال" }, new[] { "", "الخالات" },
+                        new[] { "", "أولاد الأخ" }, new[] { "", "أولاد الأخت" },
+                        new[] { "الرابعة", "أبناء الأعمام" }, new[] { "", "أبناء الأخوال" }
+                    };
+                    RegTable(form.Item(), new float[] { 2.4f, 3.4f },
+                        new[] { new[] { ("درجة القرابة", 1), ("صلة القرابة", 1) } },
+                        kinship);
+                    RegSignatures(form, "رئيس الكنترول", "رئيس اللجان");
+                });
+            });
+
+        // 8) محضر فرز أوراق الإجابة
+        private static IDocument RegAnswerSortingMinutes(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                RegFormHeader(column, school, period, "محضر فرز أوراق الإجابة");
+                RegText(column, "إنه في يوم ........................ الموافق :  /  /  20 م قد تم تشكيل لجنة من السادة الإداريين لفرز أوراق الإجابة للصفوف الرابع والخامس والسادس والتأكد من صحة الأوراق ومدى مناسبتها للإجابة");
+                RegTable(column.Item(), new float[] { 1, 4.2f, 2.4f },
+                    new[] { new[] { ("م", 1), ("الاسم", 1), ("التوقيع", 1) } },
+                    RegBlankRows(5, 3));
+                RegSignatures(column, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 9) كشف المنتدبين من خارج المدرسة
+        private static IDocument RegSecondedTeachers(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                RegFormHeader(column, school, period, "كشف بأسماء المنتدبين من خارج المدرسة");
+                RegTable(column.Item(), new float[] { 1, 3.4f, 1, 3.4f },
+                    new[] { new[] { ("م", 1), ("الاسم", 1), ("م", 1), ("الاسم", 1) } },
+                    Enumerable.Range(0, 15).Select(i => new[] { (i + 1).ToString(), "", (i + 16).ToString(), "" }),
+                    vPad: 7f);
+                RegSignatures(column, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 10) إقرار موانع المنتدبين
+        private static IDocument RegSecondedBarriers(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                RegFormHeader(column, school, period, "إقرار موانع الامتحانات للسادة المنتدبين");
+                RegText(column, "أقر أنا الموقع أدناه بأن هذا إقرار مني بوجود موانع للامتحانات من عدمه :");
+                RegTable(column.Item(), new float[] { 1, 3, 1.2f, 1.6f, 2, 1.2f, 2 },
+                    new[]
+                    {
+                        new[] { ("م", 1), ("الاسم", 1), ("المانع", 2), ("اسم التلميذ", 1), ("الصف", 1), ("التوقيع", 1) },
+                        new[] { ("", 1), ("", 1), ("يوجد", 1), ("لا يوجد", 1), ("", 1), ("", 1), ("", 1) }
+                    },
+                    RegBlankRows(25, 7));
+                RegSignatures(column, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 11) كشف حضور وانصراف المنتدبين (أفقي كما في الورقة العريضة)
+        private static IDocument RegSecondedAttendance(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                RegFormHeader(column, school, period, "كشف حضور وانصراف السادة المنتدبين");
+                var widths = new float[] { 1, 3.4f, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
+                var days = new[] { "السبت", "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس" };
+                var head1 = new List<(string, int)> { ("م", 1), ("الاسم", 1) };
+                var head2 = new List<(string, int)> { ("", 1), ("", 1) };
+                var head3 = new List<(string, int)> { ("", 1), ("", 1) };
+                foreach (var day in days)
+                {
+                    head1.Add((day, 2));
+                    head2.Add(("", 2));
+                    head3.Add(("حضور", 1));
+                    head3.Add(("انصراف", 1));
+                }
+                RegTable(column.Item(), widths, new[] { head1.ToArray(), head2.ToArray(), head3.ToArray() },
+                    RegBlankRows(15, 14));
+                RegSignatures(column, "رئيس الكنترول", "رئيس اللجان");
+            }, landscape: true);
+
+        // 12) بيان أعداد التلاميذ المتقدمين للامتحان (لكل صف جدول كما في الورقة)
+        private static IDocument RegExamNumbers(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                RegFormHeader(column, school, period, "بيان بأعداد التلاميذ المتقدمين للامتحان");
+                for (var g = 1; g <= 6; g++)
+                {
+                    column.Item().PaddingBottom(2).Text("بيان بأعداد تلاميذ " + Grades.Name(g)).Bold();
+                    if (g == 1)
+                        RegTable(column.Item(), new float[] { 2, 1.4f, 1.4f, 1.4f, 1.4f },
+                            new[] { new[] { ("البيانات", 1), ("مقيد", 1), ("مستجد", 1), ("مسلم", 1), ("مسيحي", 1) } },
+                            new[] { new[] { "بنون", "", "", "", "" }, new[] { "بنات", "", "", "", "" }, new[] { "جملة", "", "", "", "" } });
+                    else
+                        RegTable(column.Item(), new float[] { 2, 1.4f, 1.4f, 1.4f, 1.4f, 1.4f },
+                            new[] { new[] { ("البيانات", 1), ("مقيد", 1), ("منقول", 1), ("معيد", 1), ("مسلم", 1), ("مسيحي", 1) } },
+                            new[] { new[] { "بنون", "", "", "", "", "" }, new[] { "بنات", "", "", "", "", "" }, new[] { "جملة", "", "", "", "", "" } });
+                    column.Item().PaddingBottom(10);
+                }
+                RegSignatures(column, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 13) استمارة غياب (ثلاث استمارات في الصفحة كما في الورقة)
+        private static IDocument RegAbsenceForm(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                for (var i = 1; i <= 3; i++)
+                {
+                    if (i > 1) column.Item().PaddingTop(22);
+                    RegForm(column, form =>
+                    {
+                        RegFormHeader(form, school, period, "استمارة غياب");
+                        RegFields(form, new[] { ("الاسم : ..........................................", 2.3f), ("رقم الجلوس : ........................", 1.7f) });
+                        RegFields(form, new[] { ("الصف : ...............................", 2f), ("المادة : .........................", 2f) });
+                        RegText(form, "التاريخ :  /  /  20 م");
+                        RegFields(form, new[] { ("الملاحظان :  1- ..........................................", 1.6f), ("2- ..........................................", 1.6f) });
+                        RegText(form, "مراقب الدور : ............................................");
+                    });
+                }
+            });
+
+        // 14) الغياب اليومي
+        private static IDocument RegDailyAbsence(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                RegFormHeader(column, school, period, "الغياب اليومي");
+                RegFields(column, new[] { ("اليوم : .......................", 1.6f), ("التاريخ :  /  /  20 م", 1.6f) });
+                RegFields(column, new[] { ("الصف : .....................", 1.4f), ("المادة : .....................", 1.4f), ("الفترة : .....................", 1.4f) });
+                RegTable(column.Item(), new float[] { 1.2f, 1.2f, 1.2f, 3, 1.8f, 2, 2 },
+                    new[] { new[] { ("اللجنة", 1), ("العدد", 1), ("غائب", 1), ("اسم التلميذ", 1), ("رقم الجلوس", 1), ("الملاحظان", 1), ("مراقب الدور", 1) } },
+                    RegBlankRows(10, 7), vPad: 12f);
+                RegSignatures(column, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 15) محضر فتح وغلق حجرة الكنترول (نموذجان في الورقة نفسها)
+        private static IDocument RegControlRoomMinutes(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                RegForm(column, form =>
+                {
+                    RegFormHeader(form, school, period, "محضر فتح حجرة الكنترول");
+                    RegText(form, "إنه في يوم .................... الموافق  /  /  20 م وفي تمام الساعة ....... : .......");
+                    RegText(form, "تم فتح حجرة الكنترول ، ووجدنا الشمع عليها والأختام سليمة ، وتم ذلك بمعرفتنا نحن أعضاء لجنة الكنترول والمكونة من :");
+                    RegCommittee(form);
+                    RegSignatures(form, "رئيس اللجان");
+                });
+                column.Item().PageBreak();
+                RegForm(column, form =>
+                {
+                    RegFormHeader(form, school, period, "محضر غلق حجرة الكنترول");
+                    RegText(form, "إنه في يوم .................... الموافق  /  /  20 م وفي تمام الساعة ....... : .......");
+                    RegText(form, "تم غلق حجرة الكنترول ، و ختمها بالضاغط باسم السيد / ................................................");
+                    RegText(form, "وذلك بعد التأكد من سلامة غلق النوافذ وقطع التيار الكهربى وسلامة الأختام وسلمت الحجرة للنوبتجى");
+                    RegText(form, "بعد الغلق و التشميع بالشمع الأحمر و مضغوطة بالضاغط المذكور ،،،");
+                    form.Item().PaddingBottom(4).Text("اللجنة :").Bold();
+                    var rows = new[]
+                    {
+                        new[] { "-1  ...............................................", "النوبتجى المستلم  ...............................................", "مسئول الأمن  ..............................................." },
+                        new[] { "-2  ...............................................", "", "" },
+                        new[] { "-3  ...............................................", "", "" }
+                    };
+                    foreach (var r in rows)
+                        form.Item().PaddingBottom(7).Row(row =>
+                        {
+                            row.RelativeItem(1.3f).Text(r[0]);
+                            row.RelativeItem(1.3f).Text(r[1]);
+                            row.RelativeItem(1.3f).Text(r[2]);
+                        });
+                    RegSignatures(form, "رئيس اللجان");
+                });
+            });
+
+        // 16) محضر فتح وغلق حجرة الأسئلة (نموذجان)
+        private static IDocument RegQuestionsRoomMinutes(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                RegForm(column, form =>
+                {
+                    RegFormHeader(form, school, period, "محضر فتح حجرة الأسئلة");
+                    RegText(form, "إنه في يوم .................... الموافق  /  /  20 م وفي تمام الساعة ....... : .......");
+                    RegText(form, "تم فتح حجرة الأسئلة بعد التأكد من الغلق و الأختام");
+                    RegCommittee(form);
+                    RegSignatures(form, "رئيس اللجان");
+                });
+                column.Item().PageBreak();
+                RegForm(column, form =>
+                {
+                    RegFormHeader(form, school, period, "محضر غلق حجرة الأسئلة");
+                    RegText(form, "إنه في يوم .................... الموافق  /  /  20 م وفي تمام الساعة ....... : .......");
+                    RegText(form, "تم غلق حجرة الأسئلة و تسليمها للعامل / .........................................");
+                    RegCommittee(form);
+                    RegSignatures(form, "رئيس اللجان");
+                });
+            });
+
+        // 17) محضر فتح مظروف الأسئلة (نموذجان في الورقة)
+        private static IDocument RegEnvelopeMinutes(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                for (var i = 1; i <= 2; i++)
+                {
+                    if (i > 1) column.Item().PaddingTop(26);
+                    RegForm(column, form =>
+                    {
+                        RegFormHeader(form, school, period, "محضر فتح مظروف");
+                        RegText(form, "إنه في يوم .................... الموافق  /  /  20 م وفي تمام الساعة ....... : .......");
+                        RegText(form, "تم فتح مظروف مادة : ...................... الصف : ...................... الفترة : ......................");
+                        RegText(form, "ووجد عدد الأوراق كافٍ لعدد التلاميذ وهو ............ تلميذ و تلميذة و كان عدد الأوراق بالمظروف ............ ورقة");
+                        RegCommittee(form);
+                        RegSignatures(form, "مراقب أول", "رئيس اللجان");
+                    });
+                }
+            });
+
+        // 18) محضر فتح نموذج الإجابة (نموذجان)
+        private static IDocument RegModelAnswerMinutes(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                for (var i = 1; i <= 2; i++)
+                {
+                    if (i > 1) column.Item().PaddingTop(26);
+                    RegForm(column, form =>
+                    {
+                        RegFormHeader(form, school, period, "محضر فتح نموذج الإجابة");
+                        RegText(form, "إنه في يوم .................... الموافق  /  /  20 م وفي تمام الساعة ....... : .......");
+                        RegText(form, "تم فتح مظروف إجابة مادة : ...................... الصف : ......................");
+                        RegText(form, "ووجدت الأختام سليمة وتأكدنا أن النموذج للمادة المذكورة");
+                        RegText(form, "- وأن الإجابات مطابقة لأسئلة الامتحان والدرجات موزعة على كل جزئية من جزئيات السؤال لكل الأسئلة");
+                        RegText(form, "- وأن مجموعها على كل سؤال مطابق للتوزيع والمجموع الكلى مطابق للدرجة الكلية للمادة");
+                        RegText(form, "- ولا توجد أي أخطاء فى توزيع الدرجات أو أخطاء فى إجابات الأسئلة");
+                        RegSignatures(form, "المدرس الأول المسئول عن المادة", "رئيس اللجان");
+                    });
+                }
+            });
+
+        // 19) محضر استلام أوراق الإجابة للتصحيح (نموذجان)
+        private static IDocument RegReceiptMinutes(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                for (var i = 1; i <= 2; i++)
+                {
+                    if (i > 1) column.Item().PaddingTop(26);
+                    RegForm(column, form =>
+                    {
+                        RegFormHeader(form, school, period, "محضر استلام أوراق الإجابة للتصحيح");
+                        RegText(form, "إنه في يوم .................... الموافق  /  /  20 م");
+                        RegText(form, "استلمت أنا / .............................. عدد ........ ورقة إجابة لمادة ........................ للصف ..............");
+                        RegText(form, "وتأكدت من سلامة الأوراق ولا توجد بها أى مشاكل من أى نوع وذلك حتى يتم تقدير درجات الأوراق ، وكذلك عمليات المراجعة ،،");
+                        RegText(form, "وأكون مسئول مسئولية كاملة عن إرجاعها وتسليمها إلى الكنترول مرة ثانية مصححة ومراجعة دون أى ضرر لأى ورقة ،،");
+                        RegText(form, "وأى ضرر أكون مسئول عنه بالاشتراك مع زملائى فى المادة والمشتركين فى عملية تقدير الدرجات .");
+                        RegSignatures(form, "المدرس الأول المسئول عن المادة", "عضو الكنترول المسلم", "رئيس اللجان");
+                    });
+                }
+            });
+
+        // 20) محضر توزيع الملاحظة
+        private static IDocument RegObservationDistribution(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                RegFormHeader(column, school, period, "توزيع الملاحظة");
+                RegFields(column, new[] { ("اليوم : .......................", 1.5f), ("التاريخ :  /  /  20 م", 1.5f) });
+                RegFields(column, new[] { ("الصف : .....................", 1.4f), ("المادة : .........................", 1.4f), ("الفترة : .....................", 1.4f) });
+                RegTable(column.Item(), new float[] { 1.2f, 1.4f, 1.2f, 1.4f, 1.4f, 2.4f, 1.8f, 1.8f },
+                    new[]
+                    {
+                        new[] { ("اللجنة", 1), ("الصف", 1), ("العدد", 1), ("أرقام الجلوس", 2), ("اسم الملاحظ", 1), ("التوقيع", 1), ("المراقب", 1) },
+                        new[] { ("", 1), ("", 1), ("", 1), ("من", 1), ("إلى", 1), ("", 1), ("", 1), ("", 1) }
+                    },
+                    RegBlankRows(10, 8), vPad: 12f);
+                column.Item().PaddingTop(10);
+                RegFields(column, new[] { ("الاحتياطي : الاسم ........................", 1.6f), ("التوقيع ........................", 1.4f) });
+                RegText(column, "أمن اللجنة : ........................");
+                RegSignatures(column, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 21) محضر توزيع التصحيح
+        private static IDocument RegCorrectionDistribution(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                RegFormHeader(column, school, period, "محضر توزيع التصحيح");
+                RegFields(column, new[] { ("اليوم : .......................", 1.6f), ("التاريخ :  /  /  20 م", 1.6f) });
+                RegFields(column, "الصف : .....................", "المادة : .....................");
+                RegTable(column.Item(), new float[] { 1, 3, 2.6f, 1.8f, 2.2f },
+                    new[] { new[] { ("م", 1), ("اسم المصحح", 1), ("سؤال التصحيح", 1), ("التوقيع", 1), ("ملاحظات", 1) } },
+                    RegBlankRows(15, 5));
+                column.Item().PaddingTop(10);
+                RegFields(column, "مجمع الدرجات : ........................", "مراجع المادة : ........................");
+                RegTable(column.Item(), new float[] { 2, 2, 2 },
+                    new[] { new[] { ("عدد الأوراق", 1), ("المستلم", 1), ("التوقيع", 1) } },
+                    RegBlankRows(2, 3, numberCol: -1));
+                RegSignatures(column, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 22) مواعيد دق الجرس (نموذجان في الورقة)
+        private static IDocument RegBellTimes(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                for (var i = 1; i <= 2; i++)
+                {
+                    if (i > 1) column.Item().PageBreak();
+                    RegForm(column, form =>
+                    {
+                        RegFormHeader(form, school, period, "مواعيد دق الجرس");
+                        RegFields(form, new[] { ("اليوم : .......................", 1.5f), ("التاريخ :  /  /  20 م", 1.5f) });
+                        RegFields(form, new[] { ("الصف : .....................", 1.4f), ("المادة : .........................", 1.4f), ("الفترة : .....................", 1.4f) });
+                        var rows = new[]
+                        {
+                            new[] { "", "", "دخول التلاميذ اللجان", "متواصل" },
+                            new[] { "", "", "توزيع اوراق الإجابة", "3دقات" },
+                            new[] { "", "", "توزيع اوراق الأسئلة", "دقتان" },
+                            new[] { "", "", "بدء زمن الإجابة", "دقة واحدة" },
+                            new[] { "", "", "نهاية زمن الإجابة و خروج التلاميذ من اللجان", "متواصل" }
+                        };
+                        RegTable(form.Item(), new float[] { 1.4f, 1.4f, 4.6f, 2 },
+                            new[]
+                            {
+                                new[] { ("الوقت", 2), ("البيان", 1), ("عدد الدقات", 1) },
+                                new[] { ("الدقيقة", 1), ("الساعة", 1), ("", 1), ("", 1) }
+                            },
+                            rows, vPad: 7f);
+                        RegSignatures(form, "رئيس الكنترول", "رئيس اللجان");
+                    });
+                }
+            });
+
+        // 23) محضر الأوراق الزائدة بالمظاريف (ثلاثة نماذج في الورقة)
+        private static IDocument RegExtraPapersMinutes(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                for (var i = 1; i <= 3; i++)
+                {
+                    if (i > 1) column.Item().PaddingTop(26);
+                    RegForm(column, form =>
+                    {
+                        RegFormHeader(form, school, period, "محضر بأوراق الأسئلة الزائدة بالمظاريف");
+                        RegFields(form, new[] { ("اليوم : .......................", 1.5f), ("التاريخ :  /  /  20 م", 1.5f) });
+                        RegFields(form, new[] { ("الصف : .....................", 1.4f), ("المادة : .........................", 1.4f), ("الفترة : .....................", 1.4f) });
+                        RegText(form, "تم فتح مظروف الأسئلة الخاص بالمادة المذكورة ووجد بعد عد الأوراق عدد ........ ورقة زائدة");
+                        RegSignatures(form, "رئيس الكنترول", "رئيس اللجان");
+                    });
+                }
+            });
+
+        // 24) محضر مراجعة نسبة 10٪ من أوراق الإجابة
+        private static IDocument RegTenPercentReview(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                RegFormHeader(column, school, period, "محضر مراجعة نسبة ال 10 ٪");
+                RegText(column, "إنه في يوم .............................. الموافق :  /  /  20 م");
+                RegText(column, "حضر السيد الأستاذ / .......................................... موجه مادة ..........................");
+                RegText(column, "وقد قام بفحص ومراجعة عينات عشوائية بنسبة 10 % من أوراق إجابة مادة / ..........................");
+                RegText(column, "للصف .......................... وتم فحص الأوراق الآتية : -");
+                RegFields(column, "مقيد : ..................", "حاضر : ..................", "غائب : ..................");
+                RegTable(column.Item(), new float[] { 1, 2, 1.8f, 1.8f, 1.8f, 1.8f, 2 },
+                    new[]
+                    {
+                        new[] { ("م", 1), ("الرقم السري", 1), ("قبل المراجعة", 2), ("بعد المراجعة", 2), ("ملاحظات", 1) },
+                        new[] { ("", 1), ("", 1), ("الدرجة بالأرقام", 1), ("الدرجة بالحروف", 1), ("الدرجة بالأرقام", 1), ("الدرجة بالحروف", 1), ("", 1) }
+                    },
+                    RegBlankRows(15, 7));
+                RegText(column, "وقد أقر السيد الموجه بأن التصحيح سليم ومطابق للمواصفات والدرجات مطابقة للنموذج ولا توجد أخطاء");
+                RegFields(column, new[] { ("موجه المادة : الاسم / .......................................", 1.6f), ("التوقيع / .....................................", 1.4f) });
+                RegSignatures(column, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 25) دليل اللجان
+        private static IDocument RegCommitteesGuide(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                RegFormHeader(column, school, period, "دليل اللجان");
+                RegTable(column.Item(), new float[] { 1, 2.2f, 2.2f, 2.2f, 1.6f, 3 },
+                    new[] { new[] { ("م", 1), ("رقم اللجنة", 1), ("من", 1), ("إلى", 1), ("العدد", 1), ("ملاحظات", 1) } },
+                    RegBlankRows(20, 6));
+                RegSignatures(column, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 26) إقرار الانتهاء من تدريس المناهج الدراسية
+        private static IDocument RegCurriculumEndDeclaration(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                RegFormHeader(column, school, period, "إقرار الانتهاء من تدريس المناهج الدراسية");
+                RegText(column, "نقر نحن أعضاء هيئة التدريس بالمدرسة بأننا قد انتهينا من تدريس المناهج الدراسية قبل موعد الامتحانات");
+                RegTable(column.Item(), new float[] { 1, 3.6f, 2.6f, 2.2f },
+                    new[] { new[] { ("م", 1), ("الاسم", 1), ("مادة التدريس", 1), ("التوقيع", 1) } },
+                    RegBlankRows(25, 4));
+                RegText(column, "وهذا إقرار منا بذلك ،،،");
+                RegSignatures(column, "رئيس الكنترول", "رئيس اللجان");
+            });
+
+        // 27) أغلفة وملصقات الكنترول: ثلاثة أغلفة عامة + ملصق لجنة وملصق تفصيلي لكل صف كما في ملفات الصفوف الستة
+        private static IDocument RegControlCovers(SchoolInfo school, Period period) =>
+            RegisterDocument(school, column =>
+            {
+                var coverHeights = new float[] { 380f, 380f, 500f };
+                for (var i = 0; i < coverHeights.Length; i++)
+                {
+                    if (i > 0) column.Item().PageBreak();
+                    column.Item().ShowEntire().Border(1.5f).BorderColor(Colors.Black).Padding(18).Column(c =>
+                    {
+                        RegMiniHeader(c, school, period);
+                        c.Item().PaddingTop(16).Border(0.8f).BorderColor(Colors.Black).Height(coverHeights[i]);
+                        RegSignatures(c, "رئيس الكنترول", "رئيس اللجان");
+                    });
+                }
+                for (var g = 1; g <= 6; g++)
+                {
+                    column.Item().PageBreak();
+                    column.Item().ShowEntire().Border(1.5f).BorderColor(Colors.Black).Padding(18).Column(c =>
+                    {
+                        RegMiniHeader(c, school, period);
+                        c.Item().PaddingTop(22).AlignCenter().Text("لجنة رقم ( ........ )").FontSize(18).Bold();
+                        c.Item().PaddingTop(10).AlignCenter().Text(Grades.Name(g)).FontSize(15).Bold();
+                        RegSignatures(c, "رئيس الكنترول", "رئيس اللجان");
+                    });
+                    column.Item().PaddingTop(20);
+                    column.Item().ShowEntire().Border(1.5f).BorderColor(Colors.Black).Padding(18).Column(c =>
+                    {
+                        RegMiniHeader(c, school, period);
+                        c.Item().PaddingTop(16).AlignCenter().Text("لجنة رقم ( ........ )").FontSize(16).Bold();
+                        c.Item().PaddingTop(12).AlignCenter().Text("عدد التلاميذ باللجنة : ........").FontSize(13);
+                        c.Item().AlignCenter().Text("أرقام الجلوس من ....... إلى .......").FontSize(13);
+                        c.Item().PaddingTop(6).AlignCenter().Text("مسلم : ........    مسيحي : ........    دمج : ........").FontSize(13);
+                        c.Item().PaddingTop(10).AlignCenter().Text(Grades.Name(g)).FontSize(14).Bold();
+                        RegSignatures(c, "رئيس الكنترول", "رئيس اللجان");
+                    });
+                }
+            });
+
     }
 }
