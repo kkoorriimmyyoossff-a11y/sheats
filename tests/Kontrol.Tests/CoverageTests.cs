@@ -444,14 +444,14 @@ namespace Kontrol.Tests
             Assert.True(plan[1][0] != again[1][0] || plan[2][0] != again[2][0]);
             // نقص: لجنة أخيرة بملاحظ واحد وحده
             var shortPlan = ObserverPlanner.Distribute(names, 3, seed: 3);
-            Assert.Equal(1, shortPlan[3].Length);
+            Assert.True(shortPlan[3].Length == 1);
             Assert.Equal(new[] { 3 }, ObserverPlanner.ShortCommittees(shortPlan));
             using (var db = Setup(out _))
             {
                 db.SetObserverAssignment(shortPlan);
                 var saved = db.ObserverAssignment();
                 Assert.Equal(shortPlan[1], saved[1]);
-                Assert.Equal(1, saved[3].Length);
+                Assert.True(saved[3].Length == 1);
             }
         }
 
