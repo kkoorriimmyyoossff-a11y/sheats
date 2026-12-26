@@ -169,6 +169,7 @@
                         <DockPanel>
                             <DockPanel DockPanel.Dock="Top" Margin="-4,0,-4,8">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button x:Name="StudentSort" Content="طريقة الفرز والترتيب"/>
                                     <Button x:Name="ExportStudents" Content="تصدير Excel"/>
                                     <Button x:Name="ImportStudents" Content="استيراد من Excel"/>
                                     <Button x:Name="StudentsTemplate" Content="قالب Excel"/>

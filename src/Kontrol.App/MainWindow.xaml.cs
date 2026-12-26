@@ -361,6 +361,18 @@ namespace Kontrol.App
             Click(PdfSecondRound, PrintSecondRound); Click(RepSecondRound, PrintSecondRound);
             Click(ExcelResults, PrintExcelResults); Click(RepExcel, PrintExcelResults);
 
+            Click(StudentSort, () =>
+            {
+                var window = new StudentSortWindow(_db.StudentSort(), mode =>
+                {
+                    _db.SaveStudentSort(mode);
+                    LoadStudents();
+                    LoadResults();
+                    LoadSeatsTab();
+                    Notify("طُبِّقت طريقة الفرز على كل الشاشات والمطبوعات");
+                }) { Owner = this };
+                window.ShowDialog();
+            });
             Click(OpenCommitteesSettings, () =>
             {
                 var window = new CommitteesWindow(_db, () => { LoadSeatsTab(); LoadStudents(); }) { Owner = this };
@@ -564,11 +576,13 @@ namespace Kontrol.App
         {
             void Text(string header, string property, double width, bool readOnly = false) => StudentsGrid.Columns.Add(new DataGridTextColumn
             {
+                CanUserSort = false,
                 Header = header, Width = width, IsReadOnly = readOnly,
                 Binding = new Binding(property) { Mode = readOnly ? BindingMode.OneWay : BindingMode.TwoWay }
             });
             void Choice(string header, string property, double width, params string[] items) => StudentsGrid.Columns.Add(new DataGridComboBoxColumn
             {
+                CanUserSort = false,
                 Header = header, Width = width, ItemsSource = items, SelectedItemBinding = new Binding(property)
             });
             Text("م", nameof(Student.Seq), 40, true);
@@ -692,6 +706,8 @@ namespace Kontrol.App
             {
                 var column = new DataGridTextColumn
                 {
+                    // الفرز بالترتيب المحفوظ فقط (زر «طريقة الفرز والترتيب») — النقر على رأس العمود لا يغيّر الترتيب أبداً
+                    CanUserSort = false,
                     Header = c.Caption, Binding = new Binding("[" + c.ColumnName + "]"),
                     ElementStyle = Ui.CellText(c.ColumnName == "name" || c.ColumnName == "notes" || c.ColumnName == "action"),
                     Width = c.ColumnName == "seq" ? new DataGridLength(40)
@@ -813,7 +829,7 @@ namespace Kontrol.App
                         var g = rowGrades[i];
                         var side = new StackPanel { Margin = new Thickness(i == 0 ? 0 : 14, 0, 0, 0) };
                         Grid.SetColumn(side, i);
-                        var members = byGrade[g].Where(s => s.Committee == committee).OrderBy(s => s.SeatNumber).ToList();
+                        var members = byGrade[g].Where(s => s.Committee == committee).ToList(); // بترتيب الفرز المحفوظ
                         side.Children.Add(new TextBlock { Text = $"{Grades.Name(g)} ({members.Count} تلميذ)", FontWeight = FontWeights.Bold, FontSize = 13, Margin = new Thickness(0, 0, 0, 5) });
                         var table = new DataTable();
                         table.Columns.Add("seq").Caption = "م";

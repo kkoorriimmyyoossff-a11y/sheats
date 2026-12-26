@@ -929,8 +929,8 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                             for (var k = 0; k < rowGrades.Count; k++)
                             {
                                 var g = rowGrades[k];
-                                var members = byGrade[g].Where(s => s.Committee == committee)
-                                    .OrderBy(s => s.SeatNumber).ToList();
+                                // بترتيب الفرز المحفوظ نفسه (قوائم الصفوف تأتي مرتبة من قاعدة البيانات)
+                                var members = byGrade[g].Where(s => s.Committee == committee).ToList();
                                 var cell = row.RelativeItem();
                                 if (k < rowGrades.Count - 1) cell = cell.PaddingRight(10);
                                 cell.Column(c =>

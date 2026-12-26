@@ -161,14 +161,54 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
             Log("إعدادات المواد (كامل البرنامج)");
         }
 
-        public List<Student> Students(int grade) => Query(
-            "SELECT id,grade,name,class,gender,religion,status,national_id,code,seat,committee,guardian,address,desk FROM students WHERE grade=$0 ORDER BY CASE WHEN seat=0 THEN 1 ELSE 0 END, seat, name",
+        public List<Student> Students(int grade)
+        {
+            var list = Query(
+            "SELECT id,grade,name,class,gender,religion,status,national_id,code,seat,committee,guardian,address,desk FROM students WHERE grade=$0 ORDER BY name, id",
             r => new Student
             {
                 Id = r.GetInt64(0), Grade = r.GetInt32(1), Name = r.GetString(2), Class = r.GetString(3), Gender = r.GetString(4),
                 Religion = r.GetString(5), Status = r.GetString(6), NationalId = r.GetString(7), Code = r.GetString(8),
                 SeatNumber = r.GetInt32(9), Committee = r.GetInt32(10), Guardian = r.GetString(11), Address = r.GetString(12), Desk = r.GetInt32(13)
             }, grade);
+            SortStudents(list);
+            return list;
+        }
+
+        /// <summary>طريقة فرز التلاميذ المحفوظة (الافتراضي: أبجدي).</summary>
+        public StudentSortMode StudentSort()
+        {
+            switch (Get("studentSort"))
+            {
+                case "boys": return StudentSortMode.BoysFirst;
+                case "girls": return StudentSortMode.GirlsFirst;
+                default: return StudentSortMode.Alphabetical;
+            }
+        }
+
+        public void SaveStudentSort(StudentSortMode mode) =>
+            Set("studentSort", mode == StudentSortMode.BoysFirst ? "boys" : mode == StudentSortMode.GirlsFirst ? "girls" : "alpha");
+
+        public void SortStudents(List<Student> list) => SortStudents(list, StudentSort());
+
+        public static void SortStudents(List<Student> list, StudentSortMode mode)
+        {
+            int GenderRank(Student s)
+            {
+                var girl = s.Gender == "أنثى";
+                return mode == StudentSortMode.BoysFirst ? (girl ? 1 : 0) : (girl ? 0 : 1);
+            }
+            list.Sort((a, b) =>
+            {
+                if (mode != StudentSortMode.Alphabetical)
+                {
+                    var byGender = GenderRank(a).CompareTo(GenderRank(b));
+                    if (byGender != 0) return byGender;
+                }
+                var byName = string.CompareOrdinal(a.Name, b.Name);
+                return byName != 0 ? byName : a.Id.CompareTo(b.Id);
+            });
+        }
 
         public void Save(Student s)
         {

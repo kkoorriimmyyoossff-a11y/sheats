@@ -344,6 +344,36 @@ namespace Kontrol.Tests
         }
 
         [Fact]
+        public void StudentSortModesApplyEverywhere()
+        {
+            using (var db = new Database(Path.Combine(Temp.Folder(), "k.db")))
+            {
+                db.School = new SchoolInfo { Year = "2026/2027" };
+                void Mk(string name, string gender) =>
+                    db.Save(new Student { Grade = 4, Name = name, Gender = gender, Religion = "مسلم", Status = "منقول" });
+                Mk("يوسف أحمد", "ذكر"); Mk("سارة محمد", "أنثى"); Mk("أحمد خالد", "ذكر"); Mk("مريم علي", "أنثى"); Mk("خالد عمر", "ذكر");
+
+                // الافتراضي: أبجدي على الكل
+                Assert.Equal(StudentSortMode.Alphabetical, db.StudentSort());
+                Assert.Equal(new[] { "أحمد خالد", "خالد عمر", "سارة محمد", "مريم علي", "يوسف أحمد" },
+                    db.Students(4).Select(s => s.Name).ToArray());
+
+                // الأولاد أولاً ثم أبجدي داخل كل نوع — محفوظة وتسري على ترتيب صفوف النتائج أيضاً
+                db.SaveStudentSort(StudentSortMode.BoysFirst);
+                Assert.Equal(StudentSortMode.BoysFirst, db.StudentSort());
+                Assert.Equal(new[] { "أحمد خالد", "خالد عمر", "يوسف أحمد", "سارة محمد", "مريم علي" },
+                    db.Students(4).Select(s => s.Name).ToArray());
+                Assert.Equal("أحمد خالد", Results.Build(db, 4, Period.Annual)[0].Student.Name);
+                Assert.Equal("سارة محمد", Results.Build(db, 4, Period.Annual)[3].Student.Name);
+
+                // البنات أولاً ثم أبجدي داخل كل نوع
+                db.SaveStudentSort(StudentSortMode.GirlsFirst);
+                Assert.Equal(new[] { "سارة محمد", "مريم علي", "أحمد خالد", "خالد عمر", "يوسف أحمد" },
+                    db.Students(4).Select(s => s.Name).ToArray());
+            }
+        }
+
+        [Fact]
         public void GradeSessionsRoundTripInsufficientDesksAndClear()
         {
             using (var db = new Database(Path.Combine(Temp.Folder(), "k.db")))

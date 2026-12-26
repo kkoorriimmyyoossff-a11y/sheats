@@ -4,6 +4,14 @@ using System.Linq;
 
 namespace Kontrol.Core
 {
+    /// <summary>طريقة فرز وترتيب التلاميذ الثابتة في كل الشاشات والمطبوعات (تُضبط من زر الفرز فقط).</summary>
+    public enum StudentSortMode
+    {
+        Alphabetical,
+        BoysFirst,
+        GirlsFirst
+    }
+
     public sealed class Student
     {
         public long Id { get; set; }

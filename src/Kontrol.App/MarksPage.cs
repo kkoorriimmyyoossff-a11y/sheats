@@ -222,7 +222,7 @@ namespace Kontrol.App
                 {
                     Header = new TextBlock { Text = header, TextAlignment = TextAlignment.Center },
                     Binding = new Binding("[" + key + "]") { UpdateSourceTrigger = UpdateSourceTrigger.LostFocus },
-                    IsReadOnly = readOnly, Width = width, MinWidth = key == "seq" ? 36 : key == "name" ? 180 : key == "seat" ? 62 : 74, CanUserSort = key == "name" || key == "seat",
+                    IsReadOnly = readOnly, Width = width, MinWidth = key == "seq" ? 36 : key == "name" ? 180 : key == "seat" ? 62 : 74, CanUserSort = false, // الترتيب لا يتغير إلا من زر الفرز في شاشة التلاميذ
                     ElementStyle = Ui.CellText(start)
                 };
                 var style = new Style(typeof(DataGridCell), (Style)Application.Current.FindResource(typeof(DataGridCell)));
