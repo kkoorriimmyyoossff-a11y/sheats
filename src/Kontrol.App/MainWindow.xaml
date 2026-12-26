@@ -121,8 +121,8 @@
                     <ListBoxItem Tag="{StaticResource IHome}">الرئيسية</ListBoxItem>
                     <ListBoxItem Tag="{StaticResource IPeople}">التلاميذ</ListBoxItem>
                     <ListBoxItem Tag="{StaticResource IPencil}">رصد الدرجات</ListBoxItem>
-                    <ListBoxItem Tag="{StaticResource IChart}">النتائج والطباعة</ListBoxItem>
-                    <ListBoxItem Tag="{StaticResource IReport}">التقارير والإحصاءات</ListBoxItem>
+                    <ListBoxItem Tag="{StaticResource IChart}">الشيت</ListBoxItem>
+                    <ListBoxItem Tag="{StaticResource IReport}">الطباعة</ListBoxItem>
                     <ListBoxItem Tag="{StaticResource IGrid}">الجلوس واللجان</ListBoxItem>
                     <ListBoxItem Tag="{StaticResource ISave}" Margin="0,18,0,0">النسخ والبيانات</ListBoxItem>
                     <ListBoxItem Tag="{StaticResource IGear}">الإعدادات</ListBoxItem>
@@ -271,24 +271,13 @@
                         </Grid>
                     </TabItem>
 
-                    <!-- النتائج -->
+                    <!-- الشيت -->
                     <TabItem>
                         <DockPanel>
-                            <UniformGrid x:Name="Stats" DockPanel.Dock="Top" Rows="1" Margin="-6,0,-6,10"/>
                             <DockPanel DockPanel.Dock="Top" Margin="-4,0,-4,8">
-                                <Button x:Name="ExcelResults" DockPanel.Dock="Right" Content="تصدير Excel" VerticalAlignment="Top"/>
                                 <WrapPanel>
                                     <ListBox x:Name="ResultPeriod" Style="{StaticResource Segmented}"/>
-                                    <TextBlock Text="طباعة PDF:" VerticalAlignment="Center" Margin="12,0,4,0" Foreground="{DynamicResource Muted}"/>
-                                    <Button x:Name="PdfSheet" Content="الشيت" Style="{StaticResource PrimaryButton}"/>
-                                    <Button x:Name="PdfCertificates" Content="الشهادات" Style="{StaticResource PrimaryButton}"/>
-                                    <Button x:Name="PdfSuccess" Content="بيان النجاح"/>
-                                    <Button x:Name="PdfTop" Content="الأوائل"/>
-                                    <Button x:Name="PdfStatistics" Content="الإحصاء"/>
-                                    <Button x:Name="PdfSubjectLevels" Content="مستويات المواد"/>
-                                    <Button x:Name="Pdf65" Content="توزيع 65٪"/>
-                                    <Button x:Name="PdfSecondRound" Content="الدور الثاني"/>
-                                    <Button x:Name="PdfPrep" Content="كشف تنسيق إعدادي"/>
+                                    <Button x:Name="PdfSheet" Content="طباعة الشيت PDF" Style="{StaticResource PrimaryButton}"/>
                                 </WrapPanel>
                             </DockPanel>
                             <Border Style="{StaticResource Card}" Padding="1">
@@ -297,77 +286,85 @@
                         </DockPanel>
                     </TabItem>
 
-                    <!-- التقارير والإحصاءات -->
+                    <!-- الطباعة -->
                     <TabItem>
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
-                            <StackPanel MaxWidth="920" HorizontalAlignment="Center">
-                                <DockPanel Margin="0,0,0,12">
-                                    <TextBlock DockPanel.Dock="Right" Text="تُطبع تقارير الصف الحالي حسب الفترة المحددة" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Margin="12,0,0,0"/>
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="فترة التقرير:" VerticalAlignment="Center" Margin="4,0,8,0" FontWeight="Bold"/>
-                                        <ListBox x:Name="ReportsPeriod" Style="{StaticResource Segmented}"/>
-                                    </StackPanel>
-                                </DockPanel>
-
-                                <Border Style="{StaticResource Card}" Padding="14" Margin="0,0,0,12">
-                                    <StackPanel>
-                                        <TextBlock Text="شيتات النتائج" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Primary}"/>
-                                        <TextBlock Text="الشيت الرسمي الكبير وتصدير النتيجة إلى Excel" Foreground="{DynamicResource Muted}" Margin="0,2,0,8"/>
-                                        <WrapPanel>
-                                            <Button x:Name="RepSheet" Content="الشيت (PDF)" Style="{StaticResource PrimaryButton}"/>
-                                            <Button x:Name="RepExcel" Content="تصدير Excel"/>
-                                        </WrapPanel>
-                                    </StackPanel>
-                                </Border>
-
-                                <Border Style="{StaticResource Card}" Padding="14" Margin="0,0,0,12">
-                                    <StackPanel>
-                                        <TextBlock Text="الشهادات والمستندات الرسمية" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Primary}"/>
-                                        <TextBlock Text="شهادة كل تلميذ بتفاصيل أعمال السنة والامتحان، وبيان النجاح، وكشف تنسيق الإعدادية للصف السادس" Foreground="{DynamicResource Muted}" Margin="0,2,0,8"/>
-                                        <WrapPanel>
-                                            <Button x:Name="RepCertificates" Content="الشهادات" Style="{StaticResource PrimaryButton}"/>
-                                            <Button x:Name="RepSuccess" Content="بيان النجاح"/>
-                                            <Button x:Name="RepPrep" Content="كشف تنسيق إعدادي"/>
-                                        </WrapPanel>
-                                    </StackPanel>
-                                </Border>
-
-                                <Border Style="{StaticResource Card}" Padding="14" Margin="0,0,0,12">
-                                    <StackPanel>
-                                        <TextBlock Text="الأوائل والإحصاءات" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Primary}"/>
-                                        <TextBlock Text="الأوائل وإحصاء النتائج وإحصاء مستويات المواد وتوزيع درجات الامتحان" Foreground="{DynamicResource Muted}" Margin="0,2,0,8"/>
-                                        <WrapPanel>
-                                            <Button x:Name="RepTop" Content="الأوائل"/>
-                                            <Button x:Name="RepStatistics" Content="إحصاء النتائج"/>
-                                            <Button x:Name="RepSubjectLevels" Content="إحصاء مستويات المواد" Style="{StaticResource PrimaryButton}"/>
-                                            <Button x:Name="Rep65" Content="توزيع درجات الامتحان 65٪"/>
-                                        </WrapPanel>
-                                    </StackPanel>
-                                </Border>
-
-                                <Border Style="{StaticResource Card}" Padding="14" Margin="0,0,0,12">
-                                    <StackPanel>
-                                        <TextBlock Text="لجان ونداء" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Primary}"/>
-                                        <TextBlock Text="ملصقات أرقام الجلوس وكشوف مناداة اللجان للدورين الأول والثاني" Foreground="{DynamicResource Muted}" Margin="0,2,0,8"/>
-                                        <WrapPanel>
-                                            <Button x:Name="RepLabels" Content="أرقام الجلوس"/>
-                                            <Button x:Name="RepCommittees" Content="كشوف المناداة"/>
-                                            <Button x:Name="RepSecondPack" Content="الدور الثاني: أرقام وكشوف"/>
-                                        </WrapPanel>
-                                    </StackPanel>
-                                </Border>
-
-                                <Border Style="{StaticResource Card}" Padding="14" Margin="0,0,0,12">
-                                    <StackPanel>
-                                        <TextBlock Text="الدور الثاني" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Primary}"/>
-                                        <TextBlock Text="قائمة تلاميذ الدور الثاني وموادهم وقراراتهم النهائية" Foreground="{DynamicResource Muted}" Margin="0,2,0,8"/>
-                                        <WrapPanel>
-                                            <Button x:Name="RepSecondRound" Content="كشف الدور الثاني" Style="{StaticResource PrimaryButton}"/>
-                                        </WrapPanel>
-                                    </StackPanel>
-                                </Border>
-                            </StackPanel>
-                        </ScrollViewer>
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                                <TextBlock DockPanel.Dock="Right" Text="تُطبع تقارير الصف الحالي حسب الفترة المحددة" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Margin="12,0,0,0"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="فترة التقرير:" VerticalAlignment="Center" Margin="4,0,8,0" FontWeight="Bold"/>
+                                    <ListBox x:Name="ReportsPeriod" Style="{StaticResource Segmented}"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <TabControl x:Name="ReportsTabs">
+                                <TabItem Header="الإحصاءات">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                        <StackPanel Margin="0,10,0,0">
+                                            <UniformGrid x:Name="ReportsStats" Rows="1" Margin="-6,0,-6,12"/>
+                                            <Border Style="{StaticResource Card}" Padding="14" Margin="0,0,0,12">
+                                                <StackPanel>
+                                                    <TextBlock Text="إحصاءات النتائج" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Primary}"/>
+                                                    <TextBlock Text="الأوائل وإحصاء النتائج وإحصاء مستويات المواد وتوزيع درجات الامتحان" Foreground="{DynamicResource Muted}" Margin="0,2,0,8"/>
+                                                    <WrapPanel>
+                                                        <Button x:Name="RepTop" Content="الأوائل"/>
+                                                        <Button x:Name="RepStatistics" Content="إحصاء النتائج"/>
+                                                        <Button x:Name="RepSubjectLevels" Content="إحصاء مستويات المواد" Style="{StaticResource PrimaryButton}"/>
+                                                        <Button x:Name="Rep65" Content="توزيع درجات الامتحان 65٪"/>
+                                                    </WrapPanel>
+                                                </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </TabItem>
+                                <TabItem Header="سجلات الكنترول">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                        <StackPanel Margin="0,10,0,0">
+                                            <Border Style="{StaticResource Card}" Padding="14" Margin="0,0,0,12">
+                                                <StackPanel>
+                                                    <TextBlock Text="الشهادات والمستندات الرسمية" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Primary}"/>
+                                                    <TextBlock Text="شهادة كل تلميذ بتفاصيل أعمال السنة والامتحان، وبيان النجاح، وكشف تنسيق الإعدادية للصف السادس" Foreground="{DynamicResource Muted}" Margin="0,2,0,8"/>
+                                                    <WrapPanel>
+                                                        <Button x:Name="RepCertificates" Content="الشهادات" Style="{StaticResource PrimaryButton}"/>
+                                                        <Button x:Name="RepSuccess" Content="بيان النجاح"/>
+                                                        <Button x:Name="RepPrep" Content="كشف تنسيق إعدادي"/>
+                                                    </WrapPanel>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Style="{StaticResource Card}" Padding="14" Margin="0,0,0,12">
+                                                <StackPanel>
+                                                    <TextBlock Text="لجان ونداء" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Primary}"/>
+                                                    <TextBlock Text="ملصقات أرقام الجلوس وكشوف مناداة اللجان للدورين الأول والثاني" Foreground="{DynamicResource Muted}" Margin="0,2,0,8"/>
+                                                    <WrapPanel>
+                                                        <Button x:Name="RepLabels" Content="أرقام الجلوس"/>
+                                                        <Button x:Name="RepCommittees" Content="كشوف المناداة"/>
+                                                        <Button x:Name="RepSecondPack" Content="الدور الثاني: أرقام وكشوف"/>
+                                                    </WrapPanel>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Style="{StaticResource Card}" Padding="14" Margin="0,0,0,12">
+                                                <StackPanel>
+                                                    <TextBlock Text="الدور الثاني" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Primary}"/>
+                                                    <TextBlock Text="قائمة تلاميذ الدور الثاني وموادهم وقراراتهم النهائية" Foreground="{DynamicResource Muted}" Margin="0,2,0,8"/>
+                                                    <WrapPanel>
+                                                        <Button x:Name="RepSecondRound" Content="كشف الدور الثاني" Style="{StaticResource PrimaryButton}"/>
+                                                    </WrapPanel>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Style="{StaticResource Card}" Padding="14" Margin="0,0,0,12">
+                                                <StackPanel>
+                                                    <TextBlock Text="تصدير النتائج" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Primary}"/>
+                                                    <TextBlock Text="تصدير جدول نتائج الصف الحالي إلى Excel" Foreground="{DynamicResource Muted}" Margin="0,2,0,8"/>
+                                                    <WrapPanel>
+                                                        <Button x:Name="RepExcel" Content="تصدير Excel"/>
+                                                    </WrapPanel>
+                                                </StackPanel>
+                                            </Border>
+                                            <TextBlock Text="سجلات إضافية من ملفات الإكسل الستة ستُضاف إلى هذا التاب تباعاً بطلبك." Foreground="{DynamicResource Muted}" Margin="4,0,0,10"/>
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </TabItem>
+                            </TabControl>
+                        </DockPanel>
                     </TabItem>
 
                                         <!-- الجلوس واللجان -->

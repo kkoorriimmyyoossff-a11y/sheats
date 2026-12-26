@@ -29,8 +29,8 @@ namespace Kontrol.App
             ("الرئيسية", "تابع تقدم الرصد وابدأ من هنا"),
             ("التلاميذ", "عدّل أي خانة مباشرة، ويحفظ التعديل عند الانتقال لصف آخر في الجدول"),
             ("رصد الدرجات", "اختر المادة من القائمة ثم اكتب الدرجات"),
-            ("النتائج والطباعة", "تحسب تلقائياً من الرصد"),
-            ("التقارير والإحصاءات", "كل المخرجات المطبوعة مصنفة: شيتات وشهادات وإحصاءات ولجان"),
+            ("الشيت", "جدول النتائج وطباعة الشيت PDF"),
+            ("الطباعة", "الإحصاءات وسجلات الكنترول"),
             ("الجلوس واللجان", "وزع الأرقام مرة واحدة ثم اطبع"),
             ("النسخ والبيانات", "احم بياناتك من الضياع"),
             ("الإعدادات", "تظهر هذه البيانات في رأس كل مطبوعة"),
@@ -185,7 +185,9 @@ namespace Kontrol.App
             };
             ReportsPeriod.SelectionChanged += (s, e) =>
             {
-                if (!_loading && ReportsPeriod.SelectedIndex != ResultPeriod.SelectedIndex) ResultPeriod.SelectedIndex = ReportsPeriod.SelectedIndex;
+                if (_loading) return;
+                if (ReportsPeriod.SelectedIndex != ResultPeriod.SelectedIndex) ResultPeriod.SelectedIndex = ReportsPeriod.SelectedIndex;
+                LoadReportsStats();
             };
             MarkTerm.SelectionChanged += (s, e) => { if (!_loading) { ChangeMarks(true); SyncTermButtons(); } };
             MarkSubject.SelectionChanged += (s, e) => { if (!_loading && MarkSubject.SelectedItem != null) ChangeMarks(false); };
@@ -314,7 +316,7 @@ namespace Kontrol.App
                 ReloadMarks();
             });
 
-            // نفس دوال الطباعة تُستخدم من تبويب النتائج ومن تبويب التقارير والإحصاءات
+            // الشيت يُطبع من شاشته، وبقية المطبوعات من شاشة «الطباعة» (الإحصاءات/سجلات الكنترول)
             void PrintSheet() => ExportResultsPdf("شيت", (sc, g, p, r) => Pdf.ResultSheet(sc, g, p, r, _db.SubjectConfigs(g)));
             void PrintCertificates()
             {
@@ -350,16 +352,16 @@ namespace Kontrol.App
                 var grade = Grade;
                 ExportExcel(Results.ToTable(grade, CurrentResults(), _db.School, _db.SubjectConfigs(grade), CurrentPeriod), $"نتيجة {ResultPeriod.SelectedItem} {Grades.Name(grade)}");
             }
-            Click(PdfSheet, PrintSheet); Click(RepSheet, PrintSheet);
-            Click(PdfCertificates, PrintCertificates); Click(RepCertificates, PrintCertificates);
-            Click(PdfStatistics, PrintStatistics); Click(RepStatistics, PrintStatistics);
-            Click(PdfSubjectLevels, PrintSubjectLevels); Click(RepSubjectLevels, PrintSubjectLevels);
-            Click(PdfTop, PrintTop); Click(RepTop, PrintTop);
-            Click(PdfSuccess, PrintSuccess); Click(RepSuccess, PrintSuccess);
-            Click(Pdf65, Print65); Click(Rep65, Print65);
-            Click(PdfPrep, PrintPrep); Click(RepPrep, PrintPrep);
-            Click(PdfSecondRound, PrintSecondRound); Click(RepSecondRound, PrintSecondRound);
-            Click(ExcelResults, PrintExcelResults); Click(RepExcel, PrintExcelResults);
+            Click(PdfSheet, PrintSheet);
+            Click(RepCertificates, PrintCertificates);
+            Click(RepStatistics, PrintStatistics);
+            Click(RepSubjectLevels, PrintSubjectLevels);
+            Click(RepTop, PrintTop);
+            Click(RepSuccess, PrintSuccess);
+            Click(Rep65, Print65);
+            Click(RepPrep, PrintPrep);
+            Click(RepSecondRound, PrintSecondRound);
+            Click(RepExcel, PrintExcelResults);
 
             Click(StudentSort, () =>
             {
@@ -492,7 +494,7 @@ namespace Kontrol.App
                 case 1: LoadStudents(); break;
                 case 2: if (_marks == null || !Dirty) ReloadMarks(); break;
                 case 3: LoadResults(); break;
-                case 4: LoadResults(); break;
+                case 4: LoadResults(); LoadReportsStats(); break;
                 case 5: LoadSeatsTab(); break;
                 case 6: LoadAudit(); break;
                 case 8: About.Content = ActivationWindow.Panel(_license, _db, RefreshTab); break;
@@ -513,7 +515,7 @@ namespace Kontrol.App
                 ("٢", "أسماء التلاميذ", counts.Any(c => c.Count > 0), 1),
                 ("٣", "أرقام الجلوس", counts.Any(c => c.Any(x => x.SeatNumber > 0)), 5),
                 ("٤", "رصد الدرجات", false, 2),
-                ("٥", "النتائج والطباعة", false, 3)
+                ("٥", "الشيت", false, 3)
             };
             Steps.Children.Clear();
             foreach (var (number, title, done, tab) in steps)
@@ -680,18 +682,25 @@ namespace Kontrol.App
 
         private void LoadResults()
         {
-            PdfPrep.Visibility = RepPrep.Visibility = Grade == 6 ? Visibility.Visible : Visibility.Collapsed;
+            RepPrep.Visibility = Grade == 6 ? Visibility.Visible : Visibility.Collapsed;
             var rows = CurrentResults();
             _lastResults = rows;
             SyncTermButtons();
             Show(ResultsGrid, Results.ToTable(Grade, rows, _db.School, _db.SubjectConfigs(Grade), CurrentPeriod));
-            Stats.Children.Clear();
+            // بطاقات الأعداد انتقلت إلى تاب «الإحصاءات» في شاشة الطباعة (LoadReportsStats)
+        }
+
+        private void LoadReportsStats()
+        {
+            ReportsStats.Children.Clear();
+            var period = ReportsPeriod.SelectedIndex switch { 0 => Period.MidYear, 2 => Period.SecondRound, _ => Period.Annual };
+            var rows = Results.Build(_db, Grade, period);
             void Stat(string title, int value, string color)
             {
                 var panel = new StackPanel { Orientation = Orientation.Horizontal };
                 panel.Children.Add(new TextBlock { Text = value.ToString(), FontSize = 26, FontWeight = FontWeights.Bold, Foreground = Ui.Brush(color), Margin = new Thickness(0, 0, 10, 0) });
                 panel.Children.Add(new TextBlock { Text = title, VerticalAlignment = System.Windows.VerticalAlignment.Center, Foreground = Ui.Brush("#687A84") });
-                Stats.Children.Add(new Border { Style = (Style)FindResource("Card"), Padding = new Thickness(16, 6, 16, 6), Margin = new Thickness(6, 0, 6, 0), Child = panel });
+                ReportsStats.Children.Add(new Border { Style = (Style)FindResource("Card"), Padding = new Thickness(16, 6, 16, 6), Margin = new Thickness(6, 0, 6, 0), Child = panel });
             }
             Stat("المقيدون", rows.Count, "#0F4C5C");
             Stat("ناجح", rows.Count(r => r.Result.Outcome == Outcome.Passed), "#2E8B6A");
