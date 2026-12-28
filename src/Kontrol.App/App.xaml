@@ -4,11 +4,11 @@
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
         <ResourceDictionary>
-        <FontFamily x:Key="AppFont">pack://application:,,,/Kontrol;component/Fonts/#Tajawal</FontFamily>
-
         <ResourceDictionary.MergedDictionaries>
             <ResourceDictionary Source="/Themes/Comfort.xaml"/>
         </ResourceDictionary.MergedDictionaries>
+
+        <FontFamily x:Key="AppFont">pack://application:,,,/Kontrol;component/Fonts/#Tajawal</FontFamily>
 
         <Style x:Key="AppWindow" TargetType="Window">
             <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
