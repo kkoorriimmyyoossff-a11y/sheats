@@ -1,0 +1,17 @@
+APK size: 8.9M
+sha256: 207a8685b4f10186dab4ba4559821508fbe88b08ae530674b3b54b31a5883de5
+--- الملفات الأساسية داخل الـ APK:
+ 18137772  1981-01-01 01:01   classes.dex
+    34464  1981-01-01 01:01   classes2.dex
+   475484  1981-01-01 01:01   classes3.dex
+    97540  1981-01-01 01:01   classes4.dex
+  5422776  1981-01-01 01:01   classes5.dex
+     5656  1981-01-01 01:01   AndroidManifest.xml
+    30636  1981-01-01 01:01   resources.arsc
+--- badging:
+package: name='eg.kontrol.attendance' versionCode='1' versionName='1.0' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
+minSdkVersion:'26'
+targetSdkVersion:'35'
+uses-permission: name='eg.kontrol.attendance.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
+application-label:'غياب الكنترول'
+application-label-ar:'غياب الكنترول'
