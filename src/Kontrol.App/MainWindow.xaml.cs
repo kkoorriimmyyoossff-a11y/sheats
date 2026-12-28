@@ -1145,11 +1145,16 @@ namespace Kontrol.App
             for (var i = 0; i < members.Count; i++)
                 table.Rows.Add((i + 1).ToString(), members[i].Name, members[i].SeatNumber.ToString(),
                     members[i].Desk.ToString(), members[i].Class, members[i].Religion);
+            var headerStyle = new Style(typeof(DataGridColumnHeader), (Style)FindResource(typeof(DataGridColumnHeader)));
+            headerStyle.Setters.Add(new Setter(Control.ForegroundProperty, Ui.Res("HeadInk", "#0E4757")));
+            headerStyle.Setters.Add(new Setter(Control.BackgroundProperty, Ui.Res("HeadBg", "#D7E3E7")));
+            headerStyle.Setters.Add(new Setter(Control.FontSizeProperty, 13.0));
+            headerStyle.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.Bold));
             var grid = new DataGrid
             {
                 IsReadOnly = true, MaxHeight = 460, BorderThickness = new Thickness(0), RowHeight = 36,
-                HeadersVisibility = DataGridHeadersVisibility.Column, ColumnHeaderHeight = 44,
-                ColumnHeaderStyle = (Style)FindResource(typeof(DataGridColumnHeader))
+                HeadersVisibility = DataGridHeadersVisibility.Column, ColumnHeaderHeight = 42,
+                ColumnHeaderStyle = headerStyle
             };
             Show(grid, table);
             CommitteeDetails.Children.Add(grid);

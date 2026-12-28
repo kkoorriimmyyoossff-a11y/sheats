@@ -156,12 +156,12 @@
         <Style TargetType="ProgressBar">
             <Setter Property="Height" Value="5"/>
             <Setter Property="Maximum" Value="100"/>
-            <Setter Property="Foreground" Value="#2E8B6A"/>
+            <Setter Property="Foreground" Value="{DynamicResource Green}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ProgressBar">
                         <Grid>
-                            <Border x:Name="PART_Track" Background="#E6ECEF" CornerRadius="3"/>
+                            <Border x:Name="PART_Track" Background="{DynamicResource SurfaceAlt}" CornerRadius="3"/>
                             <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="3" HorizontalAlignment="Left"/>
                         </Grid>
                     </ControlTemplate>

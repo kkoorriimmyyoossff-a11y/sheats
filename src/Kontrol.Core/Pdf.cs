@@ -992,18 +992,16 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
         /// <summary>مقاسات كشف المناداة: ارتفاع السطر وخطه حسب عدد الأدراج حتى يُفرد الجدول لآخر الورقة.</summary>
         private static (float Font, float RowHeight, float HeadFont) CallListMetrics(int rows, int longestName, int gradeCount)
         {
-            // المساحة المتاحة داخل الورقة بعد الديباجة وعنوان اللجنة وسطر الإجماليات (مم)
-            const float available = 213f;
+            // المساحة المتاحة داخل الورقة بعد الديباجة وعنوان اللجنة وسطر الإجماليات — بوحدة النقطة (1/72 بوصة)
+            const float available = 660f;
             var count = Math.Max(rows, 1);
-            var rowHeight = Math.Min(34f, available / count);
-            var font = Math.Min(17f, rowHeight * 0.9f);
-            // لو الأدراج كتير جداً نصغّر الارتفاع برضه حتى تفضل الصفحة واحدة
-            if (rowHeight < 4.2f) font = Math.Max(5.4f, rowHeight * 0.86f);
-            // أطول اسم لازم يفضل في سطر واحد داخل عمود الاسم (~57مم للصفين، و78مم للصف الواحد)
-            var nameWidth = gradeCount >= 2 ? 57f : 96f;
-            var byName = nameWidth / Math.Max(1f, longestName * 0.42f);
+            var rowHeight = Math.Min(104f, available / count);
+            var font = Math.Min(18f, Math.Max(5.4f, rowHeight * 0.55f));
+            // أطول اسم لازم يفضل في سطر واحد داخل عمود الاسم
+            var nameWidth = gradeCount >= 2 ? 190f : 330f;
+            var byName = nameWidth / Math.Max(1f, longestName * 0.45f);
             font = Math.Min(font, Math.Max(5.6f, byName));
-            var headFont = Math.Min(13f, Math.Max(8f, font + 1.2f));
+            var headFont = Math.Min(15f, Math.Max(9f, rowHeight * 0.22f + 6f));
             return (font, rowHeight, headFont);
         }
 
