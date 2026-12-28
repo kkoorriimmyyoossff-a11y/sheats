@@ -26,7 +26,7 @@ object AbsenceStats {
     /** سجلات الغياب مجمّعة يوماً بيوم، الأحدث أولاً. */
     fun byDay(records: List<AbsenceRecord>, observersOf: (String) -> String = { "" }): List<DayGroup> =
         records.groupBy { it.date }
-            .toSortedMap(compareByDescending { it })
+            .toSortedMap(compareByDescending<String> { it })
             .map { (date, rows) ->
                 DayGroup(
                     date = date,

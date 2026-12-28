@@ -88,7 +88,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION) {
     fun committeeSummary(): List<Pair<Int, Int>> {
         val list = ArrayList<Pair<Int, Int>>()
         readableDatabase.rawQuery(
-            "SELECT committee, COUNT(*) FROM students GROUP BY committee ORDER BY committee"
+            "SELECT committee, COUNT(*) FROM students GROUP BY committee ORDER BY committee", null
         ).use { cursor ->
             while (cursor.moveToNext()) list.add(cursor.getInt(0) to cursor.getInt(1))
         }
