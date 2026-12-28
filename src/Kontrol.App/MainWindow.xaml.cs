@@ -1245,6 +1245,9 @@ namespace Kontrol.App
             CommitteeDetails.Children.Add(grid);
         }
 
+        private static string SessionWord(int session) =>
+            new[] { "", "الجلسة الأولى", "الجلسة الثانية", "الجلسة الثالثة", "الجلسة الرابعة", "الجلسة الخامسة", "الجلسة السادسة" }[(session < 1 ? 1 : session > 6 ? 6 : session)];
+
         private static TextBlock InlineTitle(string text) =>
             new TextBlock { Text = text, FontSize = 13, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 6, 0, 4) };
 
