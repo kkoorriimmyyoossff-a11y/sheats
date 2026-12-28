@@ -960,7 +960,9 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                             Grade = g,
                             Members = byGrade[g].Where(x => x.Committee == committee).OrderBy(x => x.SeatNumber).ToList()
                         }).ToList();
-                        var longest = tables.Count == 0 ? 0 : tables.Max(t => t.Members.Count == 0 ? 0 : t.Members.Max(m => (m.Name ?? "").Length));
+                        // الجدول يُطبع للصفوف اللي ليها تلاميذ في اللجنة دي فقط، فلو صف خلص ما يتطبعش جدول فاضي
+                        var visible = tables.Where(t => t.Members.Count > 0).ToList();
+                        var longest = visible.Count == 0 ? 0 : visible.Max(t => t.Members.Max(m => (m.Name ?? "").Length));
                         var fontSize = CallListFontSize(longest);
 
                         column.Item().ShowEntire().Column(page =>
@@ -969,10 +971,10 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                             page.Item().AlignCenter().Text($"لجنة رقم {committee}").FontSize(15).Bold().FontColor(Primary);
                             page.Item().PaddingTop(8).Row(row =>
                             {
-                                for (var i = 0; i < tables.Count; i++)
+                                for (var i = 0; i < visible.Count; i++)
                                 {
                                     if (i > 0) row.ConstantItem(12);
-                                    var table = tables[i];
+                                    var table = visible[i];
                                     row.RelativeItem().Element(t => CallListTable(t, table.Grade, table.Members, fontSize));
                                 }
                             });
