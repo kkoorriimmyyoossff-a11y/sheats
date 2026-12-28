@@ -993,9 +993,9 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
         private static (float Font, float RowHeight, float HeadFont) CallListMetrics(int rows, int longestName, int gradeCount)
         {
             // المساحة المتاحة داخل الورقة بعد الديباجة وعنوان اللجنة وسطر الإجماليات — بوحدة النقطة (1/72 بوصة)
-            const float available = 660f;
+            const float available = 600f;
             var count = Math.Max(rows, 1);
-            var rowHeight = Math.Min(104f, available / count);
+            var rowHeight = Math.Min(95f, available / count);
             var font = Math.Min(18f, Math.Max(5.4f, rowHeight * 0.55f));
             // أطول اسم لازم يفضل في سطر واحد داخل عمود الاسم
             var nameWidth = gradeCount >= 2 ? 190f : 330f;
@@ -1041,21 +1041,21 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 table.Header(h =>
                 {
                     // الصف الأول: اسم الصف كبير وواضح فوق أعمدة صفه
-                    h.Cell().Element(c => CallListHeadCell(c, metrics.RowHeight, true))
+                    h.Cell().Element(c => CallListHeadCell(c, metrics.HeadFont * 2.4f, true))
                         .Text("الدرج").FontSize(metrics.HeadFont).Bold().FontColor(Colors.White);
                     foreach (var (grade, _) in present)
-                        h.Cell().ColumnSpan((uint)(paired ? 2 : 3)).Element(c => CallListHeadCell(c, metrics.RowHeight, true))
+                        h.Cell().ColumnSpan((uint)(paired ? 2 : 3)).Element(c => CallListHeadCell(c, metrics.HeadFont * 2.4f, true))
                             .Text(Grades.Name(grade)).FontSize(metrics.HeadFont + 1.5f).Bold().FontColor(Colors.White);
                     // الصف الثاني: عناوين الأعمدة
-                    h.Cell().Element(c => CallListHeadCell(c, metrics.RowHeight * 0.7f, false));
+                    h.Cell().Element(c => CallListHeadCell(c, metrics.HeadFont * 2.0f, false));
                     foreach (var _ in present)
                     {
-                        h.Cell().Element(c => CallListHeadCell(c, metrics.RowHeight * 0.7f, false))
+                        h.Cell().Element(c => CallListHeadCell(c, metrics.HeadFont * 2.0f, false))
                             .Text("الاسم").FontSize(metrics.HeadFont).Bold().FontColor(Colors.White);
-                        h.Cell().Element(c => CallListHeadCell(c, metrics.RowHeight * 0.7f, false))
+                        h.Cell().Element(c => CallListHeadCell(c, metrics.HeadFont * 2.0f, false))
                             .Text("رقم الجلوس").FontSize(metrics.HeadFont).Bold().FontColor(Colors.White);
                         if (!paired)
-                            h.Cell().Element(c => CallListHeadCell(c, metrics.RowHeight * 0.7f, false))
+                            h.Cell().Element(c => CallListHeadCell(c, metrics.HeadFont * 2.0f, false))
                                 .Text("الديانة").FontSize(metrics.HeadFont).Bold().FontColor(Colors.White);
                     }
                 });
