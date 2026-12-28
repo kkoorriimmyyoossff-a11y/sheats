@@ -1043,11 +1043,15 @@ namespace Kontrol.App
         private void OnCommitteeSelected(object sender, SelectionChangedEventArgs e)
         {
             if (_suppressCommitteeSelection) return;
-            if (!(CommitteeCombo.SelectedItem is ComboBoxItem item)) return;
-            if (!(item.Tag is int committee) || committee == _selectedCommittee) return;
+            var index = CommitteeCombo.SelectedIndex;
+            if (index < 0 || index >= _committeeNumbers.Count) return;
+            var committee = _committeeNumbers[index];
+            if (committee == _selectedCommittee) return;
             _selectedCommittee = committee;
             RenderCommitteeDetails();
         }
+
+        private readonly List<int> _committeeNumbers = new List<int>();
 
         private void RenderCommitteeList()
         {
@@ -1055,6 +1059,7 @@ namespace Kontrol.App
             var counts = _db.Students(Grade).Where(st => st.Committee > 0)
                 .GroupBy(st => st.Committee).ToDictionary(grp => grp.Key, grp => grp.Count());
             _suppressCommitteeSelection = true;
+            _committeeNumbers.Clear();
             CommitteeCombo.Items.Clear();
             if (committees.Count == 0)
             {
@@ -1064,27 +1069,25 @@ namespace Kontrol.App
             }
             CommitteeCombo.IsEnabled = true;
             foreach (var committee in committees)
-                CommitteeCombo.Items.Add(new ComboBoxItem
-                {
-                    Content = CommitteeListItem(committee, counts.ContainsKey(committee) ? counts[committee] : 0),
-                    Tag = committee
-                });
-            var items = CommitteeCombo.Items.Cast<ComboBoxItem>().ToList();
-            var target = items.FirstOrDefault(i => (int)i.Tag == _selectedCommittee) ?? items.FirstOrDefault();
-            if (target != null)
             {
-                _selectedCommittee = (int)target.Tag;
-                CommitteeCombo.SelectedItem = target;
+                _committeeNumbers.Add(committee);
+                CommitteeCombo.Items.Add(CommitteeItemText(committee, counts.ContainsKey(committee) ? counts[committee] : 0));
             }
+            var index = Math.Max(0, _committeeNumbers.IndexOf(_selectedCommittee));
+            _selectedCommittee = _committeeNumbers[index];
+            CommitteeCombo.SelectedIndex = index;
             _suppressCommitteeSelection = false;
         }
 
-        private StackPanel CommitteeListItem(int committee, int studentsCount) =>
-            new StackPanel
-            {
-                Margin = new Thickness(2, 2, 2, 2),
-                Children = { new TextBlock { Text = $"لجنة {committee} — {studentsCount} تلميذ", FontWeight = FontWeights.Bold, FontSize = 12 } }
-            };
+        private string CommitteeItemText(int committee, int studentsCount) => $"لجنة {committee} — {studentsCount} تلميذ";
+
+        private void UpdateCommitteeListItem(int committee)
+        {
+            var index = _committeeNumbers.IndexOf(committee);
+            if (index < 0 || index >= CommitteeCombo.Items.Count) return;
+            var count = _db.Students(Grade).Count(st => st.Committee == committee);
+            CommitteeCombo.Items[index] = CommitteeItemText(committee, count);
+        }
 
         /// <summary>خانة أول رقم جلوس للصف المفتوح: تُقرأ من الإعدادات، ولو مش محددة تُملأ ببداية افتراضية وتُحفظ.</summary>
         private void LoadSeatStartBox()
@@ -1142,7 +1145,12 @@ namespace Kontrol.App
             for (var i = 0; i < members.Count; i++)
                 table.Rows.Add((i + 1).ToString(), members[i].Name, members[i].SeatNumber.ToString(),
                     members[i].Desk.ToString(), members[i].Class, members[i].Religion);
-            var grid = new DataGrid { IsReadOnly = true, MaxHeight = 460, BorderThickness = new Thickness(0) };
+            var grid = new DataGrid
+            {
+                IsReadOnly = true, MaxHeight = 460, BorderThickness = new Thickness(0), RowHeight = 36,
+                HeadersVisibility = DataGridHeadersVisibility.Column, ColumnHeaderHeight = 44,
+                ColumnHeaderStyle = (Style)FindResource(typeof(DataGridColumnHeader))
+            };
             Show(grid, table);
             CommitteeDetails.Children.Add(grid);
         }

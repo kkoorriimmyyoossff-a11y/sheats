@@ -164,6 +164,16 @@ namespace Kontrol.Tests
                         Capture(main, content, "home-small");
                         view.Table.RejectChanges();
 
+                        // الثيم الليلي (تبديل فوري في وقت التشغيل ثم رجوع للمريح)
+                        Kontrol.App.Theme.Apply(Kontrol.App.Theme.Night);
+                        tabs.SelectedIndex = 0;
+                        Capture(main, content, "home-night");
+                        tabs.SelectedIndex = 5;
+                        Capture(main, content, "seats-night");
+                        tabs.SelectedIndex = 1;
+                        Capture(main, content, "students-night");
+                        Kontrol.App.Theme.Apply(Kontrol.App.Theme.Comfort);
+
                         // الشريط الجانبي: شريط رموز رفيع ثابت بلا زر إظهار/إخفاء، وفيه فقاعة عائمة باسم الصفحة
                         content.Width = 1350;
                         content.Height = 690;
