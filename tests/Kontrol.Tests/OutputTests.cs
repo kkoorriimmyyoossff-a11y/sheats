@@ -58,7 +58,7 @@ namespace Kontrol.Tests
             for (var i = 0; i < 8; i++)
                 db.Save(new Student { Grade = 3, Gender = i % 2 == 0 ? "ذكر" : "أنثى", Name = $"{first[i % 12]} {first[(i * 5 + 1) % 12]}", Class = "أ" });
             // كل صف له لجانه المستقلة (تعبئة لجنة لجنة)
-            foreach (var grade in new[] { 3, 4, 5, 6 })
+            foreach (var grade in new[] { 3, 4, 5 })
             {
                 db.SaveGradeCommittees(grade, new[] { 6, 6 });
                 db.AssignCommittees(grade, grade * 1000 + 1, db.GradeCommittees(grade));
