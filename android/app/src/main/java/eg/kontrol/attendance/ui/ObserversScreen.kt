@@ -76,14 +76,13 @@ fun ObserversScreen(
     LaunchedEffect(date) {
         val loaded = withContext(Dispatchers.IO) {
             val loadedDay = db.dayOf(date)
-            val committeesList = db.students()
-                .map { it.committee }
-                .distinct()
-                .sorted()
+            val studentCommittees = db.students().map { it.committee }
+            val saved = loadedDay?.let { db.observersOfDay(it.id) } ?: emptyMap()
             LoadedObservers(
                 day = loadedDay,
-                committees = committeesList,
-                assignments = loadedDay?.let { db.observersOfDay(it.id) } ?: emptyMap(),
+                // نضيف لجان الملاحظين المحفوظة أيضاً حتى تظهر الأسماء القديمة أو «بدون لجنة»
+                committees = (studentCommittees + saved.keys).distinct().sorted(),
+                assignments = saved,
                 history = db.observerNameHistory(),
                 previousDayName = db.days().firstOrNull { it.date < date }?.date
             )
