@@ -241,20 +241,20 @@ namespace Kontrol.App
             {
                 var grade = Grade;
                 var observers = _db.ObserverAssignment();
+                var sessions = _db.GradeSessions();
                 var table = new DataTable();
-                foreach (var c in new[] { "رقم الجلوس", "الاسم", "الصف", "الفصل", "النوع", "الديانة", "حالة القيد", "الرقم القومي", "الكود", "اللجنة", "الملاحظ الأول", "الملاحظ الثاني" })
+                foreach (var c in new[] { "رقم الجلوس", "الاسم", "الصف", "الفصل", "النوع", "الديانة", "حالة القيد", "الرقم القومي", "الكود", "اللجنة", "الجلسة", "الملاحظ الأول", "الملاحظ الثاني" })
                     table.Columns.Add(c);
                 foreach (var s in _db.Students(grade))
                 {
                     var pair = s.Committee > 0 && observers.ContainsKey(s.Committee) ? observers[s.Committee] : new string[0];
                     table.Rows.Add(s.SeatNumber, s.Name, Grades.Name(grade), s.Class, s.Gender, s.Religion, s.Status, s.NationalId, s.Code, s.Committee,
-                        pair.ElementAtOrDefault(0) ?? "", pair.ElementAtOrDefault(1) ?? "");
+                        sessions[grade - 1], pair.ElementAtOrDefault(0) ?? "", pair.ElementAtOrDefault(1) ?? "");
                 }
 
                 // ورقة ثانية: ملاحظو اللجان (المكتوبون يدوياً) — يقرأها تطبيق الأندرويد
-                var sessions = _db.GradeSessions();
                 var committeesTable = new DataTable();
-                foreach (var c in new[] { "اللجنة", "الملاحظ الأول", "الملاحظ الثاني", "عدد التلاميذ", "الجلسة", "الصفوف" })
+                foreach (var c in new[] { "اللجنة", "الملاحظ الأول", "الملاحظ الثاني", "عدد التلاميذ", "الجلسات", "الصفوف" })
                     committeesTable.Columns.Add(c);
                 var allStudents = Enumerable.Range(1, 6).ToDictionary(g => g, g => _db.Students(g));
                 foreach (var committee in CommitteeNumbers())
@@ -262,8 +262,9 @@ namespace Kontrol.App
                     var pair = observers.ContainsKey(committee) ? observers[committee] : new string[0];
                     var gradesHere = allStudents.Keys.Where(g => allStudents[g].Any(st => st.Committee == committee)).OrderBy(g => g).ToList();
                     var count = gradesHere.Sum(g => allStudents[g].Count(st => st.Committee == committee));
+                    var sessionsHere = gradesHere.Select(g => sessions[g - 1]).Distinct().OrderBy(x => x).ToList();
                     committeesTable.Rows.Add(committee, pair.ElementAtOrDefault(0) ?? "", pair.ElementAtOrDefault(1) ?? "",
-                        count, gradesHere.Count > 0 ? sessions[gradesHere[0] - 1] : 1,
+                        count, string.Join(" + ", sessionsHere.Select(x => SeatingMath.SessionWord(x).Replace("الجلسة ", ""))),
                         string.Join(" + ", gradesHere.Select(Grades.Name)));
                 }
                 ExportExcel(table, "تلاميذ " + Grades.Name(grade), committeesTable);
@@ -1111,9 +1112,12 @@ namespace Kontrol.App
             var pair = ObserverPairText(_observersDraft, committee);
             var panel = new StackPanel { Margin = new Thickness(2) };
             panel.Children.Add(new TextBlock { Text = $"لجنة {committee}", FontWeight = FontWeights.Bold, FontSize = 13 });
+            var sessions = _db.GradeSessions();
+            var sessionsHere = Enumerable.Range(1, 6).Where(g => _db.Students(g).Any(st => st.Committee == committee))
+                .Select(g => sessions[g - 1]).Distinct().OrderBy(x => x).ToList();
             panel.Children.Add(new TextBlock
             {
-                Text = $"{studentsCount} تلميذ — " + (filled >= 2 ? "ملاحظان ✓" : filled == 1 ? "ملاحظ واحد" : "بلا ملاحظين"),
+                Text = $"{studentsCount} تلميذ في {sessionsHere.Count} جلسة — " + (filled >= 2 ? "ملاحظان ✓" : filled == 1 ? "ملاحظ واحد" : "بلا ملاحظين"),
                 FontSize = 11,
                 Foreground = filled >= 2 ? (Brush)FindResource("Muted") : Brushes.OrangeRed
             });
@@ -1188,18 +1192,30 @@ namespace Kontrol.App
             var desks = _db.CommitteesDesks();
             var byGrade = Enumerable.Range(1, 6).ToDictionary(g => g, g => _db.Students(g));
             var gradesHere = byGrade.Keys.Where(g => byGrade[g].Any(st => st.Committee == committee)).OrderBy(g => g).ToList();
+            // مع تكرار اللجان بين الجلسات: كل تلميذ في اللجنة له جلسته
             var members = gradesHere
-                .SelectMany(g => byGrade[g].Where(st => st.Committee == committee).Select(st => new { Student = st, Grade = g }))
-                .OrderBy(x => x.Student.SeatNumber).ThenBy(x => x.Student.Name).ToList();
+                .SelectMany(g => byGrade[g].Where(st => st.Committee == committee).Select(st => new { Student = st, Grade = g, Session = sessions[g - 1] }))
+                .OrderBy(x => x.Session).ThenBy(x => x.Student.SeatNumber).ThenBy(x => x.Student.Name).ToList();
             var desksCount = committee - 1 >= 0 && committee - 1 < desks.Count ? desks[committee - 1] : 0;
+            var sessionGroups = members.GroupBy(x => x.Session).OrderBy(x => x.Key).ToList();
 
             CommitteeDetails.Children.Add(new TextBlock { Text = $"لجنة رقم {committee}", FontSize = 17, FontWeight = FontWeights.Bold });
-            var session = gradesHere.Count > 0 ? sessions[gradesHere[0] - 1] : 1;
+            var sessionsText = sessionGroups.Count == 0 ? "—" : string.Join(" + ", sessionGroups.Select(grp => SessionWord(grp.Key).Replace("الجلسة ", "")));
             CommitteeDetails.Children.Add(new TextBlock
             {
-                Text = $"الجلسة: {SessionWord(session)}    •    الصفوف: {string.Join(" + ", gradesHere.Select(Grades.Name))}    •    الأدراج: {desksCount} (المقاعد {desksCount * 2})    •    التلاميذ: {members.Count}",
-                Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 10)
+                Text = $"الجلسات: {sessionsText}    •    الصفوف: {string.Join(" + ", gradesHere.Select(Grades.Name))}    •    الأدراج: {desksCount} (المقاعد {desksCount * 2})    •    التلاميذ: {members.Count}",
+                Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 2)
             });
+            foreach (var grp in sessionGroups)
+            {
+                var gradesInSession = grp.Select(x => x.Grade).Distinct().OrderBy(g => g).ToList();
+                CommitteeDetails.Children.Add(new TextBlock
+                {
+                    Text = $"   • {SessionWord(grp.Key)}: {string.Join(" + ", gradesInSession.Select(Grades.Name))} — {grp.Count()} تلميذ ({(grp.Count() + 1) / 2} درج)",
+                    Foreground = (Brush)FindResource("Muted"), FontSize = 11, TextWrapping = TextWrapping.Wrap
+                });
+            }
+            CommitteeDetails.Children.Add(new Border { Height = 8 });
 
             CommitteeDetails.Children.Add(InlineTitle("الملاحظون — ملاحظان لهذه اللجنة"));
             var names = _observersDraft.ContainsKey(committee) ? _observersDraft[committee] : new string[0];
@@ -1237,9 +1253,12 @@ namespace Kontrol.App
             table.Columns.Add("grade").Caption = "الصف";
             table.Columns.Add("class").Caption = "الفصل";
             table.Columns.Add("religion").Caption = "الديانة";
+            table.Columns.Add("session").Caption = "الجلسة";
             for (var i = 0; i < members.Count; i++)
                 table.Rows.Add((i + 1).ToString(), members[i].Student.Name, members[i].Student.SeatNumber.ToString(),
-                    Grades.Name(members[i].Grade), members[i].Student.Class, members[i].Student.Religion);
+                    Grades.Name(members[i].Grade), members[i].Student.Class, members[i].Student.Religion,
+                    SessionWord(members[i].Session).Replace("الجلسة ", ""));
+
             var grid = new DataGrid { IsReadOnly = true, MaxHeight = 460, BorderThickness = new Thickness(0) };
             Show(grid, table);
             CommitteeDetails.Children.Add(grid);

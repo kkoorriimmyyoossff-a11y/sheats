@@ -930,48 +930,52 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             });
 
         /// <summary>
-        /// كشوف المناداة: لكل لجنة يظهر جدولان جنباً إلى جنب (جدول لكل صف جالس فيها حسب جلسة الصف)،
-        /// والتوزيع ثابت طوال الامتحانات فتُطبع الكشوف مرة واحدة لكل اللجان.
+        /// كشوف المناداة: اللجان تتكرر بين الجلسات، فتُطبع لكل جلسة على حدة، وداخل كل جلسة لكل لجنة
+        /// جدولان جنباً إلى جنب (صفّا الجلسة)، والتوزيع ثابت طوال الامتحانات فتُطبع الكشوف مرة واحدة.
         /// </summary>
         public static IDocument CommitteeCallLists(SchoolInfo school, IReadOnlyDictionary<int, int> gradeSession, IReadOnlyDictionary<int, List<Student>> byGrade)
         {
             var sessionWords = new[] { "", "الجلسة الأولى", "الجلسة الثانية", "الجلسة الثالثة", "الجلسة الرابعة", "الجلسة الخامسة", "الجلسة السادسة" };
             int SessionOf(int g) => gradeSession != null && gradeSession.TryGetValue(g, out var s) ? (s < 1 ? 1 : s > 6 ? 6 : s) : 1;
             var presentGrades = byGrade.Keys.Where(g => byGrade[g].Any(s => s.Committee > 0)).OrderBy(g => g).ToList();
-            var severalSessions = presentGrades.Select(SessionOf).Distinct().Count() > 1;
+            var sessions = presentGrades.Select(SessionOf).Distinct().OrderBy(x => x).ToList();
 
             return Document(school, "كشوف المناداة", PageSizes.A4, column =>
             {
-                var committees = presentGrades
-                    .SelectMany(g => byGrade[g])
-                    .Where(s => s.Committee > 0).Select(s => s.Committee).Distinct().OrderBy(c => c).ToList();
-                foreach (var committee in committees)
+                foreach (var session in sessions)
                 {
-                    var gradesHere = presentGrades.Where(g => byGrade[g].Any(s => s.Committee == committee)).ToList();
-                    column.Item().PaddingVertical(6).Text($"لجنة رقم {committee}" +
-                        (severalSessions ? $"    —    {sessionWords[SessionOf(gradesHere[0])]}" : "")).FontSize(14).Bold().FontColor(Primary);
-                    // جدولان جنباً إلى جنب في كل صف (لا يزيد عدد الجداول في الصف الواحد عن اثنين)
-                    for (var gi = 0; gi < gradesHere.Count; gi += 2)
+                    var gradesInSession = presentGrades.Where(g => SessionOf(g) == session).OrderBy(g => g).ToList();
+                    if (gradesInSession.Count == 0) continue;
+                    if (sessions.Count > 1)
+                        column.Item().PaddingTop(4).PaddingBottom(4).Text(sessionWords[session]).FontSize(15).Bold().FontColor(Primary);
+                    var committees = gradesInSession.SelectMany(g => byGrade[g]).Where(s => s.Committee > 0)
+                        .Select(s => s.Committee).Distinct().OrderBy(c => c).ToList();
+                    foreach (var committee in committees)
                     {
-                        var rowGrades = gradesHere.Skip(gi).Take(2).ToList();
-                        column.Item().Row(row =>
+                        column.Item().PaddingVertical(6).Text($"لجنة رقم {committee}").FontSize(14).Bold().FontColor(Primary);
+                        // جدولان جنباً إلى جنب في كل صف (صفّا الجلسة نفسها)
+                        for (var gi = 0; gi < gradesInSession.Count; gi += 2)
                         {
-                            for (var k = 0; k < rowGrades.Count; k++)
+                            var rowGrades = gradesInSession.Skip(gi).Take(2).ToList();
+                            column.Item().Row(row =>
                             {
-                                var g = rowGrades[k];
-                                // بترتيب الفرز المحفوظ نفسه (قوائم الصفوف تأتي مرتبة من قاعدة البيانات)
-                                var members = byGrade[g].Where(s => s.Committee == committee).ToList();
-                                var cell = row.RelativeItem();
-                                if (k < rowGrades.Count - 1) cell = cell.PaddingRight(10);
-                                cell.Column(c =>
+                                for (var k = 0; k < rowGrades.Count; k++)
                                 {
-                                    c.Item().PaddingBottom(3).Text($"{Grades.Name(g)}    ({members.Count} تلميذ)").Bold();
-                                    c.Item().Element(t => Table(t,
-                                        new[] { ("م", 0.5f), ("الاسم", 3f), ("رقم الجلوس", 1f), ("الديانة", 0.9f), ("التوقيع", 1.3f) },
-                                        members.Select((s, i) => new[] { (i + 1).ToString(), s.Name, s.SeatNumber.ToString(), s.Religion, " " })));
-                                });
-                            }
-                        });
+                                    var g = rowGrades[k];
+                                    // بترتيب الفرز المحفوظ نفسه (قوائم الصفوف تأتي مرتبة من قاعدة البيانات)
+                                    var members = byGrade[g].Where(s => s.Committee == committee).ToList();
+                                    var cell = row.RelativeItem();
+                                    if (k < rowGrades.Count - 1) cell = cell.PaddingRight(10);
+                                    cell.Column(c =>
+                                    {
+                                        c.Item().PaddingBottom(3).Text($"{Grades.Name(g)}    ({members.Count} تلميذ)").Bold();
+                                        c.Item().Element(t => Table(t,
+                                            new[] { ("م", 0.5f), ("الاسم", 3f), ("رقم الجلوس", 1f), ("الديانة", 0.9f), ("التوقيع", 1.3f) },
+                                            members.Select((s, i) => new[] { (i + 1).ToString(), s.Name, s.SeatNumber.ToString(), s.Religion, " " })));
+                                    });
+                                }
+                            });
+                        }
                     }
                 }
             });
