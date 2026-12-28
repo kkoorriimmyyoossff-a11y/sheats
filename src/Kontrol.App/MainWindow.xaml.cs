@@ -442,18 +442,43 @@ namespace Kontrol.App
                 }) { Owner = this };
                 window.ShowDialog();
             });
-            Click(OpenCommitteesSettings, () =>
+            SeatStartBox.TextChanged += (s, e) =>
             {
-                var window = new CommitteesWindow(_db, () => { LoadSeatsTab(); LoadStudents(); }, Grade) { Owner = this };
-                window.ShowDialog();
-            });
-            Click(ClearDistribution, () =>
+                if (_loading) return;
+                if (!int.TryParse(Mark.NormalizeDigits(SeatStartBox.Text), out var start) || start < 1) return;
+                _db.SaveSeatStart(Grade, start);
+                SeatingHint.Text = $"أول رقم جلوس للصف: {start} (يتحدد من تاب «التلاميذ») • التعبئة لجنة لجنة وآخر لجنة هي الناقصة.";
+            };
+            Click(DistributeNow, () =>
             {
-                if (!Ui.Confirm($"سيتم مسح توزيع لجان {Grades.Name(Grade)} وأرقام جلوسه وملاحظيه نهائياً. متابعة؟")) return;
-                _db.ClearSeatDistribution(Grade);
-                LoadSeatsTab();
-                LoadStudents();
-                Notify($"تم مسح توزيع لجان {Grades.Name(Grade)}");
+                if (!int.TryParse(Mark.NormalizeDigits(CommitteeCountBox.Text), out var count) || count < 1 || count > 60)
+                { Ui.Error("أدخل عدد لجان الصف (1–60)"); return; }
+                if (!int.TryParse(Mark.NormalizeDigits(DesksBox.Text), out var desks) || desks < 1 || desks > 300)
+                { Ui.Error("أدخل عدد الأدراج في كل لجنة (رقم موجب)"); return; }
+                var startSeat = _db.SeatStart(Grade);
+                if (startSeat < 1)
+                { Ui.Error("اكتب أول رقم جلوس لهذا الصف من تاب «التلاميذ» أولاً"); return; }
+                var list = Enumerable.Repeat(desks, count).ToList();
+                var plan = _db.PlanSeating(Grade, startSeat, list);
+                if (!plan.Fits)
+                {
+                    Ui.Error($"توزيع {Grades.Name(Grade)} غير ممكن:" + Environment.NewLine +
+                             string.Join(Environment.NewLine, plan.Problems));
+                    return;
+                }
+                if (!Ui.Confirm($"سيُوزَّع {Grades.Name(Grade)}: {plan.Students} تلميذ على {plan.Committees} لجنة بالترتيب (" +
+                                string.Join("، ", plan.PerCommittee.Select((c, i) => $"لجنة {i + 1}: {c}")) +
+                                $")، وأرقام الجلوس من {plan.SeatFrom} إلى {plan.SeatTo}." + Environment.NewLine +
+                                "لجان باقي الصفوف لن تتأثر. متابعة؟")) return;
+                try
+                {
+                    _db.SaveGradeCommittees(Grade, list);
+                    _db.AssignCommittees(Grade, startSeat, list);
+                    LoadSeatsTab();
+                    LoadStudents();
+                    Notify($"تم توزيع لجان {Grades.Name(Grade)}");
+                }
+                catch (Exception ex) { Ui.Error(ex.Message); }
             });
             Click(AssignSecretCodes, () =>
             {
@@ -467,7 +492,7 @@ namespace Kontrol.App
                 Notify("تم توزيع الأرقام السرية");
             });
             void PrintLabels() => ExportPdf("أرقام الجلوس", Pdf.SeatLabels(_db.School, Grade, SeatedStudents()));
-            void PrintCommittees()
+            void PrintCallLists()
             {
                 var byGrade = Enumerable.Range(1, 6).ToDictionary(g => g, g => _db.Students(g));
                 var ungraded = Pdf.UngradedSeating(byGrade);
@@ -488,23 +513,9 @@ namespace Kontrol.App
                 ExportPdf($"الدور الثاني - أرقام وكشوف {Grades.Name(Grade)}", Pdf.SecondRoundPack(_db.School, Grade, rows, _db.School.SecondRoundSeatStart, size));
             }
             Click(RepLabels, PrintLabels);
-            Click(RepCommittees, PrintCommittees);
-            Click(PdfSecondPack, PrintSecondPack); Click(RepSecondPack, PrintSecondPack);
-
-            Click(ClearObservers, () =>
-            {
-                var grade = Grade;
-                if (_db.GradeObservers(grade).Count == 0) { Ui.Info($"لا توجد أسماء ملاحظين محفوظة في {Grades.Name(grade)}"); return; }
-                if (!Ui.Confirm($"سيتم مسح أسماء ملاحظين كل لجان {Grades.Name(grade)}. متابعة؟")) return;
-                foreach (var committee in _db.GradeObservers(grade).Keys.ToList())
-                    _db.SetGradeObservers(grade, committee, new string[0]);
-                _observersDraft = new Dictionary<int, string[]>();
-                _observersDirty = false;
-                RenderCommitteeList();
-                RenderCommitteeDetails();
-                UpdateObserversProgress();
-                Notify($"تم مسح ملاحظي {Grades.Name(grade)} — اكتبهم يدوياً من تفاصيل كل لجنة");
-            });
+            Click(RepCommittees, PrintCallLists);
+            Click(PrintCallLists, PrintCallLists);
+            Click(RepSecondPack, PrintSecondPack);
 
             Click(Backup, () =>
             {
@@ -689,6 +700,7 @@ namespace Kontrol.App
 
         private void LoadStudents()
         {
+            LoadSeatStartBox();
             var list = _db.Students(Grade);
             for (var i = 0; i < list.Count; i++) list[i].Seq = i + 1;
             StudentsGrid.ItemsSource = list;
@@ -1056,6 +1068,15 @@ namespace Kontrol.App
         private void LoadSeatsTab()
         {
             SaveObserversNow();
+            var gradeDesks = _db.GradeCommittees(Grade);
+            _loading = true;
+            CommitteeCountBox.Text = (gradeDesks.Count > 0 ? gradeDesks.Count : 9).ToString();
+            DesksBox.Text = (gradeDesks.Count > 0 ? gradeDesks[0] : 20).ToString();
+            var seatStart = _db.SeatStart(Grade);
+            SeatingHint.Text = seatStart > 0
+                ? $"أول رقم جلوس للصف: {seatStart} (يتحدد من تاب «التلاميذ») • التعبئة لجنة لجنة وآخر لجنة هي الناقصة."
+                : "اكتب أول رقم جلوس للصف من تاب «التلاميذ» قبل التوزيع.";
+            _loading = false;
             _observersGrade = Grade;
             _observersDraft = _db.GradeObservers(Grade);
             _observersDirty = false;
@@ -1101,7 +1122,7 @@ namespace Kontrol.App
             if (committees.Count == 0)
             {
                 CommitteeCombo.IsEnabled = false;
-                CommitteesHint.Text = $"لا يوجد توزيع لجان لـ{Grades.Name(Grade)} بعد — اضبط عدد اللجان والأدراج من زر «إعدادات اللجان وتوزيعها».";
+                CommitteesHint.Text = $"لا يوجد توزيع لجان لـ{Grades.Name(Grade)} بعد — اضبط عدد اللجان والأدراج من الخانتين فوق واضغط «توزيع».";
                 _suppressCommitteeSelection = false;
                 return;
             }
@@ -1158,6 +1179,21 @@ namespace Kontrol.App
                 }
         }
 
+        /// <summary>خانة أول رقم جلوس للصف المفتوح: تُقرأ من الإعدادات، ولو مش محددة تُملأ ببداية افتراضية وتُحفظ.</summary>
+        private void LoadSeatStartBox()
+        {
+            if (SeatStartBox == null) return;
+            _loading = true;
+            var start = _db.SeatStart(Grade);
+            if (start < 1)
+            {
+                start = Grade * 1000 + 1;
+                _db.SaveSeatStart(Grade, start);
+            }
+            SeatStartBox.Text = start.ToString();
+            _loading = false;
+        }
+
         /// <summary>حفظ كل الأسماء المكتوبة (تلقائي بعد توقف الكتابة وعند مغادرة اللجنة).</summary>
         private void SaveObserversNow()
         {
@@ -1200,7 +1236,7 @@ namespace Kontrol.App
             {
                 CommitteeDetails.Children.Add(new TextBlock
                 {
-                    Text = $"وزّع لجان {Grades.Name(Grade)} أولاً من زر «إعدادات اللجان وتوزيعها»، بعدها تظهر كل لجنة هنا بطلابها وملاحظيها.",
+                    Text = $"وزّع لجان {Grades.Name(Grade)} أولاً من زر «توزيع» فوق، بعدها تظهر كل لجنة هنا بطلابها وملاحظيها.",
                     Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(6)
                 });
                 return;
