@@ -32,6 +32,7 @@ namespace Kontrol.Core
             return QuestPDF.Fluent.Document.Create(doc => doc.Page(page =>
             {
                 page.Size(size);
+                page.Background(Colors.White);
                 page.Margin(margin);
                 page.ContentFromRightToLeft();
                 page.DefaultTextStyle(t => t.FontFamily(Font).FontSize(10));
