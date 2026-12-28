@@ -430,20 +430,11 @@
 
             <!-- رسالة نجاح هادئة تختفي وحدها -->
             <Border x:Name="Toast" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,70"
-                    Background="#1F6F54" CornerRadius="10" Padding="22,10" IsHitTestVisible="False">
+                    Background="{DynamicResource Green}" CornerRadius="10" Padding="22,10" IsHitTestVisible="False">
                 <TextBlock x:Name="ToastText" Foreground="White" FontWeight="Bold"/>
             </Border>
         </Grid>
 
-        <!-- كبسولة Dynamic Island: تطفو فوق حدّ القائمة الجانبية لطيّها وإظهارها -->
-        <Canvas Grid.ColumnSpan="2" Panel.ZIndex="20">
-            <Button x:Name="IslandButton" Style="{StaticResource IslandButton}" Canvas.Left="164" Canvas.Bottom="18"
-                    Width="62" Height="36" ToolTip="إخفاء القائمة الجانبية" RenderTransformOrigin="0.5,0.5">
-                <Button.RenderTransform>
-                    <ScaleTransform x:Name="IslandScale"/>
-                </Button.RenderTransform>
-            </Button>
-        </Canvas>
         <Canvas Grid.ColumnSpan="2" Panel.ZIndex="40" IsHitTestVisible="False">
             <Border x:Name="NavBubble" Visibility="Collapsed" CornerRadius="11" Padding="14,7"
                     Background="{DynamicResource BubbleBg}" Opacity="0">

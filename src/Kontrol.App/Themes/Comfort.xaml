@@ -23,4 +23,5 @@
     <SolidColorBrush x:Key="RailIconActive" Color="#FFA05A"/>
     <SolidColorBrush x:Key="BubbleBg" Color="#123844"/>
     <SolidColorBrush x:Key="BubbleInk" Color="#ECF6F8"/>
+    <SolidColorBrush x:Key="Green" Color="#1F7A57"/>
 </ResourceDictionary>
