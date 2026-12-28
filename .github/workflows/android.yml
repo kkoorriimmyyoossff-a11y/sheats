@@ -102,8 +102,16 @@ jobs:
           } > .ci/last-run.log
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
+          push_retry() {
+            for i in 1 2 3 4 5; do
+              git push && return 0
+              git pull --rebase --autostash || true
+              sleep 4
+            done
+            return 1
+          }
           git add -f .ci/last-run.log
-          git diff --cached --quiet || (git commit -m "سجل فشل بناء الأندرويد [skip ci]" && git push)
+          git diff --cached --quiet || (git commit -m "سجل فشل بناء الأندرويد [skip ci]" && push_retry)
 
       - name: Save APK report
         if: steps.tests.outcome == 'success'
@@ -111,9 +119,17 @@ jobs:
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
+          push_retry() {
+            for i in 1 2 3 4 5; do
+              git push && return 0
+              git pull --rebase --autostash || true
+              sleep 4
+            done
+            return 1
+          }
           git rm -q --ignore-unmatch .ci/last-run.log || true
           git add -A .ci
-          git diff --cached --quiet || (git commit -m "تقرير فحص APK [skip ci]" && git push)
+          git diff --cached --quiet || (git commit -m "تقرير فحص APK [skip ci]" && push_retry)
 
       - name: Fail job if tests failed
         if: steps.tests.outcome != 'success'
