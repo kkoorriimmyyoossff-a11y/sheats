@@ -37,15 +37,15 @@ namespace Kontrol.Core
                 page.DefaultTextStyle(t => t.FontFamily(Font).FontSize(10));
                 page.Header().PaddingBottom(8).BorderBottom(2).BorderColor(Primary).PaddingBottom(6).Row(row =>
                 {
-                    row.RelativeItem().Column(c =>
+                    row.RelativeItem(2.2f).AlignRight().AlignMiddle().Column(c =>
                     {
-                        c.Item().Text("محافظة " + school.Governorate);
-                        c.Item().Text("مديرية التربية والتعليم " + school.Directorate);
-                        c.Item().Text("إدارة " + school.Administration);
-                        c.Item().Text("مدرسة " + school.School);
+                        c.Item().Text("محافظة " + school.Governorate).FontSize(9);
+                        c.Item().Text("مديرية التربية والتعليم " + school.Directorate).FontSize(9);
+                        c.Item().Text("إدارة " + school.Administration).FontSize(9);
+                        c.Item().Text("مدرسة " + school.School).FontSize(9).Bold();
                     });
-                    row.RelativeItem(3).AlignCenter().AlignMiddle().Text(title).FontSize(15).Bold().FontColor(Primary);
-                    row.RelativeItem().AlignMiddle().Text("العام الدراسي " + school.Year);
+                    row.RelativeItem(2.6f).AlignCenter().AlignMiddle().Text(title).FontSize(14).Bold().FontColor(Primary);
+                    row.RelativeItem(1.2f).AlignLeft().AlignMiddle().Text("العام الدراسي " + school.Year).FontSize(9);
                 });
                 page.Content().Column(content);
                 page.Footer().BorderTop(1).BorderColor(Primary).PaddingTop(4).Row(row =>
@@ -930,27 +930,83 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             });
 
         /// <summary>
-        /// كشوف المناداة لصف واحد: لكل لجنة من لجان هذا الصف جدول واحد بتلاميذها مرتّبين بأرقام الجلوس.
-        /// لجان كل صف مستقلة، فلا تُخلط لجان صف بصف آخر.
+        /// كشوف المناداة لصف واحد: كل لجنة في ورقة A4 كاملة وحدها (لا تُقصّ على ورقة تانية)،
+        /// وتلاميذها موزّعون على جدولين جنب بعض بمسافة ثابتة بينهما، وبلا عمود توقيع لتوفير المساحة.
+        /// حجم الخط يتناسب مع أطول اسم في اللجنة حتى لا ينزل الاسم إلى سطر تانٍ ويبوّظ التنسيق.
         /// </summary>
         public static IDocument CommitteeCallLists(SchoolInfo school, int grade, IReadOnlyList<Student> students)
         {
             var seated = (students ?? new List<Student>()).Where(s => s.Committee > 0).ToList();
-            return Document(school, "كشوف المناداة - " + Grades.Name(grade), PageSizes.A4, column =>
+            return Document(school, "كشوف المناداة", PageSizes.A4, column =>
             {
-                column.Item().PaddingBottom(6).Text("كشوف مناداة " + Grades.Name(grade)).FontSize(15).Bold().FontColor(Primary);
                 if (seated.Count == 0)
                 {
-                    column.Item().Text("لا يوجد توزيع لجان لهذا الصف بعد.").FontColor(Primary);
+                    column.Item().AlignCenter().Text("لا يوجد توزيع لجان لهذا الصف بعد.").FontColor(Primary);
                     return;
                 }
-                foreach (var committee in seated.Select(s => s.Committee).Distinct().OrderBy(c => c))
+                var committees = seated.Select(s => s.Committee).Distinct().OrderBy(c => c).ToList();
+                var first = true;
+                foreach (var committee in committees)
                 {
+                    if (!first) column.Item().PageBreak();
+                    first = false;
+
                     var members = seated.Where(s => s.Committee == committee).OrderBy(s => s.SeatNumber).ToList();
-                    column.Item().PaddingVertical(6).Text($"لجنة رقم {committee}    ({members.Count} تلميذ)").FontSize(14).Bold().FontColor(Primary);
-                    column.Item().Element(t => Table(t,
-                        new[] { ("م", 0.5f), ("الاسم", 3f), ("رقم الجلوس", 1f), ("الفصل", 0.9f), ("الديانة", 0.9f), ("التوقيع", 1.3f) },
-                        members.Select((s, i) => new[] { (i + 1).ToString(), s.Name, s.SeatNumber.ToString(), s.Class, s.Religion, " " })));
+                    var half = (members.Count + 1) / 2;
+                    var fontSize = CallListFontSize(members);
+
+                    column.Item().ShowEntire().Column(page =>
+                    {
+                        page.Item().AlignCenter().Text($"كشف مناداة {Grades.Name(grade)}").FontSize(13).Bold();
+                        page.Item().AlignCenter().Text($"لجنة رقم {committee} — {members.Count} تلميذ").FontSize(15).Bold().FontColor(Primary);
+                        page.Item().PaddingTop(8).Row(row =>
+                        {
+                            row.RelativeItem().Element(t => CallListTable(t, members.Take(half).ToList(), 1, fontSize));
+                            row.ConstantItem(10);
+                            row.RelativeItem().Element(t => CallListTable(t, members.Skip(half).ToList(), half + 1, fontSize));
+                        });
+                        page.Item().PaddingTop(6).AlignCenter().Text($"عدد التلاميذ {members.Count} — أرقام الجلوس من {members.Min(s => s.SeatNumber)} إلى {members.Max(s => s.SeatNumber)}").FontSize(9).FontColor(Colors.Grey.Darken2);
+                    });
+                }
+            }, margin: 16f);
+        }
+
+        /// <summary>حجم خط مناسب لأطول اسم في اللجنة (حتى لا يلتف الاسم على سطرين).</summary>
+        private static float CallListFontSize(IReadOnlyList<Student> members)
+        {
+            var longest = members.Count == 0 ? 0 : members.Max(s => (s.Name ?? "").Length);
+            if (longest <= 16) return 10f;
+            if (longest <= 21) return 9.5f;
+            if (longest <= 26) return 9f;
+            if (longest <= 32) return 8.5f;
+            return 8f;
+        }
+
+        /// <summary>جدول أسماء نصف اللجنة: م / الاسم / رقم الجلوس / الديانة — بلا عمود توقيع.</summary>
+        private static void CallListTable(IContainer container, IReadOnlyList<Student> members, int startIndex, float fontSize)
+        {
+            container.Table(table =>
+            {
+                table.ColumnsDefinition(d =>
+                {
+                    d.RelativeColumn(0.45f);
+                    d.RelativeColumn(2.9f);
+                    d.RelativeColumn(0.95f);
+                    d.RelativeColumn(0.8f);
+                });
+                table.Header(h =>
+                {
+                    foreach (var title in new[] { "م", "الاسم", "رقم الجلوس", "الديانة" })
+                        h.Cell().Element(HeadCell).AlignCenter().Text(title).FontSize(fontSize).Bold();
+                });
+                for (var i = 0; i < members.Count; i++)
+                {
+                    var student = members[i];
+                    var shade = i % 2 == 1;
+                    table.Cell().Element(c => Cell(c, shade, true)).AlignCenter().Text((startIndex + i).ToString()).FontSize(fontSize);
+                    table.Cell().Element(c => Cell(c, shade, true)).AlignRight().PaddingHorizontal(4).Text(student.Name).FontSize(fontSize);
+                    table.Cell().Element(c => Cell(c, shade, true)).AlignCenter().Text(student.SeatNumber.ToString()).FontSize(fontSize);
+                    table.Cell().Element(c => Cell(c, shade, true)).AlignCenter().Text(student.Religion).FontSize(fontSize);
                 }
             });
         }
