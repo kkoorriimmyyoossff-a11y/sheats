@@ -66,6 +66,7 @@ namespace Kontrol.Tests
             return db;
         }
 
+        // ملاحظة: صور المعاينة تُحفظ في docs/previews وتُحدَّث مع كل بناء يحمل [previews]
         [Fact]
         public void AllPdfsAreGenerated()
         {
