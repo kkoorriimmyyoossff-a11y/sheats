@@ -311,97 +311,87 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
             Log($"توزيع الأرقام السرية: {Grades.Name(grade)} من {start} ({mode})");
         }
 
-        private static int ClampSession(int v) => v < 1 ? 1 : v > 6 ? 6 : v;
-
-        /// <summary>عدد جلسات الامتحان الكلي (1–6).</summary>
-        public int ExamSessions()
+        /// <summary>ملاحظو كل الصفوف: (الصف، رقم اللجنة) ← الملاحظان.</summary>
+        public Dictionary<(int Grade, int Committee), string[]> GradeObserverAssignment()
         {
-            var n = int.TryParse(Get("examSessions"), out var v) ? v : 1;
-            return ClampSession(n);
-        }
-
-        public void SaveExamSessions(int count) => Set("examSessions", ClampSession(count).ToString(CultureInfo.InvariantCulture));
-
-        /// <summary>جلسة الامتحان لكل صف (الصفوف 1–6 بالترتيب): الصفان في الجلسة نفسها يجلسان معاً في اللجنة.</summary>
-        public int[] GradeSessions()
-        {
-            var parts = Get("gradeSessions").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
-            var result = new int[6];
-            for (var i = 0; i < 6; i++)
-                result[i] = i < parts.Length && int.TryParse(parts[i], out var n) ? ClampSession(n) : 1;
+            var result = new Dictionary<(int, int), string[]>();
+            var raw = Get("gradeObservers");
+            if (raw == "") return result;
+            foreach (var part in raw.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var eq = part.IndexOf('=');
+                if (eq < 0) continue;
+                var key = part.Substring(0, eq).Split(':');
+                if (key.Length != 2 || !int.TryParse(key[0], out var grade) || !int.TryParse(key[1], out var committee)) continue;
+                result[(grade, committee)] = part.Substring(eq + 1).Split('|')
+                    .Select(x => x.Trim()).Where(x => x != "").ToArray();
+            }
             return result;
         }
 
-        public void SaveGradeSessions(IEnumerable<int> sessions) =>
-            Set("gradeSessions", string.Join(",", sessions.Take(6).Select(s => ClampSession(s).ToString(CultureInfo.InvariantCulture))));
+        public void SaveGradeObserverAssignment(IReadOnlyDictionary<(int Grade, int Committee), string[]> map)
+        {
+            var raw = map == null ? "" : string.Join(";", map
+                .Where(kv => kv.Value != null && kv.Value.Any(n => !string.IsNullOrWhiteSpace(n)))
+                .OrderBy(kv => kv.Key.Grade).ThenBy(kv => kv.Key.Committee)
+                .Select(kv => kv.Key.Grade + ":" + kv.Key.Committee + "=" + string.Join("|", kv.Value
+                    .Select(n => (n ?? "").Replace(";", " ").Replace("|", " ").Replace(":", " ").Replace("=", " ").Trim())
+                    .Where(n => n != ""))));
+            Set("gradeObservers", raw);
+        }
 
-        /// <summary>مسح توزيع اللجان والأدراج وأرقام الجلوس وإعداداتها (عدد أدراج اللجان والجلسات).</summary>
+        /// <summary>ملاحظو لجان صف واحد: رقم اللجنة ← الملاحظان.</summary>
+        public Dictionary<int, string[]> GradeObservers(int grade) =>
+            GradeObserverAssignment().Where(kv => kv.Key.Grade == grade)
+                .ToDictionary(kv => kv.Key.Committee, kv => kv.Value);
+
+        /// <summary>حفظ ملاحظي لجنة واحدة في صف واحد (ملاحظان) مع الإبقاء على الباقي.</summary>
+        public void SetGradeObservers(int grade, int committee, IEnumerable<string> names)
+        {
+            var map = GradeObserverAssignment();
+            var clean = (names ?? Enumerable.Empty<string>())
+                .Select(n => (n ?? "").Replace(";", " ").Replace("|", " ").Replace(":", " ").Replace("=", " ").Trim())
+                .Where(n => n != "").ToArray();
+            if (clean.Length == 0) map.Remove((grade, committee));
+            else map[(grade, committee)] = clean;
+            SaveGradeObserverAssignment(map);
+        }
+
+        /// <summary>مسح كل أسماء الملاحظين في كل الصفوف.</summary>
+        public void ClearObserverAssignment()
+        {
+            Set("gradeObservers", "");
+            Log("مسح أسماء الملاحظين");
+        }
+
+        /// <summary>مسح توزيع اللجان والأدراج وأرقام الجلوس وإعداداتها لصف واحد.</summary>
+        public void ClearSeatDistribution(int grade)
+        {
+            Transaction(() =>
+            {
+                Exec("UPDATE students SET seat=0, committee=0, desk=0 WHERE grade=$0", grade);
+                SaveGradeCommittees(grade, new int[0]);
+                var starts = SeatStarts();
+                starts[grade - 1] = 0;
+                SaveSeatStarts(starts);
+                var observers = GradeObserverAssignment();
+                foreach (var key in observers.Keys.Where(k => k.Grade == grade).ToList()) observers.Remove(key);
+                SaveGradeObserverAssignment(observers);
+            });
+            Log($"مسح توزيع لجان {Grades.Name(grade)} وأرقام جلوسه");
+        }
+
+        /// <summary>مسح توزيع اللجان لكل الصفوف.</summary>
         public void ClearSeatDistribution()
         {
             Transaction(() =>
             {
                 Exec("UPDATE students SET seat=0, committee=0, desk=0");
-                Set("committeesDesks", "");
+                Set("gradeCommittees", "");
                 Set("seatStarts", "");
-                Set("examSessions", "1");
-                Set("gradeSessions", "1,1,1,1,1,1");
+                Set("gradeObservers", "");
             });
-            Log("مسح توزيع اللجان والأدراج وأرقام الجلوس");
-        }
-
-        /// <summary>عدد أدراج كل لجنة بالترتيب (من إعدادات تبويب اللجان).</summary>
-        public List<int> CommitteesDesks()
-        {
-            var raw = Get("committeesDesks");
-            if (raw == "") return new List<int>();
-            return raw.Split(',').Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n > 0).ToList();
-        }
-
-        public void SaveCommitteesDesks(IEnumerable<int> desksPerCommittee) =>
-            Set("committeesDesks", string.Join(",", desksPerCommittee));
-
-        /// <summary>حفظ توزيع الملاحظين على اللجان (يُستخدم في طباعة السجلات بالبيانات: توزيع الملاحظة والغياب اليومي واستمارة الغياب).</summary>
-        public void SetObserverAssignment(IReadOnlyDictionary<int, string[]> assignment)
-        {
-            var raw = assignment == null ? "" : string.Join(";", assignment.OrderBy(kv => kv.Key).Select(kv =>
-                kv.Key + ":" + string.Join("|", kv.Value.Select(n => (n ?? "").Replace(";", " ").Replace("|", " ").Replace(":", " ").Trim()))));
-            Set("observerAssignment", raw);
-            Log("حفظ توزيع الملاحظين على اللجان");
-        }
-
-        /// <summary>حفظ ملاحظي لجنة واحدة يدوياً (ملاحظان) مع الإبقاء على بقية اللجان.</summary>
-        public void SetCommitteeObservers(int committee, IEnumerable<string> names)
-        {
-            var map = ObserverAssignment();
-            var clean = (names ?? Enumerable.Empty<string>())
-                .Select(n => (n ?? "").Replace(";", " ").Replace("|", " ").Replace(":", " ").Trim())
-                .Where(n => n != "").ToList();
-            if (clean.Count == 0) map.Remove(committee);
-            else map[committee] = clean.ToArray();
-            SetObserverAssignment(map);
-        }
-
-        /// <summary>مسح كل أسماء الملاحظين.</summary>
-        public void ClearObserverAssignment()
-        {
-            SetObserverAssignment(new Dictionary<int, string[]>());
-            Log("مسح أسماء الملاحظين");
-        }
-
-        /// <summary>توزيع الملاحظين المحفوظ على اللجان (رقم اللجنة ← الملاحظان).</summary>
-        public Dictionary<int, string[]> ObserverAssignment()
-        {
-            var result = new Dictionary<int, string[]>();
-            var raw = Get("observerAssignment");
-            if (raw == "") return result;
-            foreach (var part in raw.Split(';'))
-            {
-                var idx = part.IndexOf(':');
-                if (idx < 0 || !int.TryParse(part.Substring(0, idx), out var committee)) continue;
-                result[committee] = part.Substring(idx + 1).Split('|')
-                    .Select(x => x.Trim()).Where(x => x != "").ToArray();
-            }
-            return result;
+            Log("مسح توزيع اللجان والأدراج وأرقام الجلوس لكل الصفوف");
         }
 
         /// <summary>أول رقم جلوس لكل صف (الصفوف 1–6).</summary>
@@ -418,120 +408,104 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
         public void SaveSeatStarts(IEnumerable<int> starts) =>
             Set("seatStarts", string.Join(",", starts.Take(6).Select(n => n < 0 ? 0 : n)));
 
-        /// <summary>
-        /// حساب التوزيع قبل تنفيذه: كل جلسة تُوزَّع على كل اللجان (نفس أرقام اللجان في كل الجلسات)،
-        /// ويُحسب عدد الأدراج المطلوب في اللجنة الواحدة ومقارنته بالمُدخل، وأي نقص يظهر في Problems.
-        /// </summary>
-        public SeatingPlan PlanSeating(IReadOnlyList<int> desksPerCommittee, IReadOnlyList<int> gradeSessions = null, IReadOnlyList<int> seatStarts = null)
+        public int SeatStart(int grade)
         {
-            var plan = new SeatingPlan { Committees = desksPerCommittee?.Count ?? 0 };
+            var starts = SeatStarts();
+            return grade >= 1 && grade <= 6 ? starts[grade - 1] : 0;
+        }
+
+        public void SaveSeatStart(int grade, int start)
+        {
+            if (grade < 1 || grade > 6) throw new ArgumentException("صف غير صحيح");
+            var starts = SeatStarts();
+            starts[grade - 1] = start < 0 ? 0 : start;
+            SaveSeatStarts(starts);
+        }
+
+        /// <summary>عدد أدراج لجان صف واحد بالترتيب (لجنة 1 ← لجنة ن).</summary>
+        public List<int> GradeCommittees(int grade)
+        {
+            var raw = Get("gradeCommittees");
+            foreach (var part in raw.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var idx = part.IndexOf('=');
+                if (idx < 0 || !int.TryParse(part.Substring(0, idx), out var g) || g != grade) continue;
+                return part.Substring(idx + 1).Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n > 0).ToList();
+            }
+            return new List<int>();
+        }
+
+        public void SaveGradeCommittees(int grade, IEnumerable<int> desksPerCommittee)
+        {
+            var map = new SortedDictionary<int, List<int>>();
+            foreach (var part in Get("gradeCommittees").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var idx = part.IndexOf('=');
+                if (idx < 0 || !int.TryParse(part.Substring(0, idx), out var g)) continue;
+                map[g] = part.Substring(idx + 1).Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n > 0).ToList();
+            }
+            var list = (desksPerCommittee ?? Enumerable.Empty<int>()).Where(n => n > 0).ToList();
+            if (list.Count == 0) map.Remove(grade);
+            else map[grade] = list;
+            Set("gradeCommittees", string.Join(";", map.Select(kv => kv.Key + "=" + string.Join(",", kv.Value))));
+        }
+
+        /// <summary>
+        /// حساب توزيع صف واحد قبل تنفيذه: عدد تلاميذ الصف على عدد لجانه بالتساوي،
+        /// وعدد الأدراج المطلوب في اللجنة، ومقارنته بالمُدخل. كل صف مستقل تماماً عن غيره.
+        /// </summary>
+        public SeatingPlan PlanSeating(int grade, int seatStart, IReadOnlyList<int> desksPerCommittee)
+        {
+            var plan = new SeatingPlan { Grade = grade, SeatStart = seatStart, Committees = desksPerCommittee?.Count ?? 0 };
+            if (grade < 1 || grade > 6) { plan.Problems.Add("صف غير صحيح."); return plan; }
             if (desksPerCommittee == null || desksPerCommittee.Count == 0 || desksPerCommittee.Any(d => d < 1))
             {
-                plan.Problems.Add("حدّد عدد اللجان وعدد أدراج كل لجنة أولاً.");
+                plan.Problems.Add("حدّد عدد لجان الصف وعدد أدراج كل لجنة أولاً.");
                 return plan;
             }
+            var students = Students(grade);
+            plan.Students = students.Count;
+            if (students.Count == 0) { plan.Problems.Add($"لا يوجد تلاميذ في {Grades.Name(grade)}."); return plan; }
+            if (seatStart < 1) { plan.Problems.Add("اكتب أول رقم جلوس للصف (أكبر من صفر)."); return plan; }
 
-            var sessions = GradeSessions();
-            if (gradeSessions != null)
-                for (var i = 0; i < 6 && i < gradeSessions.Count; i++)
-                    sessions[i] = ClampSession(gradeSessions[i]);
-
-            var rosters = Enumerable.Range(1, 6).ToDictionary(g => g, g => Students(g));
-            var starts = seatStarts == null ? null : Enumerable.Range(0, 6)
-                .Select(i => i < seatStarts.Count ? seatStarts[i] : 0).ToArray();
-            if (starts != null)
-            {
-                for (var g = 1; g <= 6; g++)
-                    if (rosters[g].Count > 0 && (starts[g - 1] < 1))
-                        plan.Problems.Add($"{Grades.Name(g)}: اكتب أول رقم جلوس (أكبر من صفر).");
-                for (var a = 1; a <= 6; a++)
-                    for (var b = a + 1; b <= 6; b++)
-                    {
-                        if (rosters[a].Count == 0 || rosters[b].Count == 0) continue;
-                        var a1 = starts[a - 1]; var a2 = a1 + rosters[a].Count - 1;
-                        var b1 = starts[b - 1]; var b2 = b1 + rosters[b].Count - 1;
-                        if (a1 < 1 || b1 < 1) continue;
-                        if (a1 <= b2 && b1 <= a2)
-                            plan.Problems.Add($"أرقام جلوس {Grades.Name(a)} ({a1}–{a2}) تتعارض مع {Grades.Name(b)} ({b1}–{b2}) — اختر بدايات متباعدة.");
-                    }
-            }
-
-            foreach (var group in Enumerable.Range(1, 6).Where(g => rosters[g].Count > 0)
-                         .GroupBy(g => sessions[g - 1]).OrderBy(x => x.Key))
-            {
-                var grades = group.OrderBy(g => g).ToList();
-                var total = grades.Sum(g => rosters[g].Count);
-                var counts = SeatingMath.EvenSplit(total, desksPerCommittee.Count);
-                var session = new SeatingSession
-                {
-                    Session = group.Key,
-                    GradeNumbers = grades.ToArray(),
-                    Students = total,
-                    PerCommittee = counts,
-                    NeededDesks = counts.Max(c => (c + 1) / 2),
-                    ShortestCommittee = desksPerCommittee.Min()
-                };
-                for (var i = 0; i < counts.Length; i++)
-                    if (desksPerCommittee[i] * 2 < counts[i])
-                        session.Problems.Add($"لجنة {i + 1}: محتاجة {(counts[i] + 1) / 2} درج والمتاح {desksPerCommittee[i]}");
-                plan.Sessions.Add(session);
-                foreach (var problem in session.Problems)
-                    plan.Problems.Add($"{SeatingMath.SessionWord(group.Key)} ({session.GradesText}): {problem}");
-            }
-
-            if (plan.Sessions.Count == 0) plan.Problems.Add("لا يوجد تلاميذ مسجلون.");
+            plan.PerCommittee = SeatingMath.EvenSplit(students.Count, desksPerCommittee.Count);
+            plan.NeededDesks = plan.PerCommittee.Max(c => (c + 1) / 2);
+            plan.ShortestCommittee = desksPerCommittee.Min();
+            for (var i = 0; i < plan.PerCommittee.Length; i++)
+                if (desksPerCommittee[i] * 2 < plan.PerCommittee[i])
+                    plan.Problems.Add($"لجنة {i + 1}: محتاجة {(plan.PerCommittee[i] + 1) / 2} درج والمتاح {desksPerCommittee[i]}");
             return plan;
         }
 
         /// <summary>
-        /// تنفيذ التوزيع: كل جلسة تُوزَّع على كل اللجان بالتساوي (نفس اللجان 1…ن في كل الجلسات)،
-        /// الصفّان الممتحنان في الجلسة نفسها مختلطان في كل لجنة، والدرج الواحد لتلميذ من كل صف،
-        /// وأرقام الجلوس لكل صف تبدأ من الرقم الذي يحدده المستخدم وتتدرج بترتيب اللجان.
+        /// تنفيذ توزيع صف واحد على لجانه: التلاميذ يُقسَّمون بالتساوي على اللجان (أرقام الجلوس من
+        /// الرقم الذي يحدده المستخدم وتتدرج بترتيب اللجان)، والدرج الواحد لتلميذين. اللجان مستقلة لكل صف:
+        /// لجنة 1 في الصف الأول لا علاقة لها بلجنة 1 في الصف الثاني.
         /// </summary>
-        public SeatingPlan AssignCommittees(IReadOnlyList<int> seatStarts, IReadOnlyList<int> desksPerCommittee, IReadOnlyList<int> gradeSessions = null)
+        public SeatingPlan AssignCommittees(int grade, int seatStart, IReadOnlyList<int> desksPerCommittee)
         {
-            if (seatStarts == null || seatStarts.Count == 0)
-                throw new ArgumentException("حدّد أول رقم جلوس لكل صف");
-            var plan = PlanSeating(desksPerCommittee, gradeSessions, seatStarts);
+            var plan = PlanSeating(grade, seatStart, desksPerCommittee);
             if (!plan.Fits)
                 throw new InvalidOperationException(string.Join(Environment.NewLine, plan.Problems));
 
-            var starts = Enumerable.Range(0, 6).Select(i => i < seatStarts.Count ? seatStarts[i] : 0).ToArray();
-            var rosters = Enumerable.Range(1, 6).ToDictionary(g => g, g => Students(g));
-            var committees = desksPerCommittee.Count;
-
+            var students = Students(grade);
             void Place(Student s, int seatNo, int committee, int desk) =>
                 Exec("UPDATE students SET seat=$0, committee=$1, desk=$2 WHERE id=$3", seatNo, committee, desk, s.Id);
 
             Transaction(() =>
             {
-                Exec("UPDATE students SET seat=0, committee=0, desk=0");
-                foreach (var session in plan.Sessions)
+                Exec("UPDATE students SET seat=0, committee=0, desk=0 WHERE grade=$0", grade);
+                var position = 0;
+                for (var c = 0; c < desksPerCommittee.Count && position < students.Count; c++)
                 {
-                    // ترتيب متبادل بين صفوف الجلسة: تلميذ من هذا ثم تلميذ من ذاك، فيُختلط الصفّان في كل لجنة
-                    var remaining = session.GradeNumbers.ToDictionary(g => g, g => rosters[g].Count);
-                    var queue = new List<int>();
-                    while (remaining.Values.Any(v => v > 0))
-                        foreach (var g in session.GradeNumbers)
-                            if (remaining[g] > 0) { queue.Add(g); remaining[g]--; }
-
-                    var cursors = session.GradeNumbers.ToDictionary(g => g, g => 0);
-                    var nextSeat = session.GradeNumbers.ToDictionary(g => g, g => starts[g - 1]);
-                    var position = 0;
-                    for (var c = 0; c < committees && position < queue.Count; c++)
-                    {
-                        var take = session.PerCommittee[c];
-                        for (var k = 0; k < take && position < queue.Count; k++)
-                        {
-                            var grade = queue[position++];
-                            var student = rosters[grade][cursors[grade]++];
-                            Place(student, nextSeat[grade]++, c + 1, k / 2 + 1);
-                        }
-                    }
+                    var take = plan.PerCommittee[c];
+                    for (var k = 0; k < take && position < students.Count; k++)
+                        Place(students[position], seatStart + position++, c + 1, k / 2 + 1);
                 }
             });
-            Log("توزيع اللجان من " + string.Join("، ", plan.Sessions.Select(x =>
-                SeatingMath.SessionWord(x.Session) + ": " + x.GradesText + " (" + x.Students + " تلميذ على " + committees + " لجنة)")));
+            Log($"توزيع لجان {Grades.Name(grade)} من رقم جلوس {seatStart}: {students.Count} تلميذ على {plan.Committees} لجنة");
             return plan;
         }
 

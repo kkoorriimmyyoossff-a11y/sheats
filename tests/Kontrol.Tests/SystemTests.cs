@@ -195,7 +195,7 @@ namespace Kontrol.Tests
             {
                 foreach (var n in new[] { "ياسر", "أحمد", "منى" })
                     db.Save(new Student { Grade = 1, Name = n, Gender = n == "منى" ? "أنثى" : "ذكر" });
-                db.AssignCommittees(new[] { 100, 2001, 3001, 4001, 5001, 6001 }, new[] { 2 }, new[] { 1, 1, 1, 1, 1, 1 });
+                db.AssignCommittees(1, 100, new[] { 2 });
                 var list = db.Students(1);
                 Assert.Equal(new[] { "أحمد", "منى", "ياسر" }, list.Select(s => s.Name).ToArray());
                 Assert.Equal(new[] { 100, 101, 102 }, list.Select(s => s.SeatNumber).ToArray());

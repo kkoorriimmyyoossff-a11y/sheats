@@ -55,7 +55,10 @@ namespace Kontrol.Tests
                         else db.SetMark(s.Id, subject.Key, term, Components.Total, Mark.Of(random.Next(55, 101)));
             }
             // الصفان الرابع والخامس في الجلسة الأولى معاً: لجان بجدولين جنباً إلى جنب
-            db.AssignCommittees(new[] { 1001, 2001, 3001, 4001, 5001, 6001 }, new[] { 12, 12 }, new[] { 1, 1, 1, 1, 1, 1 });
+            db.SaveGradeCommittees(4, new[] { 12, 12 });
+            db.AssignCommittees(4, 4001, new[] { 12, 12 });
+            db.SaveGradeCommittees(5, new[] { 12, 12 });
+            db.AssignCommittees(5, 5001, new[] { 12, 12 });
             return db;
         }
 
@@ -74,7 +77,7 @@ namespace Kontrol.Tests
                     ("sheet-mid", Pdf.ResultSheet(school, 4, Period.MidYear, rowsMid)),
                     ("certificate", Pdf.Certificates(school, 4, Period.Annual, rows.Take(2).ToList())),
                     ("seats", Pdf.SeatLabels(school, 4, students)),
-                    ("committees", Pdf.CommitteeCallLists(school, db.GradeSessions().Select((s, i) => (Grade: i + 1, Session: s)).ToDictionary(x => x.Grade, x => x.Session), Enumerable.Range(1, 6).ToDictionary(g => g, g => db.Students(g)))),
+                    ("committees", Pdf.CommitteeCallLists(school, 4, db.Students(4))),
                     ("top", Pdf.TopTen(school, 4, Period.Annual, rows)),
                     ("second-round", Pdf.SecondRoundList(school, 4, Period.Annual, rows)),
                     ("statement", Pdf.SuccessStatement(school, 4, Period.Annual, rows.Take(2).ToList())),

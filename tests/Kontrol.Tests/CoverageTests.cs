@@ -288,77 +288,62 @@ namespace Kontrol.Tests
         }
 
         [Fact]
-        public void CommitteesPairTwoGradesPerDesk()
+        public void GradeCommitteesAreEvenAndEachDeskTakesTwo()
         {
             using (var db = new Database(Path.Combine(Temp.Folder(), "k.db")))
             {
                 db.School = new SchoolInfo { Year = "2026/2027" };
-                Student Mk(int grade, string name)
-                {
-                    var s = new Student { Grade = grade, Name = name, Religion = "مسلم", Status = "منقول" };
-                    db.Save(s);
-                    return s;
-                }
-                Mk(1, "أحمد أولى"); Mk(1, "بكر أولى"); Mk(1, "تامر أولى");
-                Mk(2, "خالد ثانية"); Mk(2, "سالم ثانية");
-                // الصفان 1 و2 في الجلسة نفسها: يُوزَّعان معاً على اللجان كلها
-                db.SaveGradeSessions(new[] { 1, 1, 2, 2, 2, 2 });
-                var plan = db.AssignCommittees(new[] { 100, 200, 300, 400, 500, 600 }, new[] { 2, 2 }, new[] { 1, 1, 2, 2, 2, 2 });
+                for (var i = 0; i < 5; i++)
+                    db.Save(new Student { Grade = 1, Name = "تلميذ " + i, Religion = "مسلم", Status = "منقول" });
+
+                var plan = db.AssignCommittees(1, 100, new[] { 2, 2 });
                 Assert.True(plan.Fits);
-                Assert.Single(plan.Sessions);
-                Assert.Equal(new[] { 1, 2 }, plan.Sessions[0].GradeNumbers);
-                // كل صف له بدايته الخاصة في أرقام الجلوس
-                Assert.Equal(new[] { 100, 101, 102 }, db.Students(1).Select(s => s.SeatNumber).OrderBy(n => n).ToArray());
-                Assert.Equal(new[] { 200, 201 }, db.Students(2).Select(s => s.SeatNumber).OrderBy(n => n).ToArray());
-                var all = db.Students(1).Concat(db.Students(2)).ToList();
-                // الدرج الواحد: تلميذان من الصفين المختلفين
-                foreach (var desk in all.GroupBy(s => (s.Committee, s.Desk)))
-                {
+                // 5 تلاميذ على لجنتين بالتساوي: 3 و2
+                Assert.Equal(new[] { 3, 2 }, plan.PerCommittee);
+                var all = db.Students(1);
+                Assert.Equal(new[] { 3, 2 }, new[] { 1, 2 }.Select(c => all.Count(x => x.Committee == c)).ToArray());
+                // أرقام الجلوس متسلسلة من 100 داخل الصف
+                Assert.Equal(new[] { 100, 101, 102, 103, 104 }, all.Select(x => x.SeatNumber).OrderBy(n => n).ToArray());
+                // الدرج لا يزيد عن تلميذين، ولا يتجاوز عدد أدراج اللجنة
+                foreach (var desk in all.GroupBy(x => (x.Committee, x.Desk)))
                     Assert.True(desk.Count() <= 2);
-                    if (desk.Count() == 2) Assert.Equal(2, desk.Select(s => s.Grade).Distinct().Count());
-                }
-                // القسمة بالتساوي: 3 و2 على اللجنتين
-                Assert.Equal(new[] { 3, 2 }, new[] { 1, 2 }.Select(c => all.Count(s => s.Committee == c)).ToArray());
+                Assert.All(all, x => Assert.Equal(1, x.Grade));
             }
         }
 
         [Fact]
-        public void EverySessionSpreadsOverAllCommitteesAndReusesThem()
+        public void EachGradeHasItsOwnCommitteesAndSeatNumbers()
         {
             using (var db = new Database(Path.Combine(Temp.Folder(), "k.db")))
             {
                 db.School = new SchoolInfo { Year = "2026/2027" };
-                foreach (var grade in new[] { 1, 2, 3, 4 })
+                foreach (var grade in new[] { 1, 2 })
                     for (var i = 0; i < 4; i++)
                         db.Save(new Student { Grade = grade, Name = $"تلميذ {grade}-{i}", Religion = "مسلم", Status = "منقول" });
-                foreach (var grade in new[] { 5, 6 })
-                    for (var i = 0; i < 3; i++)
-                        db.Save(new Student { Grade = grade, Name = $"تلميذ {grade}-{i}", Religion = "مسلم", Status = "منقول" });
-                // الصفوف 1–4 في الجلسة الأولى، والصفان 5–6 في الثانية
-                db.SaveExamSessions(2);
-                db.SaveGradeSessions(new[] { 1, 1, 1, 1, 2, 2 });
-                var starts = new[] { 1001, 2001, 3001, 4001, 5001, 6001 };
-                var desks = new[] { 4, 4, 4, 4 };
-                var plan = db.AssignCommittees(starts, desks, new[] { 1, 1, 1, 1, 2, 2 });
-                Assert.True(plan.Fits);
-                Assert.Equal(2, plan.Sessions.Count);
-                Assert.Equal(new[] { 4, 4, 4, 4 }, plan.Sessions[0].PerCommittee);
-                Assert.Equal(new[] { 2, 2, 1, 1 }, plan.Sessions[1].PerCommittee);
-                Assert.Equal(4, plan.Committees);
 
-                var all = Enumerable.Range(1, 6).SelectMany(g => db.Students(g)).ToList();
-                // كل جلسة تُستخدم فيها اللجان كلها (نفس الأرقام 1…4)
-                var first = all.Where(s => s.Grade <= 4).ToList();
-                var second = all.Where(s => s.Grade >= 5).ToList();
-                Assert.Equal(new[] { 1, 2, 3, 4 }, first.Select(s => s.Committee).Distinct().OrderBy(c => c).ToArray());
-                Assert.Equal(new[] { 1, 2, 3, 4 }, second.Select(s => s.Committee).Distinct().OrderBy(c => c).ToArray());
-                // أرقام الجلوس: كل صف يبدأ من بدايته ويكمل بالتسلسل
-                foreach (var grade in new[] { 1, 2, 3, 4, 5, 6 })
-                {
-                    var seats = db.Students(grade).Select(s => s.SeatNumber).OrderBy(n => n).ToArray();
-                    var expected = Enumerable.Range(starts[grade - 1], seats.Length).ToArray();
-                    Assert.Equal(expected, seats);
-                }
+                // الصف الأول: لجنتان، والثاني: ثلاث لجان — وكلٌّ له بدايته في أرقام الجلوس
+                db.SaveGradeCommittees(1, new[] { 3, 3 });
+                db.SaveGradeCommittees(2, new[] { 2, 2, 2 });
+                db.SaveSeatStart(1, 1001);
+                db.SaveSeatStart(2, 2001);
+                db.AssignCommittees(1, 1001, db.GradeCommittees(1));
+                db.AssignCommittees(2, 2001, db.GradeCommittees(2));
+
+                Assert.Equal(new[] { 1, 2 }, db.Students(1).Select(x => x.Committee).Distinct().OrderBy(c => c).ToArray());
+                Assert.Equal(new[] { 1, 2, 3 }, db.Students(2).Select(x => x.Committee).Distinct().OrderBy(c => c).ToArray());
+                Assert.Equal(Enumerable.Range(1001, 4), db.Students(1).Select(x => x.SeatNumber).OrderBy(n => n));
+                Assert.Equal(Enumerable.Range(2001, 4), db.Students(2).Select(x => x.SeatNumber).OrderBy(n => n));
+                Assert.Equal(new[] { 3, 3 }, db.GradeCommittees(1));
+                Assert.Equal(new[] { 2, 2, 2 }, db.GradeCommittees(2));
+                Assert.Equal(1001, db.SeatStart(1));
+                Assert.Equal(2001, db.SeatStart(2));
+
+                // مسح توزيع صف لا يمس الصف الآخر
+                db.ClearSeatDistribution(1);
+                Assert.All(db.Students(1), x => Assert.Equal(0, x.SeatNumber));
+                Assert.All(db.Students(2), x => Assert.True(x.SeatNumber > 0));
+                Assert.Empty(db.GradeCommittees(1));
+                Assert.Equal(new[] { 2, 2, 2 }, db.GradeCommittees(2));
             }
         }
 
@@ -370,52 +355,73 @@ namespace Kontrol.Tests
                 db.School = new SchoolInfo { Year = "2026/2027" };
                 for (var i = 0; i < 5; i++)
                     db.Save(new Student { Grade = 1, Name = "تلميذ " + i, Religion = "مسلم", Status = "منقول" });
-                var starts = new[] { 100, 200, 300, 400, 500, 600 };
+
                 // 5 تلاميذ على 2 لجنة × 2 درج (سعة 8): يكفي
-                var ok = db.PlanSeating(new[] { 2, 2 }, new[] { 1, 1, 1, 1, 1, 1 }, starts);
+                var ok = db.PlanSeating(1, 100, new[] { 2, 2 });
                 Assert.True(ok.Fits);
-                Assert.Equal(new[] { 3, 2 }, ok.Sessions[0].PerCommittee);
-                Assert.Equal(2, ok.Sessions[0].NeededDesks);
-                // 5 تلاميذ على 2 لجنة × 1 درج (سعة 4): لا يكفي ويُقال قبل التنفيذ
-                var short_ = db.PlanSeating(new[] { 1, 1 }, new[] { 1, 1, 1, 1, 1, 1 }, starts);
-                Assert.False(short_.Fits);
-                Assert.Contains(short_.Problems, p => p.Contains("لجنة 1") && p.Contains("درج"));
-                Assert.All(db.Students(1), s => Assert.Equal(0, s.SeatNumber));
-                // بدايات أرقام جلوس متقاطعة بين صفين: تُرفض
-                db.Save(new Student { Grade = 2, Name = "ثاني", Religion = "مسلم", Status = "منقول" });
-                var overlap = db.PlanSeating(new[] { 40, 40 }, new[] { 1, 1, 1, 1, 1, 1 }, new[] { 100, 103, 300, 400, 500, 600 });
-                Assert.False(overlap.Fits);
-                Assert.Contains(overlap.Problems, p => p.Contains("تتعارض"));
+                Assert.Equal(new[] { 3, 2 }, ok.PerCommittee);
+                Assert.Equal(2, ok.NeededDesks);
+                Assert.Equal((100, 104), (ok.SeatFrom, ok.SeatTo));
+                // 5 تلاميذ على 2 لجنة × 1 درج (سعة 4): لا يكفي، ويُقال قبل التنفيذ بدون أي توزيع
+                var shortage = db.PlanSeating(1, 100, new[] { 1, 1 });
+                Assert.False(shortage.Fits);
+                Assert.Contains(shortage.Problems, x => x.Contains("لجنة 1") && x.Contains("درج"));
+                Assert.All(db.Students(1), x => Assert.Equal(0, x.SeatNumber));
+                // بلا رقم بداية: يُرفض
+                Assert.False(db.PlanSeating(1, 0, new[] { 4, 4 }).Fits);
+                // صف فاضي: يُقال بوضوح
+                Assert.Contains(db.PlanSeating(2, 2001, new[] { 4, 4 }).Problems, x => x.Contains("لا يوجد تلاميذ"));
             }
         }
 
         [Fact]
-        public void GradeSessionsRoundTripInsufficientDesksAndClear()
+        public void GradeSeatingRoundTripInsufficientDesksAndClear()
         {
             using (var db = new Database(Path.Combine(Temp.Folder(), "k.db")))
             {
                 db.School = new SchoolInfo { Year = "2026/2027" };
                 for (var i = 0; i < 3; i++)
                     db.Save(new Student { Grade = 4, Name = "تلميذ " + i, Religion = "مسلم", Status = "منقول" });
-                db.SaveExamSessions(2);
-                db.SaveGradeSessions(new[] { 1, 2, 1, 1, 1, 1 });
-                Assert.Equal(2, db.ExamSessions());
-                Assert.Equal(new[] { 1, 2, 1, 1, 1, 1 }, db.GradeSessions());
 
-                // أدراج غير كافية: التوزيع يُرفض وتبقى أرقام الجلوس كما هي (لا توزيع جزئي)
-                var starts = new[] { 4001, 4002, 4003, 4004, 4005, 4006 };
-                Assert.Throws<InvalidOperationException>(() => db.AssignCommittees(starts, new[] { 1 }, new[] { 1, 2, 1, 1, 1, 1 }));
-                Assert.All(db.Students(4), s => Assert.Equal(0, s.SeatNumber));
+                // أدراج غير كافية (درج واحد = مقعدان لثلاثة تلاميذ): يُرفض ولا يُوزَّع جزئياً
+                Assert.Throws<InvalidOperationException>(() => db.AssignCommittees(4, 4001, new[] { 1 }));
+                Assert.All(db.Students(4), x => Assert.Equal(0, x.SeatNumber));
 
-                // توزيع ناجح ثم مسح كامل للتوزيع والجلسات وإعدادات الأدراج
-                db.SaveCommitteesDesks(new[] { 2 });
-                db.AssignCommittees(starts, new[] { 2 }, new[] { 1, 2, 1, 1, 1, 1 });
-                Assert.All(db.Students(4), s => Assert.True(s.SeatNumber > 0));
-                db.ClearSeatDistribution();
-                Assert.All(db.Students(4), s => Assert.Equal(0, s.SeatNumber));
-                Assert.Equal(new[] { 1, 1, 1, 1, 1, 1 }, db.GradeSessions());
-                Assert.Equal(1, db.ExamSessions());
-                Assert.Empty(db.CommitteesDesks());
+                // توزيع ناجح ثم مسح كامل لتوزيع الصف
+                db.SaveGradeCommittees(4, new[] { 2 });
+                var plan = db.AssignCommittees(4, 4001, new[] { 2 });
+                Assert.Equal(new[] { 3 }, plan.PerCommittee);
+                Assert.All(db.Students(4), x => Assert.True(x.SeatNumber > 0));
+                db.ClearSeatDistribution(4);
+                Assert.All(db.Students(4), x => Assert.Equal(0, x.SeatNumber));
+                Assert.Empty(db.GradeCommittees(4));
+                Assert.Equal(0, db.SeatStart(4));
+            }
+        }
+
+        [Fact]
+        public void ObserversArePerGradeAndPerCommittee()
+        {
+            using (var db = Setup(out _))
+            {
+                db.SetGradeObservers(1, 1, new[] { "أحمد", "محمد" });
+                db.SetGradeObservers(1, 2, new[] { "علي", " " });
+                db.SetGradeObservers(3, 1, new[] { "سامي", " هدى " });
+
+                Assert.Equal(new[] { "أحمد", "محمد" }, db.GradeObservers(1)[1]);
+                Assert.Equal(new[] { "علي" }, db.GradeObservers(1)[2]);
+                // لجنة 1 في الصف الثالث مستقلة عن لجنة 1 في الصف الأول
+                Assert.Equal(new[] { "سامي", "هدى" }, db.GradeObservers(3)[1]);
+                Assert.False(db.GradeObservers(2).Count > 0);
+
+                // إفراغ خانة يحذف الاسم فقط
+                db.SetGradeObservers(1, 1, new[] { "أحمد", "" });
+                Assert.Equal(new[] { "أحمد" }, db.GradeObservers(1)[1]);
+                db.SetGradeObservers(1, 2, new string[0]);
+                Assert.False(db.GradeObservers(1).ContainsKey(2));
+
+                db.ClearObserverAssignment();
+                Assert.Empty(db.GradeObserverAssignment());
             }
         }
 
@@ -434,35 +440,11 @@ namespace Kontrol.Tests
         }
 
         [Fact]
-        public void ObserverAssignmentIsManualPerCommittee()
-        {
-            using (var db = Setup(out _))
-            {
-                db.SetCommitteeObservers(1, new[] { "أحمد", "محمد" });
-                db.SetCommitteeObservers(2, new[] { "علي", " " });
-                var saved = db.ObserverAssignment();
-                Assert.Equal(new[] { "أحمد", "محمد" }, saved[1]);
-                Assert.Equal(new[] { "علي" }, saved[2]);
-
-                // الحفظ التلقائي عند إفراغ خانة يحذف الاسم فقط، ولا يمس اللجان الأخرى
-                db.SetCommitteeObservers(1, new[] { "أحمد", "" });
-                Assert.Equal(new[] { "أحمد" }, db.ObserverAssignment()[1]);
-
-                // مسح لجنة كاملة
-                db.SetCommitteeObservers(2, new string[0]);
-                Assert.False(db.ObserverAssignment().ContainsKey(2));
-
-                db.ClearObserverAssignment();
-                Assert.Empty(db.ObserverAssignment());
-            }
-        }
-
-        [Fact]
         public void ExportFileHasStudentsAndObserversSheets()
         {
             using (var db = Setup(out _))
             {
-                db.SetCommitteeObservers(1, new[] { "أحمد", "محمد" });
+                db.SetGradeObservers(1, 1, new[] { "أحمد", "محمد" });
                 var students = new DataTable();
                 foreach (var c in new[] { "رقم الجلوس", "الاسم", "اللجنة" }) students.Columns.Add(c);
                 students.Rows.Add("1001", "تلميذ أول", "1");

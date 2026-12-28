@@ -272,7 +272,7 @@ namespace Kontrol.Tests
                         }
                     if (i == 1) db.SetMark(s.Id, "science", 3, Components.Total, Mark.Of(65));
                 }
-                db.AssignCommittees(new[] { 1001, 2001, 3001, 4001, 5001, 6001 }, new[] { 30, 30, 30 }, new[] { 1, 1, 1, 1, 1, 1 });
+                db.AssignCommittees(6, 6001, new[] { 30, 30, 30 });
                 var annual = Results.Build(db, 6, Period.Annual);
                 var second = Results.Build(db, 6, Period.SecondRound);
                 Assert.Equal(Outcome.Passed, second.Single(r => r.Student.Name == names[1]).Result.Outcome);
