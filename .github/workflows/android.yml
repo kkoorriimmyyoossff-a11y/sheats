@@ -8,7 +8,7 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -22,38 +22,29 @@ jobs:
           gradle-version: '8.11.1'
 
       - name: Unit tests (قراءة الإكسل والإحصاءات)
+        id: tests
+        continue-on-error: true
         working-directory: android
-        run: gradle :app:testDebugUnitTest --no-daemon --console=plain
+        run: |
+          set -o pipefail
+          gradle :app:testDebugUnitTest --no-daemon --console=plain --stacktrace 2>&1 | tee /tmp/gradle-tests.log
 
       - name: Build APK
+        if: steps.tests.outcome == 'success'
         working-directory: android
-        run: gradle :app:assembleDebug --no-daemon --console=plain
-
-      - name: Show test failures
-        if: failure()
-        shell: bash
         run: |
-          for f in android/app/build/test-results/testDebugUnitTest/*.xml; do
-            [ -f "$f" ] || continue
-            python3 - "$f" <<'PY'
-          import sys, xml.etree.ElementTree as ET
-          tree = ET.parse(sys.argv[1])
-          for case in tree.iter('testcase'):
-              for failure in case.findall('failure'):
-                  msg = (failure.get('message') or '')[:400]
-                  text = (failure.text or '')[:400]
-                  print(f"::error::{case.get('classname')}.{case.get('name')}: {msg} {text}")
-          PY
-          done
+          set -o pipefail
+          gradle :app:assembleDebug --no-daemon --console=plain 2>&1 | tee /tmp/gradle-build.log
 
       - name: Upload APK
+        if: steps.tests.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: KontrolAttendance-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Publish download (release)
-        if: success()
+        if: steps.tests.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
         working-directory: android
@@ -62,3 +53,40 @@ jobs:
           gh release view android-apk *> /dev/null || gh release create android-apk --prerelease --target "$GITHUB_SHA" --title "تطبيق الغياب (أندرويد)" --notes "ثبّت KontrolAttendance.apk على الموبايل."
           gh release upload android-apk ../KontrolAttendance.apk --clobber
           gh release edit android-apk --notes "آخر نسخة ناجحة: $GITHUB_SHA — نزّل KontrolAttendance.apk وثبّته على الموبايل."
+
+      # عند الفشل نحفظ السجل في الريبو حتى يمكن قراءته من خارج Actions
+      - name: Save failure log
+        if: failure() || steps.tests.outcome != 'success'
+        shell: bash
+        run: |
+          mkdir -p .ci
+          {
+            echo "=== tests: ${{ steps.tests.outcome }}"
+            echo "=== gradle-tests.log (آخر 400 سطر) ==="
+            tail -n 400 /tmp/gradle-tests.log 2>/dev/null || true
+            echo "=== gradle-build.log (آخر 200 سطر) ==="
+            tail -n 200 /tmp/gradle-build.log 2>/dev/null || true
+            echo "=== test results ==="
+            for f in android/app/build/test-results/testDebugUnitTest/*.xml; do
+              [ -f "$f" ] || continue
+              echo "--- $f"
+              python3 - "$f" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          tree = ET.parse(sys.argv[1])
+          for case in tree.iter('testcase'):
+              failures = list(case.findall('failure')) + list(case.findall('error'))
+              for failure in failures:
+                  print(f"[FAIL] {case.get('classname')}.{case.get('name')}")
+                  print((failure.get('message') or '')[:600])
+                  print((failure.text or '')[:1500])
+          PY
+            done
+          } > .ci/last-run.log
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add .ci/last-run.log
+          git diff --cached --quiet || (git commit -m "سجل فشل بناء الأندرويد [skip ci]" && git push)
+
+      - name: Fail job if tests failed
+        if: steps.tests.outcome != 'success'
+        run: exit 1
