@@ -66,10 +66,10 @@ jobs:
           push_retry() {
             for i in 1 2 3 4 5; do
               git push && return 0
-              git pull --rebase --autostash || true
+              git pull --rebase --autostash -X theirs || git rebase --abort || true
               sleep 4
             done
             return 1
           }
                     git add docs/previews
-          git diff --cached --quiet || (git commit -m "تحديث صور المعاينة" && push_retry)
+          git diff --cached --quiet || (git commit -m "تحديث صور المعاينة" && push_retry) || echo "تعذر تحديث الصور"

@@ -105,7 +105,7 @@ jobs:
           push_retry() {
             for i in 1 2 3 4 5; do
               git push && return 0
-              git pull --rebase --autostash || true
+              git pull --rebase --autostash -X theirs || git rebase --abort || true
               sleep 4
             done
             return 1
@@ -122,14 +122,14 @@ jobs:
           push_retry() {
             for i in 1 2 3 4 5; do
               git push && return 0
-              git pull --rebase --autostash || true
+              git pull --rebase --autostash -X theirs || git rebase --abort || true
               sleep 4
             done
             return 1
           }
           git rm -q --ignore-unmatch .ci/last-run.log || true
           git add -A .ci
-          git diff --cached --quiet || (git commit -m "تقرير فحص APK [skip ci]" && push_retry)
+          git diff --cached --quiet || (git commit -m "تقرير فحص APK [skip ci]" && push_retry) || echo "تعذر تحديث التقرير — الـAPK اتنشر بالفعل"
 
       - name: Fail job if tests failed
         if: steps.tests.outcome != 'success'
