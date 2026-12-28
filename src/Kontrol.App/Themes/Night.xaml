@@ -24,4 +24,5 @@
     <SolidColorBrush x:Key="BubbleBg" Color="#25404C"/>
     <SolidColorBrush x:Key="BubbleInk" Color="#F0F8FA"/>
     <SolidColorBrush x:Key="Green" Color="#1E6B4E"/>
+    <SolidColorBrush x:Key="OnPrimary" Color="#0A161B"/>
 </ResourceDictionary>

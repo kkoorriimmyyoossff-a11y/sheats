@@ -184,6 +184,7 @@ namespace Kontrol.Tests
                         var bubble = (System.Windows.Controls.Border)main.FindName("NavBubble");
                         Assert.NotNull(bubble);
                         bubble.Visibility = System.Windows.Visibility.Visible;
+                        bubble.Opacity = 1;
                         ((System.Windows.Controls.TextBlock)main.FindName("NavBubbleText")).Text = "الجلوس واللجان";
                         System.Windows.Controls.Canvas.SetLeft(bubble, 74);
                         System.Windows.Controls.Canvas.SetTop(bubble, 210);
