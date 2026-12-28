@@ -1,10 +1,10 @@
-APK size: 8.9M
-sha256: 99c33843d75663736564ffe8460e25b9d45f4812f7ff96a34da29c1250baf5ec
+APK size: 9.0M
+sha256: d227c0c416b12970e70c0af28a45fbd25f1646ec5bb19755c3929e7d5d338c82
 --- الملفات الأساسية داخل الـ APK:
  18137772  1981-01-01 01:01   classes.dex
     34464  1981-01-01 01:01   classes2.dex
-   475484  1981-01-01 01:01   classes3.dex
-    97540  1981-01-01 01:01   classes4.dex
+   591960  1981-01-01 01:01   classes3.dex
+   109860  1981-01-01 01:01   classes4.dex
   5422776  1981-01-01 01:01   classes5.dex
      5656  1981-01-01 01:01   AndroidManifest.xml
     30636  1981-01-01 01:01   resources.arsc
