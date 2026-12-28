@@ -164,24 +164,21 @@ namespace Kontrol.Tests
                         Capture(main, content, "home-small");
                         view.Table.RejectChanges();
 
-                        // القائمة الجانبية مطوية: كبسولة Dynamic Island تطفو فوق المحتوى المتمدد
+                        // الشريط الجانبي: شريط رموز رفيع ثابت بلا زر إظهار/إخفاء، وفيه فقاعة عائمة باسم الصفحة
                         content.Width = 1350;
                         content.Height = 690;
                         tabs.SelectedIndex = 0;
-                        var applySidebar = main.GetType().GetMethod("ApplySidebar",
-                            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                        applySidebar.Invoke(main, new object[] { false, false });
-                        Capture(main, content, "home-collapsed");
-                        applySidebar.Invoke(main, new object[] { true, false });
-
-                        // كبسولة القائمة الجانبية: النقر عليها يطوي القائمة فعلاً (توصيل الزر بالدالة)
-                        var island = (System.Windows.Controls.Button)main.FindName("IslandButton");
-                        island.RaiseEvent(new System.Windows.RoutedEventArgs(
-                            System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-                        var openField = main.GetType().GetField("_sidebarOpen",
-                            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                        Assert.False((bool)openField.GetValue(main));
-                        applySidebar.Invoke(main, new object[] { true, false });
+                        var sidebar = (System.Windows.Controls.Border)main.FindName("SideBar");
+                        Assert.Equal(62, (int)sidebar.Width);
+                        Assert.Null(main.FindName("IslandButton"));
+                        var bubble = (System.Windows.Controls.Border)main.FindName("NavBubble");
+                        Assert.NotNull(bubble);
+                        bubble.Visibility = System.Windows.Visibility.Visible;
+                        ((System.Windows.Controls.TextBlock)main.FindName("NavBubbleText")).Text = "الجلوس واللجان";
+                        System.Windows.Controls.Canvas.SetLeft(bubble, 74);
+                        System.Windows.Controls.Canvas.SetTop(bubble, 210);
+                        Capture(main, content, "nav-bubble");
+                        bubble.Visibility = System.Windows.Visibility.Collapsed;
 
                         // السلوك: البحث بلا همزة، ثم تعديل درجة وحفظها بزر الحفظ
                         tabs.SelectedIndex = 2;
