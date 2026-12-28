@@ -14,3 +14,6 @@ android/.idea/
 *.apk
 *.aab
 *.keystore
+
+# سجل مؤقت يُكتب عند فشل البناء فقط (يُرفع يدوياً من الـ workflow)
+.ci/last-run.log

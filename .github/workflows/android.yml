@@ -111,7 +111,8 @@ jobs:
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add .ci/apk-info.txt
+          git rm -q --ignore-unmatch .ci/last-run.log || true
+          git add -A .ci
           git diff --cached --quiet || (git commit -m "تقرير فحص APK [skip ci]" && git push)
 
       - name: Fail job if tests failed
