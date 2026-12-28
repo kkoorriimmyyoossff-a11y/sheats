@@ -35,17 +35,20 @@ namespace Kontrol.Core
                 page.Margin(margin);
                 page.ContentFromRightToLeft();
                 page.DefaultTextStyle(t => t.FontFamily(Font).FontSize(10));
-                page.Header().PaddingBottom(8).BorderBottom(2).BorderColor(Primary).PaddingBottom(6).Row(row =>
+                page.Header().PaddingBottom(6).BorderBottom(2).BorderColor(Primary).Column(head =>
                 {
-                    row.RelativeItem(2.2f).AlignRight().AlignMiddle().Column(c =>
+                    // السطر الأول: المحافظة والمديرية يميناً، والعام الدراسي يساراً — كل سطر بعرض الصفحة فلا يلتف النص
+                    head.Item().Row(row =>
                     {
-                        c.Item().Text("محافظة " + school.Governorate).FontSize(9);
-                        c.Item().Text("مديرية التربية والتعليم " + school.Directorate).FontSize(9);
-                        c.Item().Text("إدارة " + school.Administration).FontSize(9);
-                        c.Item().Text("مدرسة " + school.School).FontSize(9).Bold();
+                        row.RelativeItem().AlignRight().Text("محافظة " + school.Governorate + "  —  مديرية التربية والتعليم " + school.Directorate).FontSize(9);
+                        row.ConstantItem(115).AlignLeft().Text("العام الدراسي " + school.Year).FontSize(9);
                     });
-                    row.RelativeItem(2.6f).AlignCenter().AlignMiddle().Text(title).FontSize(14).Bold().FontColor(Primary);
-                    row.RelativeItem(1.2f).AlignLeft().AlignMiddle().Text("العام الدراسي " + school.Year).FontSize(9);
+                    head.Item().AlignCenter().PaddingVertical(2).Text(title).FontSize(14).Bold().FontColor(Primary);
+                    head.Item().Row(row =>
+                    {
+                        row.RelativeItem().AlignRight().Text("إدارة " + school.Administration + "  —  مدرسة " + school.School).FontSize(9).Bold();
+                        row.ConstantItem(115);
+                    });
                 });
                 page.Content().Column(content);
                 page.Footer().BorderTop(1).BorderColor(Primary).PaddingTop(4).Row(row =>
