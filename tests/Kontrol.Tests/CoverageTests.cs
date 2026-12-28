@@ -432,26 +432,58 @@ namespace Kontrol.Tests
         }
 
         [Fact]
-        public void ObserverDistributionPairsAndShortage()
+        public void ObserverAssignmentIsManualPerCommittee()
         {
-            var names = new[] { "أحمد", "محمد", "علي", "سارة", "منى" };
-            var plan = ObserverPlanner.Distribute(names, 2, seed: 7);
-            Assert.True(plan.Count == 2);
-            Assert.All(plan.Values, pair => Assert.Equal(2, pair.Length));
-            Assert.True(plan.Values.SelectMany(p => p).Distinct().Count() == 4);
-            // كل ضغطة خلط جديد: بذور مختلفة تعطي توزيعات مختلفة غالباً
-            var again = ObserverPlanner.Distribute(names, 2, seed: 99);
-            Assert.True(plan[1][0] != again[1][0] || plan[2][0] != again[2][0]);
-            // نقص: لجنة أخيرة بملاحظ واحد وحده
-            var shortPlan = ObserverPlanner.Distribute(names, 3, seed: 3);
-            Assert.True(shortPlan[3].Length == 1);
-            Assert.Equal(new[] { 3 }, ObserverPlanner.ShortCommittees(shortPlan));
             using (var db = Setup(out _))
             {
-                db.SetObserverAssignment(shortPlan);
+                db.SetCommitteeObservers(1, new[] { "أحمد", "محمد" });
+                db.SetCommitteeObservers(2, new[] { "علي", " " });
                 var saved = db.ObserverAssignment();
-                Assert.Equal(shortPlan[1], saved[1]);
-                Assert.True(saved[3].Length == 1);
+                Assert.Equal(new[] { "أحمد", "محمد" }, saved[1]);
+                Assert.Equal(new[] { "علي" }, saved[2]);
+
+                // الحفظ التلقائي عند إفراغ خانة يحذف الاسم فقط، ولا يمس اللجان الأخرى
+                db.SetCommitteeObservers(1, new[] { "أحمد", "" });
+                Assert.Equal(new[] { "أحمد" }, db.ObserverAssignment()[1]);
+
+                // مسح لجنة كاملة
+                db.SetCommitteeObservers(2, new string[0]);
+                Assert.False(db.ObserverAssignment().ContainsKey(2));
+
+                db.ClearObserverAssignment();
+                Assert.Empty(db.ObserverAssignment());
+            }
+        }
+
+        [Fact]
+        public void ExportFileHasStudentsAndObserversSheets()
+        {
+            using (var db = Setup(out _))
+            {
+                db.SetCommitteeObservers(1, new[] { "أحمد", "محمد" });
+                var students = new DataTable();
+                foreach (var c in new[] { "رقم الجلوس", "الاسم", "اللجنة" }) students.Columns.Add(c);
+                students.Rows.Add("1001", "تلميذ أول", "1");
+                var observers = new DataTable();
+                foreach (var c in new[] { "اللجنة", "الملاحظ الأول", "الملاحظ الثاني" }) observers.Columns.Add(c);
+                observers.Rows.Add("1", "أحمد", "محمد");
+
+                var path = Path.Combine(Path.GetTempPath(), "kontrol-export-" + Guid.NewGuid().ToString("N") + ".xlsx");
+                try
+                {
+                    ExcelIO.WriteTables(new[]
+                    {
+                        new ExcelIO.ExportSheet { Name = "البيانات", Title = "تلاميذ الصف الأول", Table = students },
+                        new ExcelIO.ExportSheet { Name = "الملاحظون", Title = "ملاحظو اللجان", Table = observers }
+                    }, path);
+                    using (var book = new ClosedXML.Excel.XLWorkbook(path))
+                    {
+                        Assert.Equal(2, book.Worksheets.Count);
+                        Assert.Equal("تلميذ أول", book.Worksheet("البيانات").Cell(4, 2).GetString());
+                        Assert.Equal("أحمد", book.Worksheet("الملاحظون").Cell(4, 2).GetString());
+                    }
+                }
+                finally { if (File.Exists(path)) File.Delete(path); }
             }
         }
 

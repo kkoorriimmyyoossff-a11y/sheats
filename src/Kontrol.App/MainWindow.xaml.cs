@@ -82,12 +82,10 @@ namespace Kontrol.App
             Fill(ResultPeriod, new[] { "الفصل الأول", "الفصل الثاني", "الدور الثاني" });
             Fill(ReportsPeriod, new[] { "الفصل الأول", "الفصل الثاني", "الدور الثاني" });
             Fill(SecretCodeModeBox, new[] { "تصاعدي", "معكوس", "بصفر بادئ" });
-            DistributionGrade.SelectionChanged += (s, e) =>
-            {
-                if (_loadingDistribution || DistributionGrade.SelectedIndex < 0) return;
-                _distributionGrade = _distributionGrades[DistributionGrade.SelectedIndex];
-                RenderDistribution();
-            };
+            CommitteeList.SelectionChanged += OnCommitteeSelected;
+            _observerSaveTimer.Interval = TimeSpan.FromMilliseconds(600);
+            _observerSaveTimer.Tick += (s, e) => SaveObserversNow();
+            Closed += (s, e) => SaveObserversNow();
             FillSubjects();
             _loading = false;
 
@@ -242,12 +240,33 @@ namespace Kontrol.App
             Click(ExportStudents, () =>
             {
                 var grade = Grade;
+                var observers = _db.ObserverAssignment();
                 var table = new DataTable();
-                foreach (var c in new[] { "رقم الجلوس", "الاسم", "الفصل", "النوع", "الديانة", "حالة القيد", "الرقم القومي", "الكود", "اللجنة" })
+                foreach (var c in new[] { "رقم الجلوس", "الاسم", "الصف", "الفصل", "النوع", "الديانة", "حالة القيد", "الرقم القومي", "الكود", "اللجنة", "الملاحظ الأول", "الملاحظ الثاني" })
                     table.Columns.Add(c);
                 foreach (var s in _db.Students(grade))
-                    table.Rows.Add(s.SeatNumber, s.Name, s.Class, s.Gender, s.Religion, s.Status, s.NationalId, s.Code, s.Committee);
-                ExportExcel(table, "تلاميذ " + Grades.Name(grade));
+                {
+                    var pair = s.Committee > 0 && observers.ContainsKey(s.Committee) ? observers[s.Committee] : new string[0];
+                    table.Rows.Add(s.SeatNumber, s.Name, Grades.Name(grade), s.Class, s.Gender, s.Religion, s.Status, s.NationalId, s.Code, s.Committee,
+                        pair.ElementAtOrDefault(0) ?? "", pair.ElementAtOrDefault(1) ?? "");
+                }
+
+                // ورقة ثانية: ملاحظو اللجان (المكتوبون يدوياً) — يقرأها تطبيق الأندرويد
+                var sessions = _db.GradeSessions();
+                var committeesTable = new DataTable();
+                foreach (var c in new[] { "اللجنة", "الملاحظ الأول", "الملاحظ الثاني", "عدد التلاميذ", "الجلسة", "الصفوف" })
+                    committeesTable.Columns.Add(c);
+                var allStudents = Enumerable.Range(1, 6).ToDictionary(g => g, g => _db.Students(g));
+                foreach (var committee in CommitteeNumbers())
+                {
+                    var pair = observers.ContainsKey(committee) ? observers[committee] : new string[0];
+                    var gradesHere = allStudents.Keys.Where(g => allStudents[g].Any(st => st.Committee == committee)).OrderBy(g => g).ToList();
+                    var count = gradesHere.Sum(g => allStudents[g].Count(st => st.Committee == committee));
+                    committeesTable.Rows.Add(committee, pair.ElementAtOrDefault(0) ?? "", pair.ElementAtOrDefault(1) ?? "",
+                        count, gradesHere.Count > 0 ? sessions[gradesHere[0] - 1] : 1,
+                        string.Join(" + ", gradesHere.Select(Grades.Name)));
+                }
+                ExportExcel(table, "تلاميذ " + Grades.Name(grade), committeesTable);
             });
             StudentsGrid.RowEditEnding += (s, e) =>
             {
@@ -467,33 +486,17 @@ namespace Kontrol.App
             Click(PdfCommittees, PrintCommittees); Click(RepCommittees, PrintCommittees);
             Click(PdfSecondPack, PrintSecondPack); Click(RepSecondPack, PrintSecondPack);
 
-            Click(DistributeObservers, () =>
+            Click(ClearObservers, () =>
             {
-                var committees = Enumerable.Range(1, 6).SelectMany(g => _db.Students(g))
-                    .Where(st => st.Committee > 0).Select(st => st.Committee)
-                    .Distinct().OrderBy(c => c).ToList();
-                if (committees.Count == 0)
-                { Ui.Error("لا يوجد توزيع لجان بعد — نفّذ توزيع اللجان أولاً من زر «إعدادات اللجان وتوزيعها»"); return; }
-                var names = _db.School.ObserverList();
-                if (names.Count == 0)
-                { Ui.Error("لا توجد أسماء ملاحظين — أضف الملاحظين من «الإعدادات» (قائمة الملاحظين، كل اسم في سطر) ثم احفظ بيانات المدرسة"); return; }
-                var planned = ObserverPlanner.Distribute(names, committees.Count);
-                _pendingObservers = committees.Select((c, i) => new { Committee = c, Pair = planned[i + 1] })
-                    .ToDictionary(x => x.Committee, x => x.Pair);
-                RenderObservers(_pendingObservers, false);
-                var shortOnes = ObserverPlanner.ShortCommittees(_pendingObservers);
-                if (shortOnes.Count > 0)
-                    Ui.Info("تنبيه: عدد الملاحظين (" + names.Count + ") لا يكفي لملاحظين اثنين لكل لجنة (" + committees.Count + " لجنة تحتاج " + committees.Count * 2 + " ملاحظاً). "
-                        + "وُزّع بالمتاح، وستبقى اللجان التالية بملاحظ واحد وحده لحين حل الموضوع بين المعلمين: "
-                        + string.Join("، ", shortOnes.Select(c => "لجنة " + c)) + ".");
-            });
-            Click(ApplyObservers, () =>
-            {
-                if (_pendingObservers == null)
-                { Ui.Info("اضغط «توزيع الملاحظين» أولاً لتوليد توزيع جديد، ثم «طبق» لحفظه"); return; }
-                _db.SetObserverAssignment(_pendingObservers);
-                RenderObservers(_pendingObservers, true);
-                Notify("تم حفظ توزيع الملاحظين — سيظهر في سجلات «توزيع الملاحظة» و«الغياب اليومي» و«استمارة الغياب» عند «طباعة بالبيانات»");
+                if (_db.ObserverAssignment().Count == 0) { Ui.Info("لا توجد أسماء ملاحظين محفوظة"); return; }
+                if (!Ui.Confirm("سيتم مسح كل أسماء الملاحظين من جميع اللجان. متابعة؟")) return;
+                _db.ClearObserverAssignment();
+                _observersDraft.Clear();
+                _observersDirty = false;
+                RenderCommitteeList();
+                RenderCommitteeDetails();
+                UpdateObserversProgress();
+                Notify("تم مسح أسماء الملاحظين — اكتبهم يدوياً من تفاصيل كل لجنة");
             });
 
             Click(Backup, () =>
@@ -738,11 +741,11 @@ namespace Kontrol.App
         }
 
         private List<ResultRow> _lastResults = new List<ResultRow>();
-        private readonly List<int> _distributionGrades = new List<int>();
-        private int _distributionGrade;
-        private Dictionary<int, string[]> _pendingObservers;
-
-        private bool _loadingDistribution;
+        private readonly System.Windows.Threading.DispatcherTimer _observerSaveTimer = new System.Windows.Threading.DispatcherTimer();
+        private Dictionary<int, string[]> _observersDraft = new Dictionary<int, string[]>();
+        private int _selectedCommittee;
+        private bool _observersDirty;
+        private bool _suppressCommitteeSelection;
 
         /// <summary>الصفوف المحددة في جدول النتائج (تُستخدم لاستخراج الشهادات للتلاميذ المحددين فقط).</summary>
         private List<ResultRow> SelectedResultRows()
@@ -1012,11 +1015,14 @@ namespace Kontrol.App
             Ui.Open(path);
         }
 
-        private static void ExportExcel(DataTable table, string title)
+        private static void ExportExcel(DataTable table, string title, DataTable extraSheet = null)
         {
             var path = Ui.SavePath(title + ".xlsx", ExcelFilter);
             if (path == null) return;
-            ExcelIO.WriteTable(table, title, path);
+            var sheets = new List<ExcelIO.ExportSheet> { new ExcelIO.ExportSheet { Name = "البيانات", Title = title, Table = table } };
+            if (extraSheet != null)
+                sheets.Add(new ExcelIO.ExportSheet { Name = "الملاحظون", Title = "ملاحظو اللجان (يدوي) — " + title, Table = extraSheet });
+            ExcelIO.WriteTables(sheets, path);
             Ui.Open(path);
         }
 
@@ -1028,111 +1034,219 @@ namespace Kontrol.App
             return list;
         }
 
+        // ---------- اللجان: قائمة على اليمين + تفاصيل اللجنة المختارة (ملاحظون يدويون) ----------
+
+        /// <summary>أرقام اللجان الموجودة فعلاً في التوزيع.</summary>
+        private List<int> CommitteeNumbers() =>
+            Enumerable.Range(1, 6).SelectMany(g => _db.Students(g))
+                .Where(st => st.Committee > 0).Select(st => st.Committee).Distinct().OrderBy(c => c).ToList();
+
         private void LoadSeatsTab()
         {
-            LoadDistributionDisplay();
-            if (_pendingObservers != null) RenderObservers(_pendingObservers, false);
-            else
-            {
-                var saved = _db.ObserverAssignment();
-                if (saved.Count > 0) RenderObservers(saved, true);
-            }
+            SaveObserversNow();
+            _observersDraft = _db.ObserverAssignment();
+            RenderCommitteeList();
+            RenderCommitteeDetails();
+            UpdateObserversProgress();
         }
 
-        /// <summary>عرض من توزّع فين: كل لجنة وملاحظاها (المقترح قبل الحفظ أو المحفوظ).</summary>
-        private void RenderObservers(IReadOnlyDictionary<int, string[]> assignment, bool saved)
+        private void OnCommitteeSelected(object sender, SelectionChangedEventArgs e)
         {
-            if (assignment == null || assignment.Count == 0) { ObserversSummary.Text = ""; return; }
-            var lines = assignment.OrderBy(kv => kv.Key).Select(kv =>
-                "لجنة " + kv.Key + ": " + (kv.Value == null || kv.Value.Length == 0 ? "— بلا ملاحظ —" : string.Join(" - ", kv.Value)));
-            ObserversSummary.Text = (saved ? "توزيع الملاحظين المحفوظ (يظهر في سجلات الطباعة بالبيانات):\n"
-                : "توزيع مقترح جديد (لم يُحفظ بعد — اضغط «طبق» لحفظه):\n") + string.Join("\n", lines);
+            if (_suppressCommitteeSelection) return;
+            if (!(CommitteeList.SelectedItem is ListBoxItem item)) return;
+            if (!(item.Tag is int committee) || committee == _selectedCommittee) return;
+            SaveObserversNow();
+            _selectedCommittee = committee;
+            RenderCommitteeDetails();
         }
 
-        private static string SessionWord(int session) =>
-            new[] { "", "الجلسة الأولى", "الجلسة الثانية", "الجلسة الثالثة", "الجلسة الرابعة", "الجلسة الخامسة", "الجلسة السادسة" }[(session < 1 ? 1 : session > 6 ? 6 : session)];
-
-        private void LoadDistributionDisplay()
+        private static string ObserverPairText(IReadOnlyDictionary<int, string[]> map, int committee)
         {
-            var byGrade = Enumerable.Range(1, 6).ToDictionary(g => g, g => _db.Students(g));
-            _distributionGrades.Clear();
-            _distributionGrades.AddRange(byGrade.Keys.Where(g => byGrade[g].Any(s => s.Committee > 0)).OrderBy(g => g));
-            _loadingDistribution = true;
-            DistributionGrade.ItemsSource = _distributionGrades.Select(Grades.Name).ToList();
-            DistributionGrade.SelectedIndex = _distributionGrades.Contains(_distributionGrade) ? _distributionGrades.IndexOf(_distributionGrade)
-                : _distributionGrades.Contains(Grade) ? _distributionGrades.IndexOf(Grade)
-                : _distributionGrades.Count > 0 ? 0 : -1;
-            if (DistributionGrade.SelectedIndex >= 0) _distributionGrade = _distributionGrades[DistributionGrade.SelectedIndex];
-            _loadingDistribution = false;
-            RenderDistribution();
+            if (map == null || !map.TryGetValue(committee, out var names) || names == null) return "";
+            return string.Join(" - ", names.Where(n => !string.IsNullOrWhiteSpace(n)));
         }
 
-        private void RenderDistribution()
+        private void UpdateObserversProgress()
         {
-            DistributionPanel.Children.Clear();
-            var byGrade = Enumerable.Range(1, 6).ToDictionary(g => g, g => _db.Students(g));
-            var committees = _distributionGrade == 0 ? new List<int>()
-                : byGrade[_distributionGrade].Where(s => s.Committee > 0).Select(s => s.Committee).Distinct().OrderBy(c => c).ToList();
+            var committees = CommitteeNumbers();
+            if (committees.Count == 0) { ObserversProgress.Text = "لا يوجد توزيع لجان بعد"; return; }
+            var complete = committees.Count(c => _observersDraft.ContainsKey(c) &&
+                _observersDraft[c].Count(n => !string.IsNullOrWhiteSpace(n)) >= 2);
+            var started = committees.Count(c => _observersDraft.ContainsKey(c) &&
+                _observersDraft[c].Any(n => !string.IsNullOrWhiteSpace(n)));
+            ObserversProgress.Text = $"الملاحظون: {complete} لجنة مكتملة من {committees.Count} — بدأ التسجيل في {started}";
+        }
+
+        private void RenderCommitteeList()
+        {
+            var committees = CommitteeNumbers();
+            var counts = Enumerable.Range(1, 6).SelectMany(g => _db.Students(g))
+                .Where(st => st.Committee > 0).GroupBy(st => st.Committee)
+                .ToDictionary(grp => grp.Key, grp => grp.Count());
+            _suppressCommitteeSelection = true;
+            CommitteeList.Items.Clear();
             if (committees.Count == 0)
             {
-                DistributionPanel.Children.Add(new TextBlock
+                CommitteesHint.Text = "لا يوجد توزيع لجان بعد — اضبط الجلسات وعدد اللجان والأدراج ونفّذ التوزيع من زر «إعدادات اللجان وتوزيعها».";
+                _suppressCommitteeSelection = false;
+                return;
+            }
+            CommitteesHint.Text = $"{committees.Count} لجنة — اضغط على اللجنة لعرض طلابها وكتابة ملاحظيها.";
+            foreach (var committee in committees)
+                CommitteeList.Items.Add(new ListBoxItem { Content = CommitteeListItem(committee, counts.ContainsKey(committee) ? counts[committee] : 0), Tag = committee });
+            var items = CommitteeList.Items.Cast<ListBoxItem>().ToList();
+            var target = items.FirstOrDefault(i => (int)i.Tag == _selectedCommittee) ?? items.FirstOrDefault();
+            if (target != null)
+            {
+                _selectedCommittee = (int)target.Tag;
+                CommitteeList.SelectedItem = target;
+            }
+            _suppressCommitteeSelection = false;
+        }
+
+        private StackPanel CommitteeListItem(int committee, int studentsCount)
+        {
+            var names = _observersDraft.ContainsKey(committee) ? _observersDraft[committee] : new string[0];
+            var filled = names.Count(n => !string.IsNullOrWhiteSpace(n));
+            var pair = ObserverPairText(_observersDraft, committee);
+            var panel = new StackPanel { Margin = new Thickness(2) };
+            panel.Children.Add(new TextBlock { Text = $"لجنة {committee}", FontWeight = FontWeights.Bold, FontSize = 13 });
+            panel.Children.Add(new TextBlock
+            {
+                Text = $"{studentsCount} تلميذ — " + (filled >= 2 ? "ملاحظان ✓" : filled == 1 ? "ملاحظ واحد" : "بلا ملاحظين"),
+                FontSize = 11,
+                Foreground = filled >= 2 ? (Brush)FindResource("Muted") : Brushes.OrangeRed
+            });
+            panel.Children.Add(new TextBlock
+            {
+                Text = pair == "" ? "لم تُكتب أسماء" : pair,
+                FontSize = 11,
+                Foreground = (Brush)FindResource("Muted"),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            return panel;
+        }
+
+        private void UpdateCommitteeListItem(int committee)
+        {
+            var count = Enumerable.Range(1, 6).Sum(g => _db.Students(g).Count(st => st.Committee == committee));
+            foreach (var item in CommitteeList.Items.Cast<ListBoxItem>())
+                if (item.Tag is int number && number == committee)
                 {
-                    Text = _distributionGrades.Count == 0
-                        ? "لا يوجد توزيع لجان بعد — افتح زر «إعدادات اللجان وتوزيعها» لضبط الجلسات وعدد اللجان والأدراج ثم نفّذ التوزيع."
-                        : "لا توجد لجان لهذا الصف بعد — نفّذ التوزيع من زر «إعدادات اللجان وتوزيعها».",
-                    Margin = new Thickness(6),
-                    Foreground = (Brush)FindResource("Muted"),
-                    TextWrapping = TextWrapping.Wrap
+                    item.Content = CommitteeListItem(committee, count);
+                    break;
+                }
+        }
+
+        /// <summary>حفظ كل الأسماء المكتوبة (تلقائي بعد توقف الكتابة وعند مغادرة اللجنة).</summary>
+        private void SaveObserversNow()
+        {
+            if (!_observersDirty) return;
+            _observerSaveTimer.Stop();
+            var compact = new Dictionary<int, string[]>();
+            foreach (var pair in _observersDraft)
+            {
+                var clean = (pair.Value ?? new string[0])
+                    .Select(n => (n ?? "").Trim()).Where(n => n != "").Take(2).ToArray();
+                if (clean.Length > 0) compact[pair.Key] = clean;
+            }
+            _db.SetObserverAssignment(compact);
+            _observersDirty = false;
+            UpdateCommitteeListItem(_selectedCommittee);
+            UpdateObserversProgress();
+        }
+
+        private void SetObserverSlot(int committee, int slot, string value)
+        {
+            var names = _observersDraft.ContainsKey(committee) ? _observersDraft[committee].ToList() : new List<string>();
+            while (names.Count <= slot) names.Add("");
+            names[slot] = (value ?? "").Trim();
+            _observersDraft[committee] = names.ToArray();
+            _observersDirty = true;
+            _observerSaveTimer.Stop();
+            _observerSaveTimer.Start();
+        }
+
+        /// <summary>تفاصيل اللجنة المختارة: المعلومات + الملاحظان اليدويان + جدول الطلاب.</summary>
+        private void RenderCommitteeDetails()
+        {
+            CommitteeDetails.Children.Clear();
+            var committees = CommitteeNumbers();
+            if (committees.Count == 0)
+            {
+                CommitteeDetails.Children.Add(new TextBlock
+                {
+                    Text = "وزّع اللجان أولاً من زر «إعدادات اللجان وتوزيعها»، بعدها تظهر كل لجنة هنا بطلابها وملاحظيها.",
+                    Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(6)
                 });
                 return;
             }
+            if (!committees.Contains(_selectedCommittee)) _selectedCommittee = committees[0];
+            var committee = _selectedCommittee;
+
             var sessions = _db.GradeSessions();
-            var severalSessions = byGrade.Keys.Where(g => byGrade[g].Any(s => s.Committee > 0)).Select(g => sessions[g - 1]).Distinct().Count() > 1;
-            foreach (var committee in committees)
+            var desks = _db.CommitteesDesks();
+            var byGrade = Enumerable.Range(1, 6).ToDictionary(g => g, g => _db.Students(g));
+            var gradesHere = byGrade.Keys.Where(g => byGrade[g].Any(st => st.Committee == committee)).OrderBy(g => g).ToList();
+            var members = gradesHere
+                .SelectMany(g => byGrade[g].Where(st => st.Committee == committee).Select(st => new { Student = st, Grade = g }))
+                .OrderBy(x => x.Student.SeatNumber).ThenBy(x => x.Student.Name).ToList();
+            var desksCount = committee - 1 >= 0 && committee - 1 < desks.Count ? desks[committee - 1] : 0;
+
+            CommitteeDetails.Children.Add(new TextBlock { Text = $"لجنة رقم {committee}", FontSize = 17, FontWeight = FontWeights.Bold });
+            var session = gradesHere.Count > 0 ? sessions[gradesHere[0] - 1] : 1;
+            CommitteeDetails.Children.Add(new TextBlock
             {
-                var gradesHere = byGrade.Keys.Where(g => byGrade[g].Any(s => s.Committee == committee)).OrderBy(g => g).ToList();
-                // الصف المختار من القائمة المنسدلة أولاً (يميناً) ثم باقي صفوف اللجنة مرتبة
-                gradesHere = gradesHere.OrderBy(g => g == _distributionGrade ? 0 : 1).ThenBy(g => g).ToList();
-                var card = new Border { Style = (Style)FindResource("Card"), Padding = new Thickness(12), Margin = new Thickness(0, 0, 0, 12) };
-                var stack = new StackPanel();
-                card.Child = stack;
-                stack.Children.Add(new TextBlock
-                {
-                    Text = $"لجنة رقم {committee}" + (severalSessions ? $" — {SessionWord(sessions[gradesHere[0] - 1])}" : "") +
-                           $"   ({gradesHere.Sum(g => byGrade[g].Count(s => s.Committee == committee))} تلميذ)",
-                    FontSize = 15, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 0, 10)
-                });
-                for (var gi = 0; gi < gradesHere.Count; gi += 2)
-                {
-                    var rowGrades = gradesHere.Skip(gi).Take(2).ToList();
-                    var grid = new Grid { Margin = new Thickness(0, 0, 0, gi + 2 < gradesHere.Count ? 14 : 0) };
-                    for (var i = 0; i < rowGrades.Count; i++)
-                        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                    if (rowGrades.Count == 1) grid.ColumnDefinitions[0].Width = new GridLength(580);
-                    stack.Children.Add(grid);
-                    for (var i = 0; i < rowGrades.Count; i++)
-                    {
-                        var g = rowGrades[i];
-                        var side = new StackPanel { Margin = new Thickness(i == 0 ? 0 : 14, 0, 0, 0) };
-                        Grid.SetColumn(side, i);
-                        var members = byGrade[g].Where(s => s.Committee == committee).ToList(); // بترتيب الفرز المحفوظ
-                        side.Children.Add(new TextBlock { Text = $"{Grades.Name(g)} ({members.Count} تلميذ)", FontWeight = FontWeights.Bold, FontSize = 13, Margin = new Thickness(0, 0, 0, 5) });
-                        var table = new DataTable();
-                        table.Columns.Add("seq").Caption = "م";
-                        table.Columns.Add("name").Caption = "الاسم";
-                        table.Columns.Add("seat").Caption = "رقم الجلوس";
-                        table.Columns.Add("religion").Caption = "الديانة";
-                        for (var r = 0; r < members.Count; r++)
-                            table.Rows.Add((r + 1).ToString(), members[r].Name, members[r].SeatNumber.ToString(), members[r].Religion);
-                        var dataGrid = new DataGrid { IsReadOnly = true, MaxHeight = 420, BorderThickness = new Thickness(0) };
-                        Show(dataGrid, table);
-                        side.Children.Add(dataGrid);
-                        grid.Children.Add(side);
-                    }
-                }
-                DistributionPanel.Children.Add(card);
+                Text = $"الجلسة: {SessionWord(session)}    •    الصفوف: {string.Join(" + ", gradesHere.Select(Grades.Name))}    •    الأدراج: {desksCount} (المقاعد {desksCount * 2})    •    التلاميذ: {members.Count}",
+                Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 10)
+            });
+
+            CommitteeDetails.Children.Add(InlineTitle("الملاحظون — ملاحظان لهذه اللجنة"));
+            var names = _observersDraft.ContainsKey(committee) ? _observersDraft[committee] : new string[0];
+            var teachers = _db.School.ObserverList();
+            var slots = new WrapPanel();
+            for (var slot = 0; slot < 2; slot++)
+            {
+                var index = slot;
+                var card = new StackPanel { Margin = new Thickness(0, 0, 14, 8), Width = 320 };
+                card.Children.Add(new TextBlock { Text = slot == 0 ? "الملاحظ الأول" : "الملاحظ الثاني", FontSize = 12, Margin = new Thickness(4, 0, 0, 2) });
+                var row = new StackPanel { Orientation = Orientation.Horizontal };
+                var text = new TextBox { Width = 190, Text = slot < names.Length ? names[slot] : "" };
+                text.TextChanged += (s, e) => SetObserverSlot(committee, index, text.Text);
+                row.Children.Add(text);
+                var pick = new ComboBox { Width = 120, Margin = new Thickness(6, 0, 0, 0), ItemsSource = teachers, ToolTip = "اختر من قائمة أسماء المعلمين المحفوظة" };
+                pick.SelectionChanged += (s, e) => { if (pick.SelectedItem is string picked) text.Text = picked; };
+                row.Children.Add(pick);
+                card.Children.Add(row);
+                slots.Children.Add(card);
             }
+            CommitteeDetails.Children.Add(slots);
+            CommitteeDetails.Children.Add(new TextBlock
+            {
+                Text = teachers.Count == 0
+                    ? "قائمة أسماء المعلمين في «الإعدادات» فاضية — اكتب الأسماء هنا مباشرة، أو أضف القائمة لتظهر كاقتراحات في القائمة المنسدلة."
+                    : "الحفظ تلقائي أثناء الكتابة. هذه الأسماء تظهر في سجلات «توزيع الملاحظة» و«الغياب اليومي» و«استمارة الغياب»، وتُصدَّر أيضاً في ملف Excel للأندرويد.",
+                Foreground = (Brush)FindResource("Muted"), FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10)
+            });
+
+            CommitteeDetails.Children.Add(InlineTitle($"طلاب اللجنة ({members.Count})"));
+            var table = new DataTable();
+            table.Columns.Add("seq").Caption = "م";
+            table.Columns.Add("name").Caption = "الاسم";
+            table.Columns.Add("seat").Caption = "رقم الجلوس";
+            table.Columns.Add("grade").Caption = "الصف";
+            table.Columns.Add("class").Caption = "الفصل";
+            table.Columns.Add("religion").Caption = "الديانة";
+            for (var i = 0; i < members.Count; i++)
+                table.Rows.Add((i + 1).ToString(), members[i].Student.Name, members[i].Student.SeatNumber.ToString(),
+                    Grades.Name(members[i].Grade), members[i].Student.Class, members[i].Student.Religion);
+            var grid = new DataGrid { IsReadOnly = true, MaxHeight = 460, BorderThickness = new Thickness(0) };
+            Show(grid, table);
+            CommitteeDetails.Children.Add(grid);
         }
+
+        private static TextBlock InlineTitle(string text) =>
+            new TextBlock { Text = text, FontSize = 13, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 6, 0, 4) };
 
         private void LoadAudit()
         {
@@ -1181,7 +1295,7 @@ namespace Kontrol.App
                 return box;
             }
             var controlMembers = ListField("أعضاء لجنة الكنترول (كل اسم في سطر)", school.ControlMembers);
-            var observers = ListField("الملاحظون (كل اسم في سطر) — يُوزَّعون من تاب «الجلوس واللجان»", school.Observers);
+            var observers = ListField("أسماء المعلمين (كل اسم في سطر) — تظهر كاقتراحات عند كتابة ملاحظي كل لجنة يدوياً", school.Observers);
             var floorSupervisors = ListField("مراقبو الأدوار (كل اسم في سطر)", school.FloorSupervisors);
             var days1 = Field("عدد أيام الدراسة - الترم الأول", school.SchoolDaysTerm1.ToString());
             var days2 = Field("عدد أيام الدراسة - الترم الثاني", school.SchoolDaysTerm2.ToString());

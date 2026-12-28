@@ -42,7 +42,14 @@ object ExcelImport {
         val seenSeat = HashSet<String>()
         val seenName = HashSet<String>()
 
+        val skippedSheets = ArrayList<String>()
         for (sheet in sheets) {
+            val hasNameColumn = sheet.rows.any { row -> row.any { classify(it) == Kind.NAME } }
+            if (!hasNameColumn) {
+                // زي ورقة «الملاحظون» في تصدير الكنترول — بيانات إضافية وليست أسماء تلاميذ
+                skippedSheets.add(sheet.name)
+                continue
+            }
             val parsed = parseSheet(sheet, fallbackGrade, warnings)
             if (parsed.isEmpty()) continue
             sheetNames.add(sheet.name)
@@ -68,7 +75,11 @@ object ExcelImport {
             warnings.add("لم يُعثر على عمود «رقم الجلوس» في الملف — تأكد أنك تستورد ملف تصدير التلاميذ من برنامج الكنترول.")
         }
         if (skippedDuplicates > 0) warnings.add("تم تجاهل $skippedDuplicates صفاً مكرراً.")
-        if (students.isEmpty()) warnings.add("لم يُعثر على أي اسم تلميذ داخل الملف.")
+        if (students.isEmpty()) {
+            warnings.add("لم يُعثر على أي اسم تلميذ داخل الملف.")
+            if (skippedSheets.isNotEmpty())
+                warnings.add("أوراق تم تجاهلها لأنها لا تحتوي عمود «الاسم»: " + skippedSheets.joinToString("، "))
+        }
 
         return Outcome(
             students = students,

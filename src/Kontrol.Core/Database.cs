@@ -368,6 +368,25 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
             Log("حفظ توزيع الملاحظين على اللجان");
         }
 
+        /// <summary>حفظ ملاحظي لجنة واحدة يدوياً (ملاحظان) مع الإبقاء على بقية اللجان.</summary>
+        public void SetCommitteeObservers(int committee, IEnumerable<string> names)
+        {
+            var map = ObserverAssignment();
+            var clean = (names ?? Enumerable.Empty<string>())
+                .Select(n => (n ?? "").Replace(";", " ").Replace("|", " ").Replace(":", " ").Trim())
+                .Where(n => n != "").ToList();
+            if (clean.Count == 0) map.Remove(committee);
+            else map[committee] = clean.ToArray();
+            SetObserverAssignment(map);
+        }
+
+        /// <summary>مسح كل أسماء الملاحظين.</summary>
+        public void ClearObserverAssignment()
+        {
+            SetObserverAssignment(new Dictionary<int, string[]>());
+            Log("مسح أسماء الملاحظين");
+        }
+
         /// <summary>توزيع الملاحظين المحفوظ على اللجان (رقم اللجنة ← الملاحظان).</summary>
         public Dictionary<int, string[]> ObserverAssignment()
         {

@@ -404,22 +404,30 @@
                                 <TextBlock Text="الكشوف تُبنى على توزيع اللجان والجلسات من زر الإعدادات أعلاه." Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0"/>
                             </StackPanel>
                             <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="12,8" Margin="0,0,0,10">
-                                <StackPanel>
-                                    <WrapPanel>
-                                        <Button x:Name="DistributeObservers" Content="توزيع الملاحظين" Style="{StaticResource AccentButton}"/>
-                                        <Button x:Name="ApplyObservers" Content="طبق" Style="{StaticResource PrimaryButton}"/>
-                                        <TextBlock Text="يوزّع ملاحظين اثنين على كل لجنة من قائمة الملاحظين في «الإعدادات» بعدد لجان التوزيع المنفَّذ فعلياً — كل ضغطة خلط جديد، و«طبق» يحفظ التوزيع لسجلات الطباعة بالبيانات." Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0" TextWrapping="Wrap"/>
-                                    </WrapPanel>
-                                    <TextBlock x:Name="ObserversSummary" Margin="0,6,0,0" TextWrapping="Wrap"/>
-                                </StackPanel>
+                                <WrapPanel>
+                                    <TextBlock x:Name="ObserversProgress" VerticalAlignment="Center" FontWeight="Bold" Margin="0,0,12,0"/>
+                                    <Button x:Name="ClearObservers" Content="مسح كل الملاحظين" Style="{StaticResource DangerButton}"/>
+                                    <TextBlock Text="الملاحظون يدويون: اختر اللجنة من القائمة على اليمين، واكتب ملاحظيها الاتنين بنفسك — الحفظ تلقائي." Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0" TextWrapping="Wrap"/>
+                                </WrapPanel>
                             </Border>
-                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10">
-                                <TextBlock Text="عرض لجان الصف:" VerticalAlignment="Center" Margin="0,0,8,0" FontWeight="Bold"/>
-                                <ComboBox x:Name="DistributionGrade" Width="240"/>
-                            </StackPanel>
-                            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <StackPanel x:Name="DistributionPanel"/>
-                            </ScrollViewer>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="320"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Style="{StaticResource Card}" Padding="10">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Top" Text="اللجان" FontSize="14" FontWeight="Bold" Margin="0,0,0,4"/>
+                                        <TextBlock x:Name="CommitteesHint" DockPanel.Dock="Top" Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                        <ListBox x:Name="CommitteeList" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                                    </DockPanel>
+                                </Border>
+                                <Border Grid.Column="1" Style="{StaticResource Card}" Padding="12" Margin="10,0,0,0">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                        <StackPanel x:Name="CommitteeDetails"/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Grid>
                         </DockPanel>
                     </TabItem>
 
