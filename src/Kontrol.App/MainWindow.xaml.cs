@@ -492,7 +492,7 @@ namespace Kontrol.App
                 Notify("تم توزيع الأرقام السرية");
             });
             void PrintLabels() => ExportPdf("أرقام الجلوس", Pdf.SeatLabels(_db.School, Grade, SeatedStudents()));
-            void PrintCallLists()
+            void PrintCallListPdf()
             {
                 var byGrade = Enumerable.Range(1, 6).ToDictionary(g => g, g => _db.Students(g));
                 var ungraded = Pdf.UngradedSeating(byGrade);
@@ -513,8 +513,8 @@ namespace Kontrol.App
                 ExportPdf($"الدور الثاني - أرقام وكشوف {Grades.Name(Grade)}", Pdf.SecondRoundPack(_db.School, Grade, rows, _db.School.SecondRoundSeatStart, size));
             }
             Click(RepLabels, PrintLabels);
-            Click(RepCommittees, PrintCallLists);
-            Click(PrintCallLists, PrintCallLists);
+            Click(RepCommittees, PrintCallListPdf);
+            Click(PrintCallLists, PrintCallListPdf);
             Click(RepSecondPack, PrintSecondPack);
 
             Click(Backup, () =>
