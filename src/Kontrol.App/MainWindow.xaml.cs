@@ -485,7 +485,6 @@ namespace Kontrol.App
             }
             Click(RepLabels, PrintLabels);
             Click(RepCommittees, PrintCallListPdf);
-            Click(PrintCallLists, PrintCallListPdf);
             Click(RepSecondPack, PrintSecondPack);
 
             Click(Backup, () =>
