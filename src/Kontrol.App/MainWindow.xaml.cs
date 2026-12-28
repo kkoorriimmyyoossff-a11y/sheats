@@ -1146,15 +1146,13 @@ namespace Kontrol.App
                 table.Rows.Add((i + 1).ToString(), members[i].Name, members[i].SeatNumber.ToString(),
                     members[i].Desk.ToString(), members[i].Class, members[i].Religion);
             var headerStyle = new Style(typeof(DataGridColumnHeader), (Style)FindResource(typeof(DataGridColumnHeader)));
-            headerStyle.Setters.Add(new Setter(Control.ForegroundProperty, Ui.Res("HeadInk", "#0E4757")));
-            headerStyle.Setters.Add(new Setter(Control.BackgroundProperty, Ui.Res("HeadBg", "#D7E3E7")));
-            headerStyle.Setters.Add(new Setter(Control.FontSizeProperty, 13.0));
-            headerStyle.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.Bold));
+            headerStyle.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 0.0));
+            headerStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(6, 5, 6, 5)));
+            headerStyle.Setters.Add(new Setter(Control.VerticalContentAlignmentProperty, VerticalAlignment.Center));
             var grid = new DataGrid
             {
-                IsReadOnly = true, MaxHeight = 460, BorderThickness = new Thickness(0), RowHeight = 36,
-                HeadersVisibility = DataGridHeadersVisibility.Column, ColumnHeaderHeight = 42,
-                ColumnHeaderStyle = headerStyle
+                IsReadOnly = true, MaxHeight = 460, BorderThickness = new Thickness(0),
+                ColumnHeaderHeight = 34, ColumnHeaderStyle = headerStyle
             };
             Show(grid, table);
             CommitteeDetails.Children.Add(grid);
@@ -1210,7 +1208,7 @@ namespace Kontrol.App
                 return box;
             }
             var controlMembers = ListField("أعضاء لجنة الكنترول (كل اسم في سطر)", school.ControlMembers);
-            var observers = ListField("أسماء المعلمين (كل اسم في سطر) — تظهر كاقتراحات عند كتابة ملاحظي كل لجنة يدوياً", school.Observers);
+            var observers = ListField("أسماء المعلمين (كل اسم في سطر) — تُستخدم في سجلات الكنترول", school.Observers);
             var floorSupervisors = ListField("مراقبو الأدوار (كل اسم في سطر)", school.FloorSupervisors);
             var days1 = Field("عدد أيام الدراسة - الترم الأول", school.SchoolDaysTerm1.ToString());
             var days2 = Field("عدد أيام الدراسة - الترم الثاني", school.SchoolDaysTerm2.ToString());
