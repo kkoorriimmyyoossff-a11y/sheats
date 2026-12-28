@@ -38,18 +38,19 @@ namespace Kontrol.Core
                 page.DefaultTextStyle(t => t.FontFamily(Font).FontSize(10));
                 page.Header().PaddingBottom(6).BorderBottom(2).BorderColor(Primary).Column(head =>
                 {
-                    // السطر الأول: المحافظة والمديرية يميناً، والعام الدراسي يساراً — كل سطر بعرض الصفحة فلا يلتف النص
+                    // الديباجة: المحافظة والمديرية يميناً والعام الدراسي يساراً، ثم الإدارة والمدرسة، ثم العنوان وسطاً —
+                    // كل سطر بعرض الصفحة حتى لا يلتف النص ويختل التنسيق
                     head.Item().Row(row =>
                     {
                         row.RelativeItem().AlignRight().Text("محافظة " + school.Governorate + "  —  مديرية التربية والتعليم " + school.Directorate).FontSize(9);
                         row.ConstantItem(115).AlignLeft().Text("العام الدراسي " + school.Year).FontSize(9);
                     });
-                    head.Item().AlignCenter().PaddingVertical(2).Text(title).FontSize(14).Bold().FontColor(Primary);
                     head.Item().Row(row =>
                     {
                         row.RelativeItem().AlignRight().Text("إدارة " + school.Administration + "  —  مدرسة " + school.School).FontSize(9).Bold();
                         row.ConstantItem(115);
                     });
+                    head.Item().AlignCenter().PaddingTop(3).PaddingBottom(2).Text(title).FontSize(14).Bold().FontColor(Primary);
                 });
                 page.Content().Column(content);
                 page.Footer().BorderTop(1).BorderColor(Primary).PaddingTop(4).Row(row =>
@@ -995,8 +996,8 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 table.ColumnsDefinition(d =>
                 {
                     d.RelativeColumn(0.4f);
-                    d.RelativeColumn(3.1f);
-                    d.RelativeColumn(0.9f);
+                    d.RelativeColumn(2.95f);
+                    d.RelativeColumn(1.05f);
                     d.RelativeColumn(0.75f);
                 });
                 table.Header(h =>
