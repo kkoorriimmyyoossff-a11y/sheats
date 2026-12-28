@@ -977,6 +977,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
         }
 
         /// <summary>حجم خط مناسب لأطول اسم في اللجنة (حتى لا يلتف الاسم على سطرين).</summary>
+        /// <summary>حجم الخط يتدرّج مع طول أطول اسم: كل ما الاسم يطول الخط يصغر ليبقى السطر واحداً.</summary>
         private static float CallListFontSize(IReadOnlyList<Student> members)
         {
             var longest = members.Count == 0 ? 0 : members.Max(s => (s.Name ?? "").Length);
