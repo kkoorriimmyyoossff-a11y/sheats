@@ -120,7 +120,11 @@ object ArabicText {
     fun isSectionTitle(raw: String?): Boolean {
         val t = normalize(raw)
         if (t.isEmpty() || t.length > 45) return false
-        val starts = listOf("منقول", "محول", "مستجد", "باق", "الطلاب", "طلبه", "التلاميذ", "اسماء", "بيانات", "كشف", "ادخال")
+        val starts = listOf(
+            "منقول", "محول", "مستجد", "باق",
+            "المنقول", "المحول", "المستجد", "الباق",
+            "الطلاب", "طلبه", "التلاميذ", "اسماء", "بيانات", "كشف", "ادخال"
+        )
         return starts.any { t.startsWith(it) }
     }
 }
