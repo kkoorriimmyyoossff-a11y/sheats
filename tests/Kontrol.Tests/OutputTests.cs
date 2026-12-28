@@ -103,6 +103,7 @@ namespace Kontrol.Tests
             }
         }
 
+        // صور الشاشات (ui-*.png) تُحدَّث أيضاً مع كل بناء يحمل [previews]
         [Fact]
         public void ScreensRender()
         {
