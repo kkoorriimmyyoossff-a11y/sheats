@@ -54,11 +54,15 @@ namespace Kontrol.Tests
                         }
                         else db.SetMark(s.Id, subject.Key, term, Components.Total, Mark.Of(random.Next(55, 101)));
             }
-            // الصفان الرابع والخامس في الجلسة الأولى معاً: لجان بجدولين جنباً إلى جنب
-            db.SaveGradeCommittees(4, new[] { 12, 12 });
-            db.AssignCommittees(4, 4001, new[] { 12, 12 });
-            db.SaveGradeCommittees(5, new[] { 12, 12 });
-            db.AssignCommittees(5, 5001, new[] { 12, 12 });
+            // تلاميذ الصف الثالث (بلا درجات) لاختبار كشوف المناداة بجدولين للصفّين معاً (الثالث + الرابع)
+            for (var i = 0; i < 8; i++)
+                db.Save(new Student { Grade = 3, Gender = i % 2 == 0 ? "ذكر" : "أنثى", Name = $"{first[i % 12]} {first[(i * 5 + 1) % 12]}", Class = "أ" });
+            // كل صف له لجانه المستقلة (تعبئة لجنة لجنة)
+            foreach (var grade in new[] { 3, 4, 5, 6 })
+            {
+                db.SaveGradeCommittees(grade, new[] { 6, 6 });
+                db.AssignCommittees(grade, grade * 1000 + 1, db.GradeCommittees(grade));
+            }
             return db;
         }
 
@@ -77,7 +81,7 @@ namespace Kontrol.Tests
                     ("sheet-mid", Pdf.ResultSheet(school, 4, Period.MidYear, rowsMid)),
                     ("certificate", Pdf.Certificates(school, 4, Period.Annual, rows.Take(2).ToList())),
                     ("seats", Pdf.SeatLabels(school, 4, students)),
-                    ("committees", Pdf.CommitteeCallLists(school, 4, db.Students(4))),
+                    ("committees", Pdf.CommitteeCallLists(school, Enumerable.Range(1, 6).ToDictionary(g => g, g => db.Students(g)))),
                     ("top", Pdf.TopTen(school, 4, Period.Annual, rows)),
                     ("second-round", Pdf.SecondRoundList(school, 4, Period.Annual, rows)),
                     ("statement", Pdf.SuccessStatement(school, 4, Period.Annual, rows.Take(2).ToList())),

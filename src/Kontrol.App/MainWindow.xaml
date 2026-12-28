@@ -398,36 +398,28 @@
                                 </StackPanel>
                             </Border>
                             <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10">
-                                <Button x:Name="PdfCommittees" Content="كشوف المناداة" Style="{StaticResource PrimaryButton}"/>
-                                <Button x:Name="PdfLabels" Content="أرقام الجلوس"/>
                                 <Button x:Name="PdfSecondPack" Content="الدور الثاني: أرقام وكشوف"/>
-                                <TextBlock Text="الكشوف تُبنى على توزيع لجان هذا الصف من زر الإعدادات أعلاه." Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                <TextBlock Text="كشوف المناداة وأرقام الجلوس تُطبع من تاب «الطباعة»." Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0"/>
                             </StackPanel>
                             <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="12,8" Margin="0,0,0,10">
                                 <WrapPanel>
                                     <TextBlock x:Name="ObserversProgress" VerticalAlignment="Center" FontWeight="Bold" Margin="0,0,12,0"/>
                                     <Button x:Name="ClearObservers" Content="مسح ملاحظي هذا الصف" Style="{StaticResource DangerButton}"/>
-                                    <TextBlock Text="كل صف له لجانه وملاحظوه: اختر اللجنة من القائمة على اليمين، واكتب ملاحظيها الاتنين بنفسك — الحفظ تلقائي." Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0" TextWrapping="Wrap"/>
+                                    <TextBlock Text="كل صف له لجانه وملاحظوه: اختر اللجنة من القائمة المنسدلة، واكتب ملاحظيها الاتنين بنفسك — الحفظ تلقائي." Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0" TextWrapping="Wrap"/>
                                 </WrapPanel>
                             </Border>
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="320"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <Border Grid.Column="0" Style="{StaticResource Card}" Padding="10">
-                                    <DockPanel>
-                                        <TextBlock DockPanel.Dock="Top" Text="لجان هذا الصف" FontSize="14" FontWeight="Bold" Margin="0,0,0,4"/>
-                                        <TextBlock x:Name="CommitteesHint" DockPanel.Dock="Top" Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                                        <ListBox x:Name="CommitteeList" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
-                                    </DockPanel>
-                                </Border>
-                                <Border Grid.Column="1" Style="{StaticResource Card}" Padding="12" Margin="10,0,0,0">
-                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                        <StackPanel x:Name="CommitteeDetails"/>
-                                    </ScrollViewer>
-                                </Border>
-                            </Grid>
+                            <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="12,8" Margin="0,0,0,10">
+                                <WrapPanel>
+                                    <TextBlock Text="اللجنة:" VerticalAlignment="Center" FontWeight="Bold" Margin="0,0,8,0"/>
+                                    <ComboBox x:Name="CommitteeCombo" Width="300" FontSize="13" VerticalContentAlignment="Center"/>
+                                    <TextBlock x:Name="CommitteesHint" Foreground="{DynamicResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap"/>
+                                </WrapPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}" Padding="12">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel x:Name="CommitteeDetails"/>
+                                </ScrollViewer>
+                            </Border>
                         </DockPanel>
                     </TabItem>
 

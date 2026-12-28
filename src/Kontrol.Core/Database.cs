@@ -453,8 +453,9 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
         }
 
         /// <summary>
-        /// حساب توزيع صف واحد قبل تنفيذه: عدد تلاميذ الصف على عدد لجانه بالتساوي،
-        /// وعدد الأدراج المطلوب في اللجنة، ومقارنته بالمُدخل. كل صف مستقل تماماً عن غيره.
+        /// حساب توزيع صف واحد قبل تنفيذه: تُملأ اللجان واحدة وراء الأخرى حتى آخر مقعد فيها
+        /// (عدد الأدراج × 2)، وآخر لجنة هي الوحيدة التي تكون ناقصة. ولو التلاميذ أكبر من السعة الكلية
+        /// يُقال كم مقعد/درج ناقص ولا يُوزَّع شيء.
         /// </summary>
         public SeatingPlan PlanSeating(int grade, int seatStart, IReadOnlyList<int> desksPerCommittee)
         {
@@ -470,19 +471,26 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
             if (students.Count == 0) { plan.Problems.Add($"لا يوجد تلاميذ في {Grades.Name(grade)}."); return plan; }
             if (seatStart < 1) { plan.Problems.Add("اكتب أول رقم جلوس للصف (أكبر من صفر)."); return plan; }
 
-            plan.PerCommittee = SeatingMath.EvenSplit(students.Count, desksPerCommittee.Count);
-            plan.NeededDesks = plan.PerCommittee.Max(c => (c + 1) / 2);
-            plan.ShortestCommittee = desksPerCommittee.Min();
-            for (var i = 0; i < plan.PerCommittee.Length; i++)
-                if (desksPerCommittee[i] * 2 < plan.PerCommittee[i])
-                    plan.Problems.Add($"لجنة {i + 1}: محتاجة {(plan.PerCommittee[i] + 1) / 2} درج والمتاح {desksPerCommittee[i]}");
+            var counts = new int[desksPerCommittee.Count];
+            var remaining = students.Count;
+            for (var i = 0; i < counts.Length; i++)
+            {
+                counts[i] = Math.Min(remaining, desksPerCommittee[i] * 2);
+                remaining -= counts[i];
+            }
+            plan.PerCommittee = counts;
+            plan.NeededDesks = students.Count / 2 + students.Count % 2; // إجمالي الأدراج المطلوبة
+            plan.Capacity = desksPerCommittee.Sum(d => d * 2);
+            if (remaining > 0)
+                plan.Problems.Add($"السعة الكلية للجان {plan.Capacity} مقعد وتلاميذ الصف {students.Count} — ناقص {remaining} مقعد " +
+                                  $"(يعني {remaining / 2 + remaining % 2} درج إضافي أو لجنة زيادة)");
             return plan;
         }
 
         /// <summary>
-        /// تنفيذ توزيع صف واحد على لجانه: التلاميذ يُقسَّمون بالتساوي على اللجان (أرقام الجلوس من
-        /// الرقم الذي يحدده المستخدم وتتدرج بترتيب اللجان)، والدرج الواحد لتلميذين. اللجان مستقلة لكل صف:
-        /// لجنة 1 في الصف الأول لا علاقة لها بلجنة 1 في الصف الثاني.
+        /// تنفيذ توزيع صف واحد على لجانه: تُملأ اللجان بالترتيب واحدة وراء الأخرى حتى آخر مقعد فيها
+        /// (عدد الأدراج × 2)، وآخر لجنة هي الناقصة. أرقام الجلوس من الرقم الذي يحدده المستخدم وتتدرج
+        /// بترتيب اللجان، والدرج الواحد لتلميذين. لجان كل صف مستقلة عن غيره.
         /// </summary>
         public SeatingPlan AssignCommittees(int grade, int seatStart, IReadOnlyList<int> desksPerCommittee)
         {
@@ -505,7 +513,7 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
                         Place(students[position], seatStart + position++, c + 1, k / 2 + 1);
                 }
             });
-            Log($"توزيع لجان {Grades.Name(grade)} من رقم جلوس {seatStart}: {students.Count} تلميذ على {plan.Committees} لجنة");
+            Log($"توزيع لجان {Grades.Name(grade)} من رقم جلوس {seatStart}: {students.Count} تلميذ على {plan.Committees} لجنة (تعبئة لجنة لجنة)");
             return plan;
         }
 

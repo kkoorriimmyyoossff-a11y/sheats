@@ -288,7 +288,7 @@ namespace Kontrol.Tests
         }
 
         [Fact]
-        public void GradeCommitteesAreEvenAndEachDeskTakesTwo()
+        public void CommitteesAreFilledOneByOneAndLastIsPartial()
         {
             using (var db = new Database(Path.Combine(Temp.Folder(), "k.db")))
             {
@@ -298,13 +298,13 @@ namespace Kontrol.Tests
 
                 var plan = db.AssignCommittees(1, 100, new[] { 2, 2 });
                 Assert.True(plan.Fits);
-                // 5 تلاميذ على لجنتين بالتساوي: 3 و2
-                Assert.Equal(new[] { 3, 2 }, plan.PerCommittee);
+                // تعبئة لجنة لجنة: اللجنة الأولى كاملة (4 مقاعد) والثانية ناقصة (تلميذ واحد)
+                Assert.Equal(new[] { 4, 1 }, plan.PerCommittee);
                 var all = db.Students(1);
-                Assert.Equal(new[] { 3, 2 }, new[] { 1, 2 }.Select(c => all.Count(x => x.Committee == c)).ToArray());
-                // أرقام الجلوس متسلسلة من 100 داخل الصف
+                Assert.Equal(new[] { 4, 1 }, new[] { 1, 2 }.Select(c => all.Count(x => x.Committee == c)).ToArray());
+                // أرقام الجلوس متسلسلة من 100
                 Assert.Equal(new[] { 100, 101, 102, 103, 104 }, all.Select(x => x.SeatNumber).OrderBy(n => n).ToArray());
-                // الدرج لا يزيد عن تلميذين، ولا يتجاوز عدد أدراج اللجنة
+                // الدرج لا يزيد عن تلميذين ولا يتجاوز أدراج اللجنة
                 foreach (var desk in all.GroupBy(x => (x.Committee, x.Desk)))
                     Assert.True(desk.Count() <= 2);
                 Assert.All(all, x => Assert.Equal(1, x.Grade));
@@ -321,20 +321,20 @@ namespace Kontrol.Tests
                     for (var i = 0; i < 4; i++)
                         db.Save(new Student { Grade = grade, Name = $"تلميذ {grade}-{i}", Religion = "مسلم", Status = "منقول" });
 
-                // الصف الأول: لجنتان، والثاني: ثلاث لجان — وكلٌّ له بدايته في أرقام الجلوس
-                db.SaveGradeCommittees(1, new[] { 3, 3 });
-                db.SaveGradeCommittees(2, new[] { 2, 2, 2 });
+                // الصف الأول: لجنتان (درج لكل لجنة) → تعبئة 2 ثم 2، والثاني: لجنة واحدة كبيرة
+                db.SaveGradeCommittees(1, new[] { 1, 1 });
+                db.SaveGradeCommittees(2, new[] { 4 });
                 db.SaveSeatStart(1, 1001);
                 db.SaveSeatStart(2, 2001);
                 db.AssignCommittees(1, 1001, db.GradeCommittees(1));
                 db.AssignCommittees(2, 2001, db.GradeCommittees(2));
 
                 Assert.Equal(new[] { 1, 2 }, db.Students(1).Select(x => x.Committee).Distinct().OrderBy(c => c).ToArray());
-                Assert.Equal(new[] { 1, 2, 3 }, db.Students(2).Select(x => x.Committee).Distinct().OrderBy(c => c).ToArray());
+                Assert.Equal(new[] { 1 }, db.Students(2).Select(x => x.Committee).Distinct().OrderBy(c => c).ToArray());
                 Assert.Equal(Enumerable.Range(1001, 4), db.Students(1).Select(x => x.SeatNumber).OrderBy(n => n));
                 Assert.Equal(Enumerable.Range(2001, 4), db.Students(2).Select(x => x.SeatNumber).OrderBy(n => n));
-                Assert.Equal(new[] { 3, 3 }, db.GradeCommittees(1));
-                Assert.Equal(new[] { 2, 2, 2 }, db.GradeCommittees(2));
+                Assert.Equal(new[] { 1, 1 }, db.GradeCommittees(1));
+                Assert.Equal(new[] { 4 }, db.GradeCommittees(2));
                 Assert.Equal(1001, db.SeatStart(1));
                 Assert.Equal(2001, db.SeatStart(2));
 
@@ -343,7 +343,7 @@ namespace Kontrol.Tests
                 Assert.All(db.Students(1), x => Assert.Equal(0, x.SeatNumber));
                 Assert.All(db.Students(2), x => Assert.True(x.SeatNumber > 0));
                 Assert.Empty(db.GradeCommittees(1));
-                Assert.Equal(new[] { 2, 2, 2 }, db.GradeCommittees(2));
+                Assert.Equal(new[] { 4 }, db.GradeCommittees(2));
             }
         }
 
@@ -356,16 +356,17 @@ namespace Kontrol.Tests
                 for (var i = 0; i < 5; i++)
                     db.Save(new Student { Grade = 1, Name = "تلميذ " + i, Religion = "مسلم", Status = "منقول" });
 
-                // 5 تلاميذ على 2 لجنة × 2 درج (سعة 8): يكفي
+                // 5 تلاميذ على 2 لجنة × 2 درج (سعة 8): اللجنة الأولى 4 والثانية 1
                 var ok = db.PlanSeating(1, 100, new[] { 2, 2 });
                 Assert.True(ok.Fits);
-                Assert.Equal(new[] { 3, 2 }, ok.PerCommittee);
-                Assert.Equal(2, ok.NeededDesks);
+                Assert.Equal(new[] { 4, 1 }, ok.PerCommittee);
+                Assert.Equal(8, ok.Capacity);
+                Assert.Equal(3, ok.NeededDesks);
                 Assert.Equal((100, 104), (ok.SeatFrom, ok.SeatTo));
-                // 5 تلاميذ على 2 لجنة × 1 درج (سعة 4): لا يكفي، ويُقال قبل التنفيذ بدون أي توزيع
+                // 5 تلاميذ على 2 لجنة × 1 درج (سعة 4): لا تكفي، ويُقال الناقص قبل التنفيذ بدون أي توزيع
                 var shortage = db.PlanSeating(1, 100, new[] { 1, 1 });
                 Assert.False(shortage.Fits);
-                Assert.Contains(shortage.Problems, x => x.Contains("لجنة 1") && x.Contains("درج"));
+                Assert.Contains(shortage.Problems, x => x.Contains("ناقص") && x.Contains("مقعد"));
                 Assert.All(db.Students(1), x => Assert.Equal(0, x.SeatNumber));
                 // بلا رقم بداية: يُرفض
                 Assert.False(db.PlanSeating(1, 0, new[] { 4, 4 }).Fits);

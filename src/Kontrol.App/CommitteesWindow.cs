@@ -89,7 +89,7 @@ namespace Kontrol.App
             root.Children.Add(seatRow);
             root.Children.Add(new TextBlock
             {
-                Text = "أرقام جلوس الصف تكمل بالتسلسل من هذا الرقم بترتيب اللجان (مثال: 1001 وطلاب اللجنة الأولى 17 ← تنتهي اللجنة الأولى عند 1017).",
+                Text = "التلاميذ يُملَؤون لجنة لجنة: لجنة 1 لآخر مقعد فيها ثم لجنة 2، وآخر لجنة هي الناقصة. وأرقام الجلوس تكمل بالتسلسل من هذا الرقم بترتيب اللجان.",
                 Foreground = (Brush)FindResource("Muted"), FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0)
             });
 
@@ -206,17 +206,18 @@ namespace Kontrol.App
                 }
                 var start = CurrentSeatStart();
                 var plan = _db.PlanSeating(_grade, start, desks);
-                var head = $"{Grades.Name(_grade)}: {plan.Students} تلميذ على {plan.Committees} لجنة = " +
-                           $"{string.Join("، ", plan.PerCommittee.Distinct().OrderByDescending(n => n).Select(n => n.ToString()))} لكل لجنة، " +
-                           $"محتاجة {plan.NeededDesks} درج في اللجنة (المتاح {plan.ShortestCommittee})";
+                var detail = string.Join("، ", plan.PerCommittee.Select((count, i) => $"لجنة {i + 1}: {count}"));
+                var head = $"{Grades.Name(_grade)}: {plan.Students} تلميذ على {plan.Committees} لجنة (تعبئة لجنة لجنة) — " +
+                           $"السعة {plan.Capacity} مقعد";
                 _planPanel.Children.Add(Line((plan.Fits ? "✔ " : "✖ ") + head, plan.Fits ? Brushes.SeaGreen : Brushes.OrangeRed));
+                _planPanel.Children.Add(Line("     " + detail, (Brush)FindResource("Muted")));
                 foreach (var problem in plan.Problems)
                     _planPanel.Children.Add(Line("     • " + problem, Brushes.OrangeRed));
                 if (plan.Fits)
                     _planPanel.Children.Add(Line($"     أرقام الجلوس: {plan.SeatFrom} – {plan.SeatTo}", (Brush)FindResource("Muted")));
                 _planPanel.Children.Add(Line(plan.Fits
-                    ? "النتيجة: الأدراج تكفي — اضغط «تنفيذ توزيع هذا الصف»."
-                    : "النتيجة: التوزيع غير ممكن كده — عدّل الأدراج أو عدد اللجان.", plan.Fits ? Brushes.SeaGreen : Brushes.OrangeRed));
+                    ? "النتيجة: السعة تكفي — اضغط «تنفيذ توزيع هذا الصف»."
+                    : "النتيجة: السعة لا تكفي — زوّد الأدراج أو اللجان.", plan.Fits ? Brushes.SeaGreen : Brushes.OrangeRed));
             }
             catch (Exception ex)
             {
@@ -245,8 +246,8 @@ namespace Kontrol.App
                          string.Join(Environment.NewLine, plan.Problems));
                 return;
             }
-            if (!Ui.Confirm($"سيُوزَّع {Grades.Name(_grade)}: {plan.Students} تلميذ على {plan.Committees} لجنة " +
-                            $"({string.Join("، ", plan.PerCommittee.Distinct().OrderByDescending(n => n).Select(n => n.ToString()))} لكل لجنة)، " +
+            if (!Ui.Confirm($"سيُوزَّع {Grades.Name(_grade)}: {plan.Students} تلميذ على {plan.Committees} لجنة بالترتيب (" +
+                            string.Join("، ", plan.PerCommittee.Select((count, i) => $"لجنة {i + 1}: {count}")) + ")، " +
                             $"وأرقام الجلوس من {plan.SeatFrom} إلى {plan.SeatTo}." + Environment.NewLine +
                             "لجان باقي الصفوف لن تتأثر. متابعة؟")) return;
             try

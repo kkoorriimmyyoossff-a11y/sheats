@@ -16,10 +16,10 @@ namespace Kontrol.Core
         public int Committees { get; set; }
         /// <summary>عدد تلاميذ كل لجنة بالترتيب (لجنة 1 ← لجنة ن).</summary>
         public int[] PerCommittee { get; set; } = new int[0];
-        /// <summary>أقصى عدد أدراج مطلوب في لجنة واحدة.</summary>
+        /// <summary>إجمالي الأدراج المطلوبة للصف (عدد المقاعد ÷ 2).</summary>
         public int NeededDesks { get; set; }
-        /// <summary>أقل عدد أدراج متاح بين اللجان (المُدخل في الشاشة).</summary>
-        public int ShortestCommittee { get; set; }
+        /// <summary>السعة الكلية لمقاعد اللجان (مجموع الأدراج × 2).</summary>
+        public int Capacity { get; set; }
         public List<string> Problems { get; } = new List<string>();
         public bool Fits => Problems.Count == 0;
         public int SeatFrom => SeatStart;

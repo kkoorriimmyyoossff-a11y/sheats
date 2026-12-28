@@ -82,7 +82,7 @@ namespace Kontrol.App
             Fill(ResultPeriod, new[] { "الفصل الأول", "الفصل الثاني", "الدور الثاني" });
             Fill(ReportsPeriod, new[] { "الفصل الأول", "الفصل الثاني", "الدور الثاني" });
             Fill(SecretCodeModeBox, new[] { "تصاعدي", "معكوس", "بصفر بادئ" });
-            CommitteeList.SelectionChanged += OnCommitteeSelected;
+            CommitteeCombo.SelectionChanged += OnCommitteeSelected;
             _observerSaveTimer.Interval = TimeSpan.FromMilliseconds(600);
             _observerSaveTimer.Tick += (s, e) => SaveObserversNow();
             Closed += (s, e) => SaveObserversNow();
@@ -469,8 +469,15 @@ namespace Kontrol.App
             void PrintLabels() => ExportPdf("أرقام الجلوس", Pdf.SeatLabels(_db.School, Grade, SeatedStudents()));
             void PrintCommittees()
             {
-                if (_db.Students(Grade).All(s => s.Committee == 0)) { Ui.Error($"وزّع لجان {Grades.Name(Grade)} أولاً من زر «إعدادات اللجان وتوزيعها»"); return; }
-                ExportPdf("كشوف المناداة - " + Grades.Name(Grade), Pdf.CommitteeCallLists(_db.School, Grade, _db.Students(Grade)));
+                var byGrade = Enumerable.Range(1, 6).ToDictionary(g => g, g => _db.Students(g));
+                var ungraded = Pdf.UngradedSeating(byGrade);
+                if (ungraded.Count > 0)
+                {
+                    Ui.Error("لازم توزّع لجان كل الصفوف الأول قبل طباعة الكشوف. لسه بدون توزيع: " +
+                             string.Join("، ", ungraded.Select(Grades.Name)));
+                    return;
+                }
+                ExportPdf("كشوف المناداة", Pdf.CommitteeCallLists(_db.School, byGrade));
             }
             void PrintSecondPack()
             {
@@ -480,8 +487,8 @@ namespace Kontrol.App
                 var size = desks.Count > 0 ? desks[0] * 2 : 30;
                 ExportPdf($"الدور الثاني - أرقام وكشوف {Grades.Name(Grade)}", Pdf.SecondRoundPack(_db.School, Grade, rows, _db.School.SecondRoundSeatStart, size));
             }
-            Click(PdfLabels, PrintLabels); Click(RepLabels, PrintLabels);
-            Click(PdfCommittees, PrintCommittees); Click(RepCommittees, PrintCommittees);
+            Click(RepLabels, PrintLabels);
+            Click(RepCommittees, PrintCommittees);
             Click(PdfSecondPack, PrintSecondPack); Click(RepSecondPack, PrintSecondPack);
 
             Click(ClearObservers, () =>
@@ -1060,7 +1067,7 @@ namespace Kontrol.App
         private void OnCommitteeSelected(object sender, SelectionChangedEventArgs e)
         {
             if (_suppressCommitteeSelection) return;
-            if (!(CommitteeList.SelectedItem is ListBoxItem item)) return;
+            if (!(CommitteeCombo.SelectedItem is ComboBoxItem item)) return;
             if (!(item.Tag is int committee) || committee == _selectedCommittee) return;
             SaveObserversNow();
             _selectedCommittee = committee;
@@ -1090,26 +1097,28 @@ namespace Kontrol.App
             var counts = _db.Students(Grade).Where(st => st.Committee > 0)
                 .GroupBy(st => st.Committee).ToDictionary(grp => grp.Key, grp => grp.Count());
             _suppressCommitteeSelection = true;
-            CommitteeList.Items.Clear();
+            CommitteeCombo.Items.Clear();
             if (committees.Count == 0)
             {
-                CommitteesHint.Text = $"لا يوجد توزيع لجان لـ{Grades.Name(Grade)} بعد — اضبط عدد اللجان والأدراج ونفّذ التوزيع من زر «إعدادات اللجان وتوزيعها».";
+                CommitteeCombo.IsEnabled = false;
+                CommitteesHint.Text = $"لا يوجد توزيع لجان لـ{Grades.Name(Grade)} بعد — اضبط عدد اللجان والأدراج من زر «إعدادات اللجان وتوزيعها».";
                 _suppressCommitteeSelection = false;
                 return;
             }
-            CommitteesHint.Text = $"{committees.Count} لجنة في {Grades.Name(Grade)} — اضغط على اللجنة لعرض طلابها وكتابة ملاحظيها.";
+            CommitteeCombo.IsEnabled = true;
+            CommitteesHint.Text = $"{committees.Count} لجنة في {Grades.Name(Grade)} — اختر اللجنة لعرض طلابها وكتابة ملاحظيها.";
             foreach (var committee in committees)
-                CommitteeList.Items.Add(new ListBoxItem
+                CommitteeCombo.Items.Add(new ComboBoxItem
                 {
                     Content = CommitteeListItem(committee, counts.ContainsKey(committee) ? counts[committee] : 0),
                     Tag = committee
                 });
-            var items = CommitteeList.Items.Cast<ListBoxItem>().ToList();
+            var items = CommitteeCombo.Items.Cast<ComboBoxItem>().ToList();
             var target = items.FirstOrDefault(i => (int)i.Tag == _selectedCommittee) ?? items.FirstOrDefault();
             if (target != null)
             {
                 _selectedCommittee = (int)target.Tag;
-                CommitteeList.SelectedItem = target;
+                CommitteeCombo.SelectedItem = target;
             }
             _suppressCommitteeSelection = false;
         }
@@ -1119,28 +1128,29 @@ namespace Kontrol.App
             var names = _observersDraft.ContainsKey(committee) ? _observersDraft[committee] : new string[0];
             var filled = names.Count(n => !string.IsNullOrWhiteSpace(n));
             var pair = ObserverPairText(_observersDraft, committee);
-            var panel = new StackPanel { Margin = new Thickness(2) };
-            panel.Children.Add(new TextBlock { Text = $"لجنة {committee}", FontWeight = FontWeights.Bold, FontSize = 13 });
+            var status = filled >= 2 ? "ملاحظان ✓" : filled == 1 ? "ملاحظ واحد" : "بلا ملاحظين";
+            var panel = new StackPanel { Margin = new Thickness(2, 1, 2, 1) };
             panel.Children.Add(new TextBlock
             {
-                Text = $"{studentsCount} تلميذ — " + (filled >= 2 ? "ملاحظان ✓" : filled == 1 ? "ملاحظ واحد" : "بلا ملاحظين"),
-                FontSize = 11,
-                Foreground = filled >= 2 ? (Brush)FindResource("Muted") : Brushes.OrangeRed
+                Text = $"لجنة {committee} — {studentsCount} تلميذ — {status}",
+                FontWeight = FontWeights.Bold,
+                FontSize = 12
             });
-            panel.Children.Add(new TextBlock
-            {
-                Text = pair == "" ? "لم تُكتب أسماء" : pair,
-                FontSize = 11,
-                Foreground = (Brush)FindResource("Muted"),
-                TextTrimming = TextTrimming.CharacterEllipsis
-            });
+            if (pair != "")
+                panel.Children.Add(new TextBlock
+                {
+                    Text = pair,
+                    FontSize = 11,
+                    Foreground = (Brush)FindResource("Muted"),
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
             return panel;
         }
 
         private void UpdateCommitteeListItem(int committee)
         {
             var count = _db.Students(Grade).Count(st => st.Committee == committee);
-            foreach (var item in CommitteeList.Items.Cast<ListBoxItem>())
+            foreach (var item in CommitteeCombo.Items.Cast<ComboBoxItem>())
                 if (item.Tag is int number && number == committee)
                 {
                     item.Content = CommitteeListItem(committee, count);
