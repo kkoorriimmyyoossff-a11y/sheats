@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eg.kontrol.attendance.core.AbsenceStats
 import eg.kontrol.attendance.core.Dates
+import eg.kontrol.attendance.core.ObserversText
 import eg.kontrol.attendance.data.AbsenceRecord
 import eg.kontrol.attendance.data.AbsenceSummary
 import eg.kontrol.attendance.data.Day
@@ -50,20 +51,30 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatsScreen(db: Db, version: Int, onBack: () -> Unit) {
+fun StatsScreen(
+    db: Db,
+    version: Int,
+    onBack: () -> Unit,
+    onOpenDay: (String) -> Unit
+) {
     val context = LocalContext.current
     var specificDay by remember { mutableStateOf(false) }
     var selectedDate by remember { mutableStateOf<String?>(null) }
 
     var days by remember { mutableStateOf(emptyList<Day>()) }
+    var observerCounts by remember { mutableStateOf(mapOf<Long, Int>()) }
     var allRecords by remember { mutableStateOf(emptyList<AbsenceRecord>()) }
     var dayRecords by remember { mutableStateOf(emptyList<AbsenceRecord>()) }
+    var dayObservers by remember { mutableStateOf(mapOf<Int, List<String>>()) }
     var loading by remember { mutableStateOf(true) }
 
     LaunchedEffect(version) {
-        val loaded = withContext(Dispatchers.IO) { db.days() to db.allRecords() }
-        days = loaded.first
-        allRecords = loaded.second
+        val loaded = withContext(Dispatchers.IO) {
+            StatsData(db.days(), db.observerCommitteeCounts(), db.allRecords())
+        }
+        days = loaded.days
+        observerCounts = loaded.observerCounts
+        allRecords = loaded.records
         if (selectedDate == null) selectedDate = days.firstOrNull()?.date
         loading = false
     }
@@ -72,26 +83,33 @@ fun StatsScreen(db: Db, version: Int, onBack: () -> Unit) {
         val date = selectedDate
         if (!specificDay || date == null) {
             dayRecords = emptyList()
+            dayObservers = emptyMap()
             return@LaunchedEffect
         }
-        dayRecords = withContext(Dispatchers.IO) { db.recordsOfDate(date) }
+        val loaded = withContext(Dispatchers.IO) {
+            val day = db.dayOf(date)
+            DayDetails(
+                records = db.recordsOfDate(date),
+                observers = if (day != null) db.observersOfDay(day.id) else emptyMap()
+            )
+        }
+        dayRecords = loaded.records
+        dayObservers = loaded.observers
     }
 
     val summaries: List<AbsenceSummary> = remember(allRecords) { AbsenceStats.summarize(allRecords) }
-    val dayGroup = remember(dayRecords, selectedDate, days) {
-        val date = selectedDate ?: ""
-        val observers = days.firstOrNull { it.date == date }?.observers ?: ""
-        Triple(date, dayRecords, observers)
-    }
+    val observerLines = remember(dayObservers) { ObserversText.lines(dayObservers) }
 
     fun shareText() {
         val text = if (specificDay) {
             val date = selectedDate ?: return
-            val observers = days.firstOrNull { it.date == date }?.observers ?: ""
-            val title = "إحصائية غياب ${Dates.full(date)}"
-            val builder = StringBuilder(title).append('\n')
-            if (observers.isNotBlank()) builder.append("الملاحظون: ").append(observers).append('\n')
-            builder.append("عدد الغائبين: ").append(dayRecords.size).append("\n------------------------------\n")
+            val builder = StringBuilder("إحصائية غياب ${Dates.full(date)}\n")
+            builder.append("عدد الغائبين: ").append(dayRecords.size).append('\n')
+            if (observerLines.isNotEmpty()) {
+                builder.append("الملاحظون:\n")
+                observerLines.forEach { (committee, names) -> builder.append("  $committee: $names\n") }
+            }
+            builder.append("------------------------------\n")
             dayRecords.forEachIndexed { index, record ->
                 builder.append(index + 1).append(". ").append(record.studentName)
                     .append(" — جلوس ").append(record.seat)
@@ -171,7 +189,6 @@ fun StatsScreen(db: Db, version: Int, onBack: () -> Unit) {
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    val (date, records, observers) = dayGroup
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -179,33 +196,73 @@ fun StatsScreen(db: Db, version: Int, onBack: () -> Unit) {
                     ) {
                         Column(Modifier.padding(14.dp)) {
                             Text(
-                                text = if (date.isEmpty()) "اختر يوماً" else Dates.full(date),
+                                text = selectedDate?.let { Dates.full(it) } ?: "اختر يوماً",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "عدد الغائبين: ${records.size}",
+                                text = "عدد الغائبين: ${dayRecords.size}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = DangerRed,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = if (observers.isBlank()) "لم تُكتب أسماء الملاحظين لهذا اليوم." else "الملاحظون: $observers",
-                                style = MaterialTheme.typography.bodyMedium,
+                                text = "لجان بها ملاحظون: ${observerLines.size}",
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Text("الملاحظون", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+
+                if (observerLines.isEmpty()) {
+                    item { EmptyHint("لم تُكتب أسماء الملاحظين لهذا اليوم — اضغط على اليوم من «سجل الغياب» واكتبها.") }
+                } else {
+                    items(observerLines, key = { it.first }) { (committee, names) ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = committee,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Brand,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.width(80.dp)
+                                )
+                                Text(
+                                    text = names,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Spacer(Modifier.height(10.dp))
+                    Text("الغائبون", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
                 }
 
                 if (dayRecords.isEmpty()) {
                     item { EmptyHint("لا يوجد غياب مسجّل في هذا اليوم.") }
                 } else {
                     items(dayRecords, key = { it.absenceId }) { record ->
-                        RecordCard(record = record, showDate = false)
+                        RecordCard(record = record)
                     }
                 }
             } else {
@@ -291,38 +348,54 @@ fun StatsScreen(db: Db, version: Int, onBack: () -> Unit) {
 
                 item {
                     Spacer(Modifier.height(14.dp))
-                    Text("الملاحظون يوماً بيوم", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("أيام الغياب والملاحظون", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "اضغط على اليوم لعرض غيابه وملاحظيه",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Spacer(Modifier.height(6.dp))
                 }
 
-                items(days, key = { "obs" + it.id }) { day ->
+                items(days, key = { "day" + it.id }) { day ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = Color.White),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(12.dp),
+                        onClick = { onOpenDay(day.date) }
                     ) {
-                        Column(Modifier.padding(12.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
                                 Text(
                                     text = Dates.full(day.date),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.weight(1f)
+                                    fontWeight = FontWeight.SemiBold
                                 )
+                                val committeesWithObservers = observerCounts[day.id] ?: 0
                                 Text(
-                                    text = (allRecords.count { it.date == day.date }).toString() + " غائب",
+                                    text = if (committeesWithObservers == 0) {
+                                        "لم تُكتب أسماء الملاحظين"
+                                    } else {
+                                        "ملاحظون في $committeesWithObservers لجنة"
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = DangerRed
+                                    color = if (committeesWithObservers == 0) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        Brand
+                                    }
                                 )
                             }
-                            if (day.observers.isNotBlank()) {
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = "الملاحظون: " + day.observers.replace('\n', '،'),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = Brand
-                                )
-                            }
+                            Text(
+                                text = (allRecords.count { it.date == day.date }).toString() + " غائب",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = DangerRed
+                            )
                         }
                     }
                 }
@@ -331,8 +404,19 @@ fun StatsScreen(db: Db, version: Int, onBack: () -> Unit) {
     }
 }
 
+private data class StatsData(
+    val days: List<Day>,
+    val observerCounts: Map<Long, Int>,
+    val records: List<AbsenceRecord>
+)
+
+private data class DayDetails(
+    val records: List<AbsenceRecord>,
+    val observers: Map<Int, List<String>>
+)
+
 @Composable
-private fun RecordCard(record: AbsenceRecord, showDate: Boolean) {
+private fun RecordCard(record: AbsenceRecord) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -359,13 +443,6 @@ private fun RecordCard(record: AbsenceRecord, showDate: Boolean) {
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (showDate) {
-                    Text(
-                        text = Dates.full(record.date),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
             }
         }
     }

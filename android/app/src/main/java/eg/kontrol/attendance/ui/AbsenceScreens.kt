@@ -53,19 +53,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eg.kontrol.attendance.core.AbsenceStats
 import eg.kontrol.attendance.core.Dates
+import eg.kontrol.attendance.core.ObserversText
 import eg.kontrol.attendance.data.AbsenceRecord
 import eg.kontrol.attendance.data.Day
 import eg.kontrol.attendance.data.Db
 import eg.kontrol.attendance.data.Student
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private data class AbsenceData(
     val day: Day? = null,
     val students: List<Student> = emptyList(),
-    val records: List<AbsenceRecord> = emptyList()
+    val records: List<AbsenceRecord> = emptyList(),
+    val observers: Map<Int, List<String>> = emptyMap()
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -73,10 +74,12 @@ private data class AbsenceData(
 fun AbsenceScreen(
     db: Db,
     date: String,
+    version: Int,
     onBack: () -> Unit,
     onDataChanged: () -> Unit,
     onOpenLog: () -> Unit,
-    onOpenStats: () -> Unit
+    onOpenStats: () -> Unit,
+    onOpenObservers: (String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -86,47 +89,38 @@ fun AbsenceScreen(
     var students by remember { mutableStateOf(emptyList<Student>()) }
     var absentIds by remember { mutableStateOf(setOf<Long>()) }
     var markedTimes by remember { mutableStateOf(mapOf<Long, String>()) }
-    var observers by remember { mutableStateOf("") }
+    var dayObservers by remember { mutableStateOf(mapOf<Int, List<String>>()) }
+    var committees by remember { mutableStateOf(emptyList<Int>()) }
     var loading by remember { mutableStateOf(true) }
-    var observersReady by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var menuOpen by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
 
-    LaunchedEffect(date) {
+    LaunchedEffect(date, version) {
         loading = true
         val data = withContext(Dispatchers.IO) {
             val loadedDay = db.dayOf(date)
+            val allStudents = db.students()
             AbsenceData(
                 day = loadedDay,
-                students = db.students(),
-                records = if (loadedDay != null) db.recordsOfDay(loadedDay.id) else emptyList()
+                students = allStudents,
+                records = if (loadedDay != null) db.recordsOfDay(loadedDay.id) else emptyList(),
+                observers = if (loadedDay != null) db.observersOfDay(loadedDay.id) else emptyMap()
             )
         }
         day = data.day
         students = data.students
         absentIds = data.records.map { it.studentId }.toSet()
         markedTimes = data.records.associate { it.studentId to it.markedAt }
-        observers = data.day?.observers ?: ""
-        observersReady = data.day != null
+        dayObservers = data.observers
+        committees = data.students.map { it.committee }.distinct().sorted()
         loading = false
-    }
-
-    // حفظ الملاحظين تلقائياً بعد توقف الكتابة
-    LaunchedEffect(observers, observersReady) {
-        val currentDay = day
-        if (!observersReady || currentDay == null) return@LaunchedEffect
-        delay(600)
-        withContext(Dispatchers.IO) { db.setObservers(currentDay.id, observers) }
-        onDataChanged()
     }
 
     fun openNewDay() {
         scope.launch {
             val created = withContext(Dispatchers.IO) { db.openDay(date, Dates.nowStamp()) }
             day = created
-            observers = created.observers
-            observersReady = true
             onDataChanged()
         }
     }
@@ -246,15 +240,12 @@ fun AbsenceScreen(
                     )
                     Spacer(Modifier.height(10.dp))
 
-                    OutlinedTextField(
-                        value = observers,
-                        onValueChange = { observers = it },
-                        label = { Text("الملاحظون في هذا اليوم") },
-                        placeholder = { Text("اكتب أسماء الملاحظين، كل اسم في سطر") },
-                        modifier = Modifier.fillMaxWidth(),
-                        minLines = 2,
-                        maxLines = 4,
-                        shape = RoundedCornerShape(12.dp)
+                    ObserversCard(
+                        completed = ObserversText.completed(dayObservers, committees),
+                        assigned = ObserversText.assigned(dayObservers, committees),
+                        total = committees.size,
+                        shortLine = ObserversText.shortLine(dayObservers),
+                        onClick = { onOpenObservers(date) }
                     )
                     Spacer(Modifier.height(10.dp))
 
@@ -368,6 +359,61 @@ fun AbsenceScreen(
     }
 }
 
+/** بطاقة تلخيص الملاحظين مع زر فتح شاشة كتابتهم. */
+@Composable
+private fun ObserversCard(
+    completed: Int,
+    assigned: Int,
+    total: Int,
+    shortLine: String,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        shape = RoundedCornerShape(14.dp),
+        onClick = onClick
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "الملاحظون",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "$completed / $total لجنة",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (completed == total && total > 0) SuccessGreen else DangerRed,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "ملاحظان لكل لجنة — بدأ التسجيل في $assigned لجنة",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = shortLine,
+                style = MaterialTheme.typography.bodySmall,
+                color = Brand,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = onClick,
+                colors = ButtonDefaults.buttonColors(containerColor = BrandDark)
+            ) {
+                Text(if (assigned == 0) "كتابة الملاحظين" else "تعديل الملاحظين", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
 @Composable
 private fun DayTile(title: String, value: String, modifier: Modifier = Modifier, tint: Color) {
     Card(
@@ -403,13 +449,17 @@ fun LogScreen(
     val scope = rememberCoroutineScope()
     var days by remember { mutableStateOf(emptyList<Day>()) }
     var counts by remember { mutableStateOf(mapOf<Long, Int>()) }
+    var observerCounts by remember { mutableStateOf(mapOf<Long, Int>()) }
     var pendingDelete by remember { mutableStateOf<Day?>(null) }
     var reload by remember { mutableStateOf(0) }
 
     LaunchedEffect(version, reload) {
-        val loaded = withContext(Dispatchers.IO) { db.days() to db.absenceCountsByDay() }
+        val loaded = withContext(Dispatchers.IO) {
+            Triple(db.days(), db.absenceCountsByDay(), db.observerCommitteeCounts())
+        }
         days = loaded.first
         counts = loaded.second
+        observerCounts = loaded.third
     }
 
     val today = remember { Dates.todayKey() }
@@ -467,15 +517,18 @@ fun LogScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                if (day.observers.isNotBlank()) {
-                                    Text(
-                                        text = "الملاحظون: " + day.observers.replace('\n', '،'),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = Brand,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                val observerCommittees = observerCounts[day.id] ?: 0
+                                Text(
+                                    text = if (observerCommittees == 0) {
+                                        "لم تُكتب أسماء الملاحظين"
+                                    } else {
+                                        "ملاحظون في $observerCommittees لجنة"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (observerCommittees == 0) MaterialTheme.colorScheme.onSurfaceVariant else Brand,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(

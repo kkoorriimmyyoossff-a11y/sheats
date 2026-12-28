@@ -14,6 +14,7 @@ sealed interface AppScreen {
     data object Committees : AppScreen
     data object Search : AppScreen
     data class Absence(val date: String) : AppScreen
+    data class Observers(val date: String) : AppScreen
     data object Log : AppScreen
     data object Stats : AppScreen
     data object Import : AppScreen
@@ -62,7 +63,8 @@ fun AppRoot(db: Db) {
         AppScreen.Stats -> StatsScreen(
             db = db,
             version = dataVersion,
-            onBack = { goBack() }
+            onBack = { goBack() },
+            onOpenDay = { date -> navigate(AppScreen.Absence(date)) }
         )
         AppScreen.Import -> ImportScreen(
             db = db,
@@ -73,10 +75,21 @@ fun AppRoot(db: Db) {
         is AppScreen.Absence -> AbsenceScreen(
             db = db,
             date = current.date,
+            version = dataVersion,
             onBack = { goBack() },
             onDataChanged = onDataChanged,
             onOpenLog = { navigate(AppScreen.Log) },
-            onOpenStats = { navigate(AppScreen.Stats) }
+            onOpenStats = { navigate(AppScreen.Stats) },
+            onOpenObservers = { date -> navigate(AppScreen.Observers(date)) }
+        )
+        is AppScreen.Observers -> ObserversScreen(
+            db = db,
+            date = current.date,
+            onBack = {
+                onDataChanged()
+                goBack()
+            },
+            onDataChanged = onDataChanged
         )
     }
 }

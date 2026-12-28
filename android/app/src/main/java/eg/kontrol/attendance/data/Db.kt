@@ -15,7 +15,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION) {
 
     companion object {
         const val NAME = "kontrol_attendance.db"
-        const val VERSION = 1
+        const val VERSION = 2
     }
 
     override fun onConfigure(db: SQLiteDatabase) {
@@ -65,10 +65,45 @@ class Db(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION) {
         )
         db.execSQL("CREATE INDEX idx_absences_day ON absences(day_id)")
         db.execSQL("CREATE INDEX idx_absences_student ON absences(student_id)")
+        createObserversTable(db)
+    }
+
+    /** ملاحظان لكل لجنة في كل يوم (slot 1 و2). */
+    private fun createObserversTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS day_observers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                day_id INTEGER NOT NULL REFERENCES days(id) ON DELETE CASCADE,
+                committee INTEGER NOT NULL DEFAULT 0,
+                slot INTEGER NOT NULL DEFAULT 1,
+                name TEXT NOT NULL DEFAULT '',
+                UNIQUE(day_id, committee, slot)
+            )"""
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_day_observers_day ON day_observers(day_id)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // الإصدار الأول: لا ترحيل مطلوب بعد
+        if (oldVersion < 2) {
+            createObserversTable(db)
+            // ترحيل نص الملاحظين القديم (خانة واحدة لليوم كله) إلى «بدون لجنة» حتى لا تضيع الأسماء
+            val legacy = ArrayList<Pair<Long, String>>()
+            db.rawQuery("SELECT id, observers FROM days WHERE observers <> ''", null).use { cursor ->
+                while (cursor.moveToNext()) legacy.add(cursor.getLong(0) to cursor.getString(1))
+            }
+            for ((dayId, text) in legacy) {
+                text.split('\n', '\r')
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .take(2)
+                    .forEachIndexed { index, name ->
+                        db.execSQL(
+                            "INSERT OR IGNORE INTO day_observers (day_id, committee, slot, name) VALUES (?, 0, ?, ?)",
+                            arrayOf<Any>(dayId, index + 1, name)
+                        )
+                    }
+            }
+        }
     }
 
     // ---------------- التلاميذ ----------------
@@ -220,16 +255,98 @@ class Db(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION) {
         return Day(id = id, date = date, openedAt = openedAt, observers = "")
     }
 
-    fun setObservers(dayId: Long, text: String) {
-        val values = ContentValues().apply { put("observers", text) }
-        writableDatabase.update("days", values, "id = ?", arrayOf(dayId.toString()))
+    /** حفظ اسم ملاحظ واحد (slot من 1 إلى 2). نص فارغ = حذف. */
+    fun setObserver(dayId: Long, committee: Int, slot: Int, name: String) {
+        val db = writableDatabase
+        val clean = name.trim()
+        if (clean.isEmpty()) {
+            db.delete(
+                "day_observers", "day_id = ? AND committee = ? AND slot = ?",
+                arrayOf(dayId.toString(), committee.toString(), slot.toString())
+            )
+            return
+        }
+        val values = ContentValues().apply {
+            put("day_id", dayId)
+            put("committee", committee)
+            put("slot", slot)
+            put("name", clean)
+        }
+        db.insertWithOnConflict("day_observers", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    /** ملاحظو يوم واحد: رقم اللجنة ← أسماء الملاحظين بالترتيب. */
+    fun observersOfDay(dayId: Long): Map<Int, List<String>> {
+        val map = LinkedHashMap<Int, MutableList<String>>()
+        readableDatabase.rawQuery(
+            "SELECT committee, name FROM day_observers WHERE day_id = ? AND name <> '' ORDER BY committee, slot",
+            arrayOf(dayId.toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                map.getOrPut(cursor.getInt(0)) { ArrayList() }.add(cursor.getString(1))
+            }
+        }
+        return map
+    }
+
+    /** عدد اللجان التي لها ملاحظ واحد على الأقل في كل يوم. */
+    fun observerCommitteeCounts(): Map<Long, Int> {
+        val map = HashMap<Long, Int>()
+        readableDatabase.rawQuery(
+            "SELECT day_id, COUNT(DISTINCT committee) FROM day_observers WHERE name <> '' GROUP BY day_id", null
+        ).use { cursor ->
+            while (cursor.moveToNext()) map[cursor.getLong(0)] = cursor.getInt(1)
+        }
+        return map
+    }
+
+    fun clearDayObservers(dayId: Long) {
+        writableDatabase.delete("day_observers", "day_id = ?", arrayOf(dayId.toString()))
+    }
+
+    /** يعبّئ الخانات الفارغة من توزيع أقرب يوم سابق. يرجع عدد الأسماء المنسوخة. */
+    fun copyObserversFromPreviousDay(dayId: Long, date: String): Int {
+        val db = writableDatabase
+        var previousId: Long? = null
+        db.rawQuery(
+            "SELECT id FROM days WHERE day < ? ORDER BY day DESC LIMIT 1", arrayOf(date)
+        ).use { cursor -> if (cursor.moveToFirst()) previousId = cursor.getLong(0) }
+        val source = previousId?.let { observersOfDay(it) } ?: return 0
+        if (source.isEmpty()) return 0
+        val current = observersOfDay(dayId)
+        var copied = 0
+        db.beginTransaction()
+        try {
+            for ((committee, names) in source) {
+                val existing = current[committee] ?: emptyList()
+                names.take(2).forEachIndexed { index, name ->
+                    if (existing.getOrNull(index).isNullOrBlank()) {
+                        setObserver(dayId, committee, index + 1, name)
+                        copied++
+                    }
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return copied
+    }
+
+    /** أسماء الملاحظين المستخدمة قبل كده (للالتocomplete) — الأكثر استخداماً أولاً. */
+    fun observerNameHistory(): List<String> {
+        val list = ArrayList<String>()
+        readableDatabase.rawQuery(
+            "SELECT name, COUNT(*) AS c FROM day_observers WHERE name <> '' GROUP BY name ORDER BY c DESC, name LIMIT 300", null
+        ).use { cursor ->
+            while (cursor.moveToNext()) list.add(cursor.getString(0))
+        }
+        return list
     }
 
     fun deleteDay(dayId: Long) {
         writableDatabase.delete("days", "id = ?", arrayOf(dayId.toString()))
     }
-
-    fun observersOf(date: String): String = dayOf(date)?.observers ?: ""
 
     private fun dayFrom(cursor: Cursor): Day = Day(
         id = cursor.getLong(cursor.getColumnIndexOrThrow("id")),
