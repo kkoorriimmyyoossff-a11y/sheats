@@ -1148,7 +1148,7 @@ namespace Kontrol.App
             var headerStyle = new Style(typeof(DataGridColumnHeader), (Style)FindResource(typeof(DataGridColumnHeader)));
             headerStyle.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 0.0));
             headerStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(6, 5, 6, 5)));
-            headerStyle.Setters.Add(new Setter(Control.VerticalContentAlignmentProperty, VerticalAlignment.Center));
+            headerStyle.Setters.Add(new Setter(Control.VerticalContentAlignmentProperty, System.Windows.VerticalAlignment.Center));
             var grid = new DataGrid
             {
                 IsReadOnly = true, MaxHeight = 460, BorderThickness = new Thickness(0),
