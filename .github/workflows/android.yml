@@ -42,10 +42,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         working-directory: android
         run: |
+          set -o pipefail
           cp app/build/outputs/apk/debug/app-debug.apk ../KontrolAttendance.apk
-          gh release view android-apk *> /dev/null || gh release create android-apk --prerelease --target "$GITHUB_SHA" --title "تطبيق الغياب (أندرويد)" --notes "ثبّت KontrolAttendance.apk على الموبايل."
-          gh release upload android-apk ../KontrolAttendance.apk --clobber
-          gh release edit android-apk --notes "آخر نسخة ناجحة: $GITHUB_SHA — نزّل KontrolAttendance.apk وثبّته على الموبايل."
+          {
+            gh release view android-apk || gh release create android-apk --prerelease --target "$GITHUB_SHA" --title "تطبيق الغياب (أندرويد)" --notes "ثبّت KontrolAttendance.apk على الموبايل."
+            for attempt in 1 2 3; do
+              if gh release upload android-apk ../KontrolAttendance.apk --clobber; then break; fi
+              echo "محاولة الرفع $attempt فشلت — إعادة المحاولة…"
+              sleep 10
+            done
+            gh release edit android-apk --notes "آخر نسخة ناجحة: $GITHUB_SHA — نزّل KontrolAttendance.apk وثبّته على الموبايل."
+          } 2>&1 | tee /tmp/release.log
 
       - name: Verify APK
         if: steps.tests.outcome == 'success'
@@ -75,6 +82,8 @@ jobs:
             tail -n 400 /tmp/gradle-tests.log 2>/dev/null || true
             echo "=== gradle-build.log (آخر 200 سطر) ==="
             tail -n 200 /tmp/gradle-build.log 2>/dev/null || true
+            echo "=== release.log (آخر 100 سطر) ==="
+            tail -n 100 /tmp/release.log 2>/dev/null || true
             echo "=== test results ==="
             for f in android/app/build/test-results/testDebugUnitTest/*.xml; do
               [ -f "$f" ] || continue
