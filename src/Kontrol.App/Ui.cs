@@ -51,6 +51,13 @@ namespace Kontrol.App
 
         public static SolidColorBrush Brush(string color) => new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
 
+        /// <summary>لون من ثيم البرنامج الحالي (يتغير مع الثيم مباشرة) مع بديل لو المفتاح غير موجود.</summary>
+        public static Brush Res(string key, string fallback = null)
+        {
+            if (Application.Current != null && Application.Current.TryFindResource(key) is Brush brush) return brush;
+            return fallback == null ? Brushes.Transparent : Brush(fallback);
+        }
+
         /// <summary>توحيد الهمزات والتاء المربوطة والياء حتى يجد البحث الاسم بأي كتابة.</summary>
         public static string SearchKey(string text) => Mark.NormalizeDigits((text ?? "").Trim())
             .Replace('أ', 'ا').Replace('إ', 'ا').Replace('آ', 'ا').Replace('ة', 'ه').Replace('ى', 'ي');
@@ -110,7 +117,7 @@ namespace Kontrol.App
             var password = new PasswordBox();
             var confirm = new PasswordBox();
             var title = Ui.Text(Branding.AppName, 26, true);
-            title.Foreground = Ui.Brush("#0F4C5C");
+            title.Foreground = Ui.Res("Primary", "#0F4C5C");
             title.TextAlignment = TextAlignment.Center;
             panel.Children.Add(title);
             panel.Children.Add(Ui.Text(firstRun ? "أول تشغيل: اختر كلمة سر (4 حروف على الأقل). احفظها جيداً." : "أدخل كلمة السر"));

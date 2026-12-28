@@ -17,6 +17,7 @@ namespace Kontrol.App
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
+            try { Theme.Apply(Theme.Load()); } catch { }
             if (ResourcesOnly) return;
             DispatcherUnhandledException += (s, a) => { Ui.Error(a.Exception.Message); a.Handled = true; };
             _single = new Mutex(true, "MahmoudYoussef.Kontrol", out var isNew);

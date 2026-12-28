@@ -43,7 +43,6 @@ namespace Kontrol.App
         private DataTable _marks;
         private (int Grade, int Term, Subject Subject) _markContext;
         private bool _loading;
-        private bool _sidebarOpen = true;
 
         private int Grade => GradeBar.SelectedIndex + 1;
 
@@ -56,23 +55,8 @@ namespace Kontrol.App
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Title = Branding.AppName + " - " + Branding.Credit;
             CreditText.Text = Branding.Credit;
-
-            // استعادة حالة القائمة الجانبية (مخفية/ظاهرة) من المرة السابقة دون وميض
-            if (_db.Get("sidebarCollapsed") == "1")
-            {
-                _sidebarOpen = false;
-                SideBar.Width = 0;
-                SideContent.Opacity = 0;
-                Canvas.SetLeft(IslandButton, 10);
-                IslandButton.ToolTip = "إظهار القائمة الجانبية";
-                IslandButton.Loaded += (s, e) => ApplySidebar(false, false);
-            }
-            Click(IslandButton, ToggleSidebar);
-            // إحساس لمسي سلس: تكبر قليلاً عند الوقوف عليها وتنكمش لحظة الضغط
-            IslandButton.MouseEnter += (s, e) => AnimateIslandScale(1.07);
-            IslandButton.MouseLeave += (s, e) => AnimateIslandScale(1);
-            IslandButton.MouseDown += (s, e) => AnimateIslandScale(0.95);
-            IslandButton.MouseUp += (s, e) => AnimateIslandScale(1.07);
+            WindowState = WindowState.Maximized;
+            HookNavBubble();
 
             _loading = true;
             Fill(GradeBar, ShortGrades);
@@ -83,9 +67,6 @@ namespace Kontrol.App
             Fill(ReportsPeriod, new[] { "الفصل الأول", "الفصل الثاني", "الدور الثاني" });
             Fill(SecretCodeModeBox, new[] { "تصاعدي", "معكوس", "بصفر بادئ" });
             CommitteeCombo.SelectionChanged += OnCommitteeSelected;
-            _observerSaveTimer.Interval = TimeSpan.FromMilliseconds(600);
-            _observerSaveTimer.Tick += (s, e) => SaveObserversNow();
-            Closed += (s, e) => SaveObserversNow();
             FillSubjects();
             _loading = false;
 
@@ -98,51 +79,50 @@ namespace Kontrol.App
             RefreshTab();
         }
 
-        private void AnimateIslandScale(double value)
+        /// <summary>
+        /// الشريط الجانبي شريط رموز رفيع: عند مرور الماوس على أي رمز تظهر فقاعة عائمة (bubble float)
+        /// جنبه فيها اسم الصفحة، بلا زر إظهار/إخفاء.
+        /// </summary>
+        private readonly HashSet<ListBoxItem> _bubblesHooked = new HashSet<ListBoxItem>();
+
+        private void HookNavBubble()
         {
-            var anim = new DoubleAnimation(value, TimeSpan.FromMilliseconds(160))
-                { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
-            IslandScale.BeginAnimation(ScaleTransform.ScaleXProperty, anim);
-            IslandScale.BeginAnimation(ScaleTransform.ScaleYProperty, anim);
+            Nav.ItemContainerGenerator.StatusChanged += (s, e) => AttachAllBubbles();
+            Loaded += (s, e) => Dispatcher.BeginInvoke(new Action(AttachAllBubbles), System.Windows.Threading.DispatcherPriority.Loaded);
         }
 
-        // طيّ/إظهار القائمة الجانبية بحركة انسيابية، مع بقاء كبسولة Dynamic Island عائمة فوق الحافة
-        private void ToggleSidebar()
+        private void AttachAllBubbles()
         {
-            _sidebarOpen = !_sidebarOpen;
-            // الحفظ اختياري: أي عطل فيه لا يجب أن يمنع الطيّ نفسه
-            try { _db.Set("sidebarCollapsed", _sidebarOpen ? "0" : "1"); } catch { }
-            ApplySidebar(_sidebarOpen, true);
-        }
-
-        private void ApplySidebar(bool open, bool animate)
-        {
-            _sidebarOpen = open;
-            IslandButton.ToolTip = open ? "إخفاء القائمة الجانبية" : "إظهار القائمة الجانبية";
-            var spin = IslandButton.Template?.FindName("IslandSpin", IslandButton) as RotateTransform;
-            if (!animate)
+            foreach (var item in Nav.Items)
             {
-                SideBar.Width = open ? 196 : 0;
-                SideContent.Opacity = open ? 1 : 0;
-                Canvas.SetLeft(IslandButton, open ? 164 : 10);
-                if (spin != null) spin.Angle = open ? 0 : -180;
-                return;
+                if (!(Nav.ItemContainerGenerator.ContainerFromItem(item) is ListBoxItem row)) continue;
+                if (_bubblesHooked.Contains(row)) continue;
+                _bubblesHooked.Add(row);
+                AttachBubble(row);
             }
-            var slide = TimeSpan.FromMilliseconds(380);
-            SideBar.BeginAnimation(WidthProperty, new DoubleAnimation(open ? 196 : 0, slide)
-                { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-            // زنبرك خفيف لحركة الكبسولة يعطي إحساس الـDynamic Island
-            IslandButton.BeginAnimation(Canvas.LeftProperty, new DoubleAnimation(open ? 164 : 10, slide)
-                { EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.25 } });
-            SideContent.BeginAnimation(OpacityProperty, new DoubleAnimation(open ? 1 : 0, TimeSpan.FromMilliseconds(180))
+        }
+
+        private void AttachBubble(ListBoxItem row)
+        {
+            row.MouseEnter += (s, e) =>
             {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-                BeginTime = open ? TimeSpan.FromMilliseconds(110) : TimeSpan.Zero
-            });
-            // السهم يلفّ من تحت (زاوية سالبة) لا من فوق، ومدته متزامنة مع الانزلاق لنعومة كاملة
-            spin?.BeginAnimation(RotateTransform.AngleProperty,
-                new DoubleAnimation(open ? 0 : -180, slide)
-                    { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut } });
+                var text = row.Content as string ?? row.ToolTip as string;
+                if (string.IsNullOrWhiteSpace(text)) return;
+                NavBubbleText.Text = text;
+                NavBubble.Visibility = Visibility.Visible;
+                NavBubble.UpdateLayout();
+                var at = row.TranslatePoint(new Point(0, 0), Root);
+                var y = at.Y + row.ActualHeight / 2 - NavBubble.ActualHeight / 2;
+                Canvas.SetLeft(NavBubble, SideBar.ActualWidth + 12);
+                Canvas.SetTop(NavBubble, Math.Max(8, Math.Min(y, Root.ActualHeight - NavBubble.ActualHeight - 8)));
+                NavBubble.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(150))
+                    { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+                var slide = new DoubleAnimation(-8, 0, TimeSpan.FromMilliseconds(170))
+                    { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+                NavBubble.RenderTransform = new TranslateTransform();
+                ((TranslateTransform)NavBubble.RenderTransform).BeginAnimation(TranslateTransform.XProperty, slide);
+            };
+            row.MouseLeave += (s, e) => NavBubble.Visibility = Visibility.Collapsed;
         }
 
         private static void Fill(ListBox box, IEnumerable<string> items)
@@ -240,31 +220,23 @@ namespace Kontrol.App
             Click(ExportStudents, () =>
             {
                 var grade = Grade;
-                var observers = _db.GradeObservers(grade);
                 var desks = _db.GradeCommittees(grade);
                 var table = new DataTable();
-                foreach (var c in new[] { "رقم الجلوس", "الاسم", "الصف", "الفصل", "النوع", "الديانة", "حالة القيد", "الرقم القومي", "الكود", "اللجنة", "الملاحظ الأول", "الملاحظ الثاني" })
+                foreach (var c in new[] { "رقم الجلوس", "الاسم", "الصف", "الفصل", "النوع", "الديانة", "حالة القيد", "الرقم القومي", "الكود", "اللجنة" })
                     table.Columns.Add(c);
                 foreach (var s in _db.Students(grade))
-                {
-                    var pair = s.Committee > 0 && observers.ContainsKey(s.Committee) ? observers[s.Committee] : new string[0];
-                    table.Rows.Add(s.SeatNumber, s.Name, Grades.Name(grade), s.Class, s.Gender, s.Religion, s.Status, s.NationalId, s.Code, s.Committee,
-                        pair.ElementAtOrDefault(0) ?? "", pair.ElementAtOrDefault(1) ?? "");
-                }
+                    table.Rows.Add(s.SeatNumber, s.Name, Grades.Name(grade), s.Class, s.Gender, s.Religion, s.Status, s.NationalId, s.Code, s.Committee);
 
-                // ورقة ثانية: لجان هذا الصف وملاحظوها (تُقرأ في تطبيق الأندرويد)
+                // ورقة ثانية: لجان هذا الصف وعدد تلاميذها وأدراجها (تُقرأ في تطبيق الأندرويد)
                 var committeesTable = new DataTable();
-                foreach (var c in new[] { "الصف", "اللجنة", "الملاحظ الأول", "الملاحظ الثاني", "عدد التلاميذ", "الأدراج" })
+                foreach (var c in new[] { "الصف", "اللجنة", "عدد التلاميذ", "الأدراج" })
                     committeesTable.Columns.Add(c);
                 var students = _db.Students(grade);
                 var committees = Enumerable.Range(1, Math.Max(desks.Count, students.Select(st => st.Committee).DefaultIfEmpty(0).Max()))
                     .Where(c => desks.Count >= c || students.Any(st => st.Committee == c)).ToList();
                 foreach (var committee in committees)
-                {
-                    var pair = observers.ContainsKey(committee) ? observers[committee] : new string[0];
-                    committeesTable.Rows.Add(Grades.Name(grade), committee, pair.ElementAtOrDefault(0) ?? "", pair.ElementAtOrDefault(1) ?? "",
+                    committeesTable.Rows.Add(Grades.Name(grade), committee,
                         students.Count(st => st.Committee == committee), committee <= desks.Count ? desks[committee - 1] : 0);
-                }
                 ExportExcel(table, "تلاميذ " + Grades.Name(grade), committeesTable);
             });
             StudentsGrid.RowEditEnding += (s, e) =>
@@ -427,7 +399,7 @@ namespace Kontrol.App
                     .Select(g => (Committee: g.Key, From: g.Min(st => st.SeatNumber), To: g.Max(st => st.SeatNumber), Count: g.Count()))
                     .OrderBy(r => r.Committee).ToList();
                 ExportPdf("سجل " + n + " - " + regName + " (بالبيانات)",
-                    Pdf.ControlRegister(_db.School, period, n, true, all, ranges, _db.GradeObservers(Grade)));
+                    Pdf.ControlRegister(_db.School, period, n, true, all, ranges, new Dictionary<int, string[]>()));
             }
 
             Click(StudentSort, () =>
@@ -447,7 +419,6 @@ namespace Kontrol.App
                 if (_loading) return;
                 if (!int.TryParse(Mark.NormalizeDigits(SeatStartBox.Text), out var start) || start < 1) return;
                 _db.SaveSeatStart(Grade, start);
-                SeatingHint.Text = $"أول رقم جلوس للصف: {start} (يتحدد من تاب «التلاميذ») • درج واحد: تلميذ من هذا الصف وتلميذ من الصف المتزاوج، وآخر لجنة هي الناقصة.";
             };
             Click(DistributeNow, () =>
             {
@@ -643,7 +614,7 @@ namespace Kontrol.App
                 var scores = _db.Scores(g);
                 var panel = new StackPanel();
                 var head = new DockPanel();
-                var count = new TextBlock { Text = students.Count + " تلميذ", FontSize = 12, Margin = new Thickness(8, 0, 0, 0), Foreground = Ui.Brush("#687A84"), VerticalAlignment = System.Windows.VerticalAlignment.Center };
+                var count = new TextBlock { Text = students.Count + " تلميذ", FontSize = 12, Margin = new Thickness(8, 0, 0, 0), Foreground = Ui.Res("Muted", "#687A84"), VerticalAlignment = System.Windows.VerticalAlignment.Center };
                 DockPanel.SetDock(count, Dock.Right);
                 head.Children.Add(count);
                 head.Children.Add(new TextBlock { Text = Grades.Name(g), FontSize = 15, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = FontWeights.Bold });
@@ -658,11 +629,11 @@ namespace Kontrol.App
                     var value = new TextBlock { Text = Math.Floor(percent) + "%", FlowDirection = FlowDirection.LeftToRight, FontSize = 12, FontWeight = FontWeights.Bold };
                     DockPanel.SetDock(value, Dock.Right);
                     line.Children.Add(value);
-                    line.Children.Add(new TextBlock { Text = term == 1 ? "رصد الترم الأول" : "رصد الترم الثاني", FontSize = 12, Foreground = Ui.Brush("#687A84") });
+                    line.Children.Add(new TextBlock { Text = term == 1 ? "رصد الترم الأول" : "رصد الترم الثاني", FontSize = 12, Foreground = Ui.Res("Muted", "#687A84") });
                     panel.Children.Add(line);
                     panel.Children.Add(new ProgressBar { Value = percent });
                 }
-                var card = new Button { Content = panel, Margin = new Thickness(6), Padding = new Thickness(16), Foreground = Ui.Brush("#1C2B33"), HorizontalContentAlignment = System.Windows.HorizontalAlignment.Stretch };
+                var card = new Button { Content = panel, Margin = new Thickness(6), Padding = new Thickness(16), Foreground = Ui.Res("Ink", "#1C2B33"), HorizontalContentAlignment = System.Windows.HorizontalAlignment.Stretch };
                 card.Click += (s, e) =>
                 {
                     GradeBar.SelectedIndex = grade - 1;
@@ -738,11 +709,9 @@ namespace Kontrol.App
         private void SyncTermButtons()
         {
             var mid = ResultPeriod.SelectedIndex == 0;
-            var annual = ResultPeriod.SelectedIndex != 0 && ResultPeriod.SelectedIndex != 2;
-            Term1Button.Background = Ui.Brush(mid ? "#0F4C5C" : "#E3EEF1");
-            Term1Button.Foreground = Ui.Brush(mid ? "#FFFFFF" : "#0F4C5C");
-            Term2Button.Background = Ui.Brush(annual ? "#C56A00" : "#FBEEDC");
-            Term2Button.Foreground = Ui.Brush(annual ? "#FFFFFF" : "#8A4A00");
+            var annual = ResultPeriod.SelectedIndex == 1;
+            Term1Button.Style = (Style)FindResource(mid ? "TermButtonActive" : "TermButton");
+            Term2Button.Style = (Style)FindResource(annual ? "TermButtonActive" : "TermButton");
         }
 
         /// <summary>تأكيد كلمة السر قبل أي عملية مسح أو حذف.</summary>
@@ -760,11 +729,7 @@ namespace Kontrol.App
         }
 
         private List<ResultRow> _lastResults = new List<ResultRow>();
-        private readonly System.Windows.Threading.DispatcherTimer _observerSaveTimer = new System.Windows.Threading.DispatcherTimer();
-        private int _observersGrade;
-        private Dictionary<int, string[]> _observersDraft = new Dictionary<int, string[]>();
         private int _selectedCommittee;
-        private bool _observersDirty;
         private bool _suppressCommitteeSelection;
 
         /// <summary>الصفوف المحددة في جدول النتائج (تُستخدم لاستخراج الشهادات للتلاميذ المحددين فقط).</summary>
@@ -837,7 +802,7 @@ namespace Kontrol.App
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
                 FontSize = band ? 12 : 11.5,
                 FontWeight = band ? FontWeights.Bold : FontWeights.SemiBold,
-                Foreground = band ? Brushes.White : Ui.Brush("#16323F"),
+                Foreground = band ? Brushes.White : Ui.Res("Ink", "#16323F"),
                 LineHeight = 14
             };
             tb.Margin = new Thickness(2, 0, 2, 0);
@@ -845,8 +810,8 @@ namespace Kontrol.App
             {
                 Child = tb,
                 BorderThickness = new Thickness(0.6),
-                BorderBrush = Ui.Brush("#9FB6C4"),
-                Background = band ? (Brush)FindResource("Primary") : Ui.Brush("#E9F1F6")
+                BorderBrush = Ui.Res("Line", "#9FB6C4"),
+                Background = band ? (Brush)FindResource("Primary") : Ui.Res("PrimarySoft", "#E9F1F6")
             };
         }
 
@@ -892,7 +857,7 @@ namespace Kontrol.App
                 if (col < 2)
                 {
                     var cell = StripCell(g.Subs[0].Text, false);
-                    cell.Background = Ui.Brush("#DCE8F0");
+                    cell.Background = Ui.Res("PrimarySoft", "#DCE8F0");
                     Grid.SetColumn(cell, col);
                     frozenGrid.Children.Add(cell);
                     col++;
@@ -976,7 +941,7 @@ namespace Kontrol.App
             {
                 var panel = new StackPanel { Orientation = Orientation.Horizontal };
                 panel.Children.Add(new TextBlock { Text = value.ToString(), FontSize = 26, FontWeight = FontWeights.Bold, Foreground = Ui.Brush(color), Margin = new Thickness(0, 0, 10, 0) });
-                panel.Children.Add(new TextBlock { Text = title, VerticalAlignment = System.Windows.VerticalAlignment.Center, Foreground = Ui.Brush("#687A84") });
+                panel.Children.Add(new TextBlock { Text = title, VerticalAlignment = System.Windows.VerticalAlignment.Center, Foreground = Ui.Res("Muted", "#687A84") });
                 ReportsStats.Children.Add(new Border { Style = (Style)FindResource("Card"), Padding = new Thickness(16, 6, 16, 6), Margin = new Thickness(6, 0, 6, 0), Child = panel });
             }
             Stat("المقيدون", rows.Count, "#0F4C5C");
@@ -1041,7 +1006,7 @@ namespace Kontrol.App
             if (path == null) return;
             var sheets = new List<ExcelIO.ExportSheet> { new ExcelIO.ExportSheet { Name = "البيانات", Title = title, Table = table } };
             if (extraSheet != null)
-                sheets.Add(new ExcelIO.ExportSheet { Name = "الملاحظون", Title = "ملاحظو اللجان (يدوي) — " + title, Table = extraSheet });
+                sheets.Add(new ExcelIO.ExportSheet { Name = "اللجان", Title = "لجان الصف — " + title, Table = extraSheet });
             ExcelIO.WriteTables(sheets, path);
             Ui.Open(path);
         }
@@ -1067,22 +1032,13 @@ namespace Kontrol.App
 
         private void LoadSeatsTab()
         {
-            SaveObserversNow();
             var gradeDesks = _db.GradeCommittees(Grade);
             _loading = true;
             CommitteeCountBox.Text = (gradeDesks.Count > 0 ? gradeDesks.Count : 9).ToString();
             DesksBox.Text = (gradeDesks.Count > 0 ? gradeDesks[0] : 20).ToString();
-            var seatStart = _db.SeatStart(Grade);
-            SeatingHint.Text = seatStart > 0
-                ? $"أول رقم جلوس للصف: {seatStart} (يتحدد من تاب «التلاميذ») • درج واحد: تلميذ من هذا الصف وتلميذ من الصف المتزاوج، وآخر لجنة هي الناقصة."
-                : "اكتب أول رقم جلوس للصف من تاب «التلاميذ» قبل التوزيع.";
             _loading = false;
-            _observersGrade = Grade;
-            _observersDraft = _db.GradeObservers(Grade);
-            _observersDirty = false;
             RenderCommitteeList();
             RenderCommitteeDetails();
-            UpdateObserversProgress();
         }
 
         private void OnCommitteeSelected(object sender, SelectionChangedEventArgs e)
@@ -1090,26 +1046,8 @@ namespace Kontrol.App
             if (_suppressCommitteeSelection) return;
             if (!(CommitteeCombo.SelectedItem is ComboBoxItem item)) return;
             if (!(item.Tag is int committee) || committee == _selectedCommittee) return;
-            SaveObserversNow();
             _selectedCommittee = committee;
             RenderCommitteeDetails();
-        }
-
-        private static string ObserverPairText(IReadOnlyDictionary<int, string[]> map, int committee)
-        {
-            if (map == null || !map.TryGetValue(committee, out var names) || names == null) return "";
-            return string.Join(" - ", names.Where(n => !string.IsNullOrWhiteSpace(n)));
-        }
-
-        private void UpdateObserversProgress()
-        {
-            var committees = CommitteeNumbers();
-            if (committees.Count == 0) { ObserversProgress.Text = $"لا يوجد توزيع لجان لـ{Grades.Name(Grade)} بعد"; return; }
-            var complete = committees.Count(c => _observersDraft.ContainsKey(c) &&
-                _observersDraft[c].Count(n => !string.IsNullOrWhiteSpace(n)) >= 2);
-            var started = committees.Count(c => _observersDraft.ContainsKey(c) &&
-                _observersDraft[c].Any(n => !string.IsNullOrWhiteSpace(n)));
-            ObserversProgress.Text = $"{Grades.Name(Grade)}: {complete} لجنة مكتملة من {committees.Count} — بدأ التسجيل في {started}";
         }
 
         private void RenderCommitteeList()
@@ -1122,12 +1060,10 @@ namespace Kontrol.App
             if (committees.Count == 0)
             {
                 CommitteeCombo.IsEnabled = false;
-                CommitteesHint.Text = $"لا يوجد توزيع لجان لـ{Grades.Name(Grade)} بعد — اضبط عدد اللجان والأدراج من الخانتين فوق واضغط «توزيع».";
                 _suppressCommitteeSelection = false;
                 return;
             }
             CommitteeCombo.IsEnabled = true;
-            CommitteesHint.Text = $"{committees.Count} لجنة في {Grades.Name(Grade)} — اختر اللجنة لعرض طلابها وكتابة ملاحظيها.";
             foreach (var committee in committees)
                 CommitteeCombo.Items.Add(new ComboBoxItem
                 {
@@ -1144,40 +1080,12 @@ namespace Kontrol.App
             _suppressCommitteeSelection = false;
         }
 
-        private StackPanel CommitteeListItem(int committee, int studentsCount)
-        {
-            var names = _observersDraft.ContainsKey(committee) ? _observersDraft[committee] : new string[0];
-            var filled = names.Count(n => !string.IsNullOrWhiteSpace(n));
-            var pair = ObserverPairText(_observersDraft, committee);
-            var status = filled >= 2 ? "ملاحظان ✓" : filled == 1 ? "ملاحظ واحد" : "بلا ملاحظين";
-            var panel = new StackPanel { Margin = new Thickness(2, 1, 2, 1) };
-            panel.Children.Add(new TextBlock
+        private StackPanel CommitteeListItem(int committee, int studentsCount) =>
+            new StackPanel
             {
-                Text = $"لجنة {committee} — {studentsCount} تلميذ — {status}",
-                FontWeight = FontWeights.Bold,
-                FontSize = 12
-            });
-            if (pair != "")
-                panel.Children.Add(new TextBlock
-                {
-                    Text = pair,
-                    FontSize = 11,
-                    Foreground = (Brush)FindResource("Muted"),
-                    TextTrimming = TextTrimming.CharacterEllipsis
-                });
-            return panel;
-        }
-
-        private void UpdateCommitteeListItem(int committee)
-        {
-            var count = _db.Students(Grade).Count(st => st.Committee == committee);
-            foreach (var item in CommitteeCombo.Items.Cast<ComboBoxItem>())
-                if (item.Tag is int number && number == committee)
-                {
-                    item.Content = CommitteeListItem(committee, count);
-                    break;
-                }
-        }
+                Margin = new Thickness(2, 2, 2, 2),
+                Children = { new TextBlock { Text = $"لجنة {committee} — {studentsCount} تلميذ", FontWeight = FontWeights.Bold, FontSize = 12 } }
+            };
 
         /// <summary>خانة أول رقم جلوس للصف المفتوح: تُقرأ من الإعدادات، ولو مش محددة تُملأ ببداية افتراضية وتُحفظ.</summary>
         private void LoadSeatStartBox()
@@ -1194,39 +1102,6 @@ namespace Kontrol.App
             _loading = false;
         }
 
-        /// <summary>حفظ كل الأسماء المكتوبة (تلقائي بعد توقف الكتابة وعند مغادرة اللجنة).</summary>
-        private void SaveObserversNow()
-        {
-            if (!_observersDirty) return;
-            _observerSaveTimer.Stop();
-            var grade = _observersGrade >= 1 ? _observersGrade : Grade;
-            var stored = _db.GradeObservers(grade);
-            foreach (var committee in stored.Keys.Union(_observersDraft.Keys).ToList())
-            {
-                var clean = (_observersDraft.ContainsKey(committee) ? _observersDraft[committee] : new string[0])
-                    .Select(n => (n ?? "").Trim()).Where(n => n != "").Take(2).ToArray();
-                var before = stored.ContainsKey(committee) ? stored[committee].Select(n => (n ?? "").Trim()).Where(n => n != "").Take(2).ToArray() : new string[0];
-                if (!clean.SequenceEqual(before)) _db.SetGradeObservers(grade, committee, clean);
-            }
-            _observersDirty = false;
-            if (grade == Grade)
-            {
-                UpdateCommitteeListItem(_selectedCommittee);
-                UpdateObserversProgress();
-            }
-        }
-
-        private void SetObserverSlot(int committee, int slot, string value)
-        {
-            var names = _observersDraft.ContainsKey(committee) ? _observersDraft[committee].ToList() : new List<string>();
-            while (names.Count <= slot) names.Add("");
-            names[slot] = (value ?? "").Trim();
-            _observersDraft[committee] = names.ToArray();
-            _observersDirty = true;
-            _observerSaveTimer.Stop();
-            _observerSaveTimer.Start();
-        }
-
         /// <summary>تفاصيل اللجنة المختارة من لجان الصف المفتوح: المعلومات + الملاحظان + جدول الطلاب.</summary>
         private void RenderCommitteeDetails()
         {
@@ -1236,7 +1111,7 @@ namespace Kontrol.App
             {
                 CommitteeDetails.Children.Add(new TextBlock
                 {
-                    Text = $"وزّع لجان {Grades.Name(Grade)} أولاً من زر «توزيع» فوق، بعدها تظهر كل لجنة هنا بطلابها وملاحظيها.",
+                    Text = $"وزّع لجان {Grades.Name(Grade)} أولاً من زر «توزيع» فوق، بعدها تظهر كل لجنة هنا بطلابها.",
                     Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(6)
                 });
                 return;
@@ -1255,34 +1130,6 @@ namespace Kontrol.App
                 Text = $"الأدراج: {desksCount} (درج لتلميذ من هذا الصف + تلميذ من الصف المتزاوج)    •    التلاميذ: {members.Count}" +
                        (members.Count > 0 ? $"    •    أرقام الجلوس: {members.Min(st => st.SeatNumber)} – {members.Max(st => st.SeatNumber)}" : ""),
                 Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 10)
-            });
-
-            CommitteeDetails.Children.Add(InlineTitle("الملاحظون — ملاحظان لهذه اللجنة"));
-            var names = _observersDraft.ContainsKey(committee) ? _observersDraft[committee] : new string[0];
-            var teachers = _db.School.ObserverList();
-            var slots = new WrapPanel();
-            for (var slot = 0; slot < 2; slot++)
-            {
-                var index = slot;
-                var card = new StackPanel { Margin = new Thickness(0, 0, 14, 8), Width = 320 };
-                card.Children.Add(new TextBlock { Text = slot == 0 ? "الملاحظ الأول" : "الملاحظ الثاني", FontSize = 12, Margin = new Thickness(4, 0, 0, 2) });
-                var row = new StackPanel { Orientation = Orientation.Horizontal };
-                var text = new TextBox { Width = 190, Text = slot < names.Length ? names[slot] : "" };
-                text.TextChanged += (s, e) => SetObserverSlot(committee, index, text.Text);
-                row.Children.Add(text);
-                var pick = new ComboBox { Width = 120, Margin = new Thickness(6, 0, 0, 0), ItemsSource = teachers, ToolTip = "اختر من قائمة أسماء المعلمين المحفوظة" };
-                pick.SelectionChanged += (s, e) => { if (pick.SelectedItem is string picked) text.Text = picked; };
-                row.Children.Add(pick);
-                card.Children.Add(row);
-                slots.Children.Add(card);
-            }
-            CommitteeDetails.Children.Add(slots);
-            CommitteeDetails.Children.Add(new TextBlock
-            {
-                Text = teachers.Count == 0
-                    ? "قائمة أسماء المعلمين في «الإعدادات» فاضية — اكتب الأسماء هنا مباشرة، أو أضف القائمة لتظهر كاقتراحات في القائمة المنسدلة."
-                    : "الحفظ تلقائي أثناء الكتابة. هذه الأسماء خاصة بلجان هذا الصف، وتظهر في سجلات «توزيع الملاحظة» و«الغياب اليومي» و«استمارة الغياب»، وتُصدَّر في ملف Excel للأندرويد.",
-                Foreground = (Brush)FindResource("Muted"), FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10)
             });
 
             CommitteeDetails.Children.Add(InlineTitle($"طلاب اللجنة ({members.Count})"));
@@ -1423,6 +1270,12 @@ namespace Kontrol.App
                 Notify("تم حفظ بيانات المدرسة");
                 SchoolName.Text = "مدرسة " + name.Text + " • " + year.Text;
             }, "PrimaryButton"));
+            buttons.Children.Add(Ui.Button(Theme.Current == Theme.Night ? "☀ الثيم المريح (نهاري)" : "🌙 الثيم الليلي", () =>
+            {
+                Theme.Apply(Theme.Current == Theme.Night ? Theme.Comfort : Theme.Night);
+                BuildSettings();
+                Notify(Theme.Current == Theme.Night ? "تم تفعيل الثيم الليلي" : "تم تفعيل الثيم المريح");
+            }));
             buttons.Children.Add(Ui.Button("تغيير كلمة السر", () =>
             {
                 var old = Ui.AskPassword("كلمة السر الحالية");

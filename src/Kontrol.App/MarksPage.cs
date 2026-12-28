@@ -231,7 +231,7 @@ namespace Kontrol.App
                         new Binding("[" + key + "]") { Converter = new MarkColor(max.Value) }));
                 if (key == SumColumn)
                 {
-                    style.Setters.Add(new Setter(Control.BackgroundProperty, Ui.Brush("#EDF3F5")));
+                    style.Setters.Add(new Setter(Control.BackgroundProperty, Ui.Res("HeadBg", "#EDF3F5")));
                     style.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.Bold));
                 }
                 column.CellStyle = style;
