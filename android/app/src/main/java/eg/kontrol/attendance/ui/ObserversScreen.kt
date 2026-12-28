@@ -238,7 +238,7 @@ fun ObserversScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             NumberBadge(
                                 text = if (committee > 0) committee.toString() else "—",
-                                color = if (values.any { it.isNotBlank() }) BrandDark else Color_Gray
+                                color = if (values.any { it.isNotBlank() }) BrandDark else Color(0xFF9AA7AE)
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
