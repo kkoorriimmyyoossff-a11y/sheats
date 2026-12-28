@@ -5,7 +5,7 @@
     <Application.Resources>
         <ResourceDictionary>
         <ResourceDictionary.MergedDictionaries>
-            <ResourceDictionary Source="/Themes/Comfort.xaml"/>
+            <ResourceDictionary Source="pack://application:,,,/Kontrol;component/Themes/Comfort.xaml"/>
         </ResourceDictionary.MergedDictionaries>
 
         <FontFamily x:Key="AppFont">pack://application:,,,/Kontrol;component/Fonts/#Tajawal</FontFamily>

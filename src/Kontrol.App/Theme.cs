@@ -50,7 +50,7 @@ namespace Kontrol.App
                     dictionaries.RemoveAt(i);
             dictionaries.Insert(0, new ResourceDictionary
             {
-                Source = new Uri(Current == Night ? "/Themes/Night.xaml" : "/Themes/Comfort.xaml", UriKind.Relative)
+                Source = new Uri("pack://application:,,,/Kontrol;component/Themes/" + (Current == Night ? "Night" : "Comfort") + ".xaml", UriKind.Absolute)
             });
         }
     }
