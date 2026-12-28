@@ -453,9 +453,9 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
         }
 
         /// <summary>
-        /// حساب توزيع صف واحد قبل تنفيذه: تُملأ اللجان واحدة وراء الأخرى حتى آخر مقعد فيها
-        /// (عدد الأدراج × 2)، وآخر لجنة هي الوحيدة التي تكون ناقصة. ولو التلاميذ أكبر من السعة الكلية
-        /// يُقال كم مقعد/درج ناقص ولا يُوزَّع شيء.
+        /// حساب توزيع صف واحد قبل تنفيذه: الدرج يتسع لتلميذ واحد من الصف (لأن النصف الثاني من الدرج
+        /// للصف المتزاوج معه)، فسعة اللجنة = عدد أدراجها. تُملأ اللجان واحدة وراء الأخرى، وآخر لجنة هي
+        /// الوحيدة التي تكون ناقصة. ولو التلاميذ أكبر من السعة الكلية يُقال كم درج ناقص ولا يُوزَّع شيء.
         /// </summary>
         public SeatingPlan PlanSeating(int grade, int seatStart, IReadOnlyList<int> desksPerCommittee)
         {
@@ -475,22 +475,23 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
             var remaining = students.Count;
             for (var i = 0; i < counts.Length; i++)
             {
-                counts[i] = Math.Min(remaining, desksPerCommittee[i] * 2);
+                counts[i] = Math.Min(remaining, desksPerCommittee[i]);
                 remaining -= counts[i];
             }
             plan.PerCommittee = counts;
-            plan.NeededDesks = students.Count / 2 + students.Count % 2; // إجمالي الأدراج المطلوبة
-            plan.Capacity = desksPerCommittee.Sum(d => d * 2);
+            plan.NeededDesks = students.Count; // درج واحد لكل تلميذ من الصف
+            plan.Capacity = desksPerCommittee.Sum();
             if (remaining > 0)
-                plan.Problems.Add($"السعة الكلية للجان {plan.Capacity} مقعد وتلاميذ الصف {students.Count} — ناقص {remaining} مقعد " +
-                                  $"(يعني {remaining / 2 + remaining % 2} درج إضافي أو لجنة زيادة)");
+                plan.Problems.Add($"السعة الكلية للجان {plan.Capacity} درج وتلاميذ الصف {students.Count} — ناقص {remaining} درج " +
+                                  "(يعني زيادة عدد الأدراج في اللجان أو لجنة زيادة)");
             return plan;
         }
 
         /// <summary>
-        /// تنفيذ توزيع صف واحد على لجانه: تُملأ اللجان بالترتيب واحدة وراء الأخرى حتى آخر مقعد فيها
-        /// (عدد الأدراج × 2)، وآخر لجنة هي الناقصة. أرقام الجلوس من الرقم الذي يحدده المستخدم وتتدرج
-        /// بترتيب اللجان، والدرج الواحد لتلميذين. لجان كل صف مستقلة عن غيره.
+        /// تنفيذ توزيع صف واحد على لجانه: تُملأ اللجان بالترتيب واحدة وراء الأخرى حتى آخر درج فيها،
+        /// وآخر لجنة هي الناقصة. أرقام الجلوس من الرقم الذي يحدده المستخدم وتتدرج بترتيب اللجان.
+        /// التلميذ يجلس على درج واحد، والنصف الثاني من الدرج لزميله من الصف المتزاوج (الأول+الثاني،
+        /// الثالث+الرابع، الخامس+السادس) بنفس رقم اللجنة ورقم الدرج. لجان كل صف مستقلة عن غيره.
         /// </summary>
         public SeatingPlan AssignCommittees(int grade, int seatStart, IReadOnlyList<int> desksPerCommittee)
         {
@@ -510,7 +511,7 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
                 {
                     var take = plan.PerCommittee[c];
                     for (var k = 0; k < take && position < students.Count; k++)
-                        Place(students[position], seatStart + position++, c + 1, k / 2 + 1);
+                        Place(students[position], seatStart + position++, c + 1, k + 1);
                 }
             });
             Log($"توزيع لجان {Grades.Name(grade)} من رقم جلوس {seatStart}: {students.Count} تلميذ على {plan.Committees} لجنة (تعبئة لجنة لجنة)");

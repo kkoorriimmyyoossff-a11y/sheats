@@ -6,7 +6,8 @@ namespace Kontrol.Core
 {
     /// <summary>
     /// خطة توزيع صف واحد على لجانه: عدد تلاميذ الصف، وعدد التلاميذ في كل لجنة،
-    /// وعدد الأدراج المطلوب في اللجنة الأكبر مقابل المتاح. كل صف مستقل تماماً عن غيره.
+    /// والسعة المتاحة (أدراج) مقابل المطلوب. كل صف مستقل في إعداداته، والتلميذ يجلس على
+    /// درج واحد مع زميله من الصف المتزاوج.
     /// </summary>
     public sealed class SeatingPlan
     {
@@ -16,9 +17,9 @@ namespace Kontrol.Core
         public int Committees { get; set; }
         /// <summary>عدد تلاميذ كل لجنة بالترتيب (لجنة 1 ← لجنة ن).</summary>
         public int[] PerCommittee { get; set; } = new int[0];
-        /// <summary>إجمالي الأدراج المطلوبة للصف (عدد المقاعد ÷ 2).</summary>
+        /// <summary>إجمالي الأدراج المطلوبة للصف (درج لكل تلميذ — نصف الدرج الثاني للصف المتزاوج).</summary>
         public int NeededDesks { get; set; }
-        /// <summary>السعة الكلية لمقاعد اللجان (مجموع الأدراج × 2).</summary>
+        /// <summary>السعة الكلية لدرجات اللجان (مجموع أدراج كل اللجان).</summary>
         public int Capacity { get; set; }
         public List<string> Problems { get; } = new List<string>();
         public bool Fits => Problems.Count == 0;

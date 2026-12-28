@@ -60,7 +60,8 @@ namespace Kontrol.Tests
             // كل صف له لجانه المستقلة (تعبئة لجنة لجنة)
             foreach (var grade in new[] { 3, 4, 5 })
             {
-                db.SaveGradeCommittees(grade, new[] { 6, 6 });
+                // الدرج لتلميذ واحد من الصف (النصف الثاني للصف المتزاوج): الرابع 24 تلميذ في 4 لجان × 6 أدراج
+                db.SaveGradeCommittees(grade, grade == 4 ? new[] { 6, 6, 6, 6 } : new[] { 6, 6 });
                 db.AssignCommittees(grade, grade * 1000 + 1, db.GradeCommittees(grade));
             }
             return db;

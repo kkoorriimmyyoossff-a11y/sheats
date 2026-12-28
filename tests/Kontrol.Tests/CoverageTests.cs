@@ -293,20 +293,20 @@ namespace Kontrol.Tests
             using (var db = new Database(Path.Combine(Temp.Folder(), "k.db")))
             {
                 db.School = new SchoolInfo { Year = "2026/2027" };
-                for (var i = 0; i < 5; i++)
+                for (var i = 0; i < 3; i++)
                     db.Save(new Student { Grade = 1, Name = "تلميذ " + i, Religion = "مسلم", Status = "منقول" });
 
+                // 3 تلاميذ على 2 لجنة × 2 درج: اللجنة الأولى كاملة (درجان) والثانية ناقصة (درج واحد)
                 var plan = db.AssignCommittees(1, 100, new[] { 2, 2 });
                 Assert.True(plan.Fits);
-                // تعبئة لجنة لجنة: اللجنة الأولى كاملة (4 مقاعد) والثانية ناقصة (تلميذ واحد)
-                Assert.Equal(new[] { 4, 1 }, plan.PerCommittee);
+                Assert.Equal(new[] { 2, 1 }, plan.PerCommittee);
                 var all = db.Students(1);
-                Assert.Equal(new[] { 4, 1 }, new[] { 1, 2 }.Select(c => all.Count(x => x.Committee == c)).ToArray());
+                Assert.Equal(new[] { 2, 1 }, new[] { 1, 2 }.Select(c => all.Count(x => x.Committee == c)).ToArray());
                 // أرقام الجلوس متسلسلة من 100
-                Assert.Equal(new[] { 100, 101, 102, 103, 104 }, all.Select(x => x.SeatNumber).OrderBy(n => n).ToArray());
-                // الدرج لا يزيد عن تلميذين ولا يتجاوز أدراج اللجنة
-                foreach (var desk in all.GroupBy(x => (x.Committee, x.Desk)))
-                    Assert.True(desk.Count() <= 2);
+                Assert.Equal(new[] { 100, 101, 102 }, all.Select(x => x.SeatNumber).OrderBy(n => n).ToArray());
+                // كل درج لتلميذ واحد من الصف (النصف الثاني من الدرج للصف المتزاوج) ورقم الدرج من 1
+                Assert.Equal(new[] { 1, 2, 1 }, new[] { 1, 2 }.SelectMany(c => all.Where(x => x.Committee == c)
+                    .OrderBy(x => x.SeatNumber).Select(x => x.Desk)).ToArray());
                 Assert.All(all, x => Assert.Equal(1, x.Grade));
             }
         }
@@ -356,17 +356,17 @@ namespace Kontrol.Tests
                 for (var i = 0; i < 5; i++)
                     db.Save(new Student { Grade = 1, Name = "تلميذ " + i, Religion = "مسلم", Status = "منقول" });
 
-                // 5 تلاميذ على 2 لجنة × 2 درج (سعة 8): اللجنة الأولى 4 والثانية 1
-                var ok = db.PlanSeating(1, 100, new[] { 2, 2 });
+                // 5 تلاميذ على 2 لجنة × 3 درج (سعة 6): اللجنة الأولى 3 والثانية 2
+                var ok = db.PlanSeating(1, 100, new[] { 3, 3 });
                 Assert.True(ok.Fits);
-                Assert.Equal(new[] { 4, 1 }, ok.PerCommittee);
-                Assert.Equal(8, ok.Capacity);
-                Assert.Equal(3, ok.NeededDesks);
+                Assert.Equal(new[] { 3, 2 }, ok.PerCommittee);
+                Assert.Equal(6, ok.Capacity);
+                Assert.Equal(5, ok.NeededDesks);
                 Assert.Equal((100, 104), (ok.SeatFrom, ok.SeatTo));
-                // 5 تلاميذ على 2 لجنة × 1 درج (سعة 4): لا تكفي، ويُقال الناقص قبل التنفيذ بدون أي توزيع
-                var shortage = db.PlanSeating(1, 100, new[] { 1, 1 });
+                // 5 تلاميذ على 2 لجنة × 2 درج (سعة 4): لا تكفي، ويُقال الناقص قبل التنفيذ بدون أي توزيع
+                var shortage = db.PlanSeating(1, 100, new[] { 2, 2 });
                 Assert.False(shortage.Fits);
-                Assert.Contains(shortage.Problems, x => x.Contains("ناقص") && x.Contains("مقعد"));
+                Assert.Contains(shortage.Problems, x => x.Contains("ناقص") && x.Contains("درج"));
                 Assert.All(db.Students(1), x => Assert.Equal(0, x.SeatNumber));
                 // بلا رقم بداية: يُرفض
                 Assert.False(db.PlanSeating(1, 0, new[] { 4, 4 }).Fits);
@@ -384,13 +384,13 @@ namespace Kontrol.Tests
                 for (var i = 0; i < 3; i++)
                     db.Save(new Student { Grade = 4, Name = "تلميذ " + i, Religion = "مسلم", Status = "منقول" });
 
-                // أدراج غير كافية (درج واحد = مقعدان لثلاثة تلاميذ): يُرفض ولا يُوزَّع جزئياً
+                // أدراج غير كافية (3 تلاميذ في درج واحد): يُرفض ولا يُوزَّع جزئياً
                 Assert.Throws<InvalidOperationException>(() => db.AssignCommittees(4, 4001, new[] { 1 }));
                 Assert.All(db.Students(4), x => Assert.Equal(0, x.SeatNumber));
 
                 // توزيع ناجح ثم مسح كامل لتوزيع الصف
-                db.SaveGradeCommittees(4, new[] { 2 });
-                var plan = db.AssignCommittees(4, 4001, new[] { 2 });
+                db.SaveGradeCommittees(4, new[] { 3 });
+                var plan = db.AssignCommittees(4, 4001, new[] { 3 });
                 Assert.Equal(new[] { 3 }, plan.PerCommittee);
                 Assert.All(db.Students(4), x => Assert.True(x.SeatNumber > 0));
                 db.ClearSeatDistribution(4);

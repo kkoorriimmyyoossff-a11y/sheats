@@ -447,7 +447,7 @@ namespace Kontrol.App
                 if (_loading) return;
                 if (!int.TryParse(Mark.NormalizeDigits(SeatStartBox.Text), out var start) || start < 1) return;
                 _db.SaveSeatStart(Grade, start);
-                SeatingHint.Text = $"أول رقم جلوس للصف: {start} (يتحدد من تاب «التلاميذ») • التعبئة لجنة لجنة وآخر لجنة هي الناقصة.";
+                SeatingHint.Text = $"أول رقم جلوس للصف: {start} (يتحدد من تاب «التلاميذ») • درج واحد: تلميذ من هذا الصف وتلميذ من الصف المتزاوج، وآخر لجنة هي الناقصة.";
             };
             Click(DistributeNow, () =>
             {
@@ -509,7 +509,7 @@ namespace Kontrol.App
                 var rows = Results.Build(_db, Grade, Period.Annual);
                 if (!rows.Any(r => r.Result.Outcome == Outcome.SecondRound)) { Ui.Info("لا يوجد تلاميذ دور ثان"); return; }
                 var desks = _db.GradeCommittees(Grade);
-                var size = desks.Count > 0 ? desks[0] * 2 : 30;
+                var size = desks.Count > 0 ? desks[0] : 30;
                 ExportPdf($"الدور الثاني - أرقام وكشوف {Grades.Name(Grade)}", Pdf.SecondRoundPack(_db.School, Grade, rows, _db.School.SecondRoundSeatStart, size));
             }
             Click(RepLabels, PrintLabels);
@@ -1074,7 +1074,7 @@ namespace Kontrol.App
             DesksBox.Text = (gradeDesks.Count > 0 ? gradeDesks[0] : 20).ToString();
             var seatStart = _db.SeatStart(Grade);
             SeatingHint.Text = seatStart > 0
-                ? $"أول رقم جلوس للصف: {seatStart} (يتحدد من تاب «التلاميذ») • التعبئة لجنة لجنة وآخر لجنة هي الناقصة."
+                ? $"أول رقم جلوس للصف: {seatStart} (يتحدد من تاب «التلاميذ») • درج واحد: تلميذ من هذا الصف وتلميذ من الصف المتزاوج، وآخر لجنة هي الناقصة."
                 : "اكتب أول رقم جلوس للصف من تاب «التلاميذ» قبل التوزيع.";
             _loading = false;
             _observersGrade = Grade;
@@ -1252,7 +1252,7 @@ namespace Kontrol.App
             CommitteeDetails.Children.Add(new TextBlock { Text = $"لجنة {committee} — {Grades.Name(Grade)}", FontSize = 17, FontWeight = FontWeights.Bold });
             CommitteeDetails.Children.Add(new TextBlock
             {
-                Text = $"الأدراج: {desksCount} (المقاعد {desksCount * 2})    •    التلاميذ: {members.Count}" +
+                Text = $"الأدراج: {desksCount} (درج لتلميذ من هذا الصف + تلميذ من الصف المتزاوج)    •    التلاميذ: {members.Count}" +
                        (members.Count > 0 ? $"    •    أرقام الجلوس: {members.Min(st => st.SeatNumber)} – {members.Max(st => st.SeatNumber)}" : ""),
                 Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 10)
             });
