@@ -482,8 +482,8 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
             plan.NeededDesks = students.Count; // درج واحد لكل تلميذ من الصف
             plan.Capacity = desksPerCommittee.Sum();
             if (remaining > 0)
-                plan.Problems.Add($"السعة الكلية للجان {plan.Capacity} درج وتلاميذ الصف {students.Count} — ناقص {remaining} درج " +
-                                  "(يعني زيادة عدد الأدراج في اللجان أو لجنة زيادة)");
+                plan.Problems.Add($"{Grades.Name(grade)}: السعة الكلية {plan.Capacity} درج وتلاميذه {students.Count} تلميذ — " +
+                                  $"ناقص {remaining} درج (يعني زيادة عدد الأدراج في اللجان أو لجنة زيادة)");
             return plan;
         }
 

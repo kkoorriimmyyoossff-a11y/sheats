@@ -321,8 +321,8 @@ namespace Kontrol.Tests
                     for (var i = 0; i < 4; i++)
                         db.Save(new Student { Grade = grade, Name = $"تلميذ {grade}-{i}", Religion = "مسلم", Status = "منقول" });
 
-                // الصف الأول: لجنتان (درج لكل لجنة) → تعبئة 2 ثم 2، والثاني: لجنة واحدة كبيرة
-                db.SaveGradeCommittees(1, new[] { 1, 1 });
+                // الصف الأول: لجنتان (درجان لكل لجنة) → تعبئة 2 ثم 2، والثاني: لجنة واحدة كبيرة
+                db.SaveGradeCommittees(1, new[] { 2, 2 });
                 db.SaveGradeCommittees(2, new[] { 4 });
                 db.SaveSeatStart(1, 1001);
                 db.SaveSeatStart(2, 2001);
@@ -333,7 +333,7 @@ namespace Kontrol.Tests
                 Assert.Equal(new[] { 1 }, db.Students(2).Select(x => x.Committee).Distinct().OrderBy(c => c).ToArray());
                 Assert.Equal(Enumerable.Range(1001, 4), db.Students(1).Select(x => x.SeatNumber).OrderBy(n => n));
                 Assert.Equal(Enumerable.Range(2001, 4), db.Students(2).Select(x => x.SeatNumber).OrderBy(n => n));
-                Assert.Equal(new[] { 1, 1 }, db.GradeCommittees(1));
+                Assert.Equal(new[] { 2, 2 }, db.GradeCommittees(1));
                 Assert.Equal(new[] { 4 }, db.GradeCommittees(2));
                 Assert.Equal(1001, db.SeatStart(1));
                 Assert.Equal(2001, db.SeatStart(2));
