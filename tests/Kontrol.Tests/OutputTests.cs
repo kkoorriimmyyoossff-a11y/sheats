@@ -92,10 +92,8 @@ namespace Kontrol.Tests
                 {
                     var bytes = document.GeneratePdf();
                     Assert.True(bytes.Length > 1000, name);
-                    var pages = document.GenerateImages(new ImageGenerationSettings { RasterDpi = 80 }).Take(3).ToList();
-                    File.WriteAllBytes(Path.Combine(Previews, $"pdf-{name}.png"), pages[0]);
-                    for (var page = 1; page < pages.Count; page++)
-                        File.WriteAllBytes(Path.Combine(Previews, $"pdf-{name}-p{page + 1}.png"), pages[page]);
+                    var image = document.GenerateImages(new ImageGenerationSettings { RasterDpi = 80 }).First();
+                    File.WriteAllBytes(Path.Combine(Previews, $"pdf-{name}.png"), image);
                 }
             }
         }

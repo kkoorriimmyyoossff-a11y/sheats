@@ -979,10 +979,11 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
         {
             var longest = members.Count == 0 ? 0 : members.Max(s => (s.Name ?? "").Length);
             if (longest <= 16) return 10f;
-            if (longest <= 21) return 9.5f;
-            if (longest <= 26) return 9f;
-            if (longest <= 32) return 8.5f;
-            return 8f;
+            if (longest <= 20) return 9.5f;
+            if (longest <= 25) return 9f;
+            if (longest <= 30) return 8.5f;
+            if (longest <= 36) return 8f;
+            return 7.5f;
         }
 
         /// <summary>جدول أسماء نصف اللجنة: م / الاسم / رقم الجلوس / الديانة — بلا عمود توقيع.</summary>
@@ -992,10 +993,10 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             {
                 table.ColumnsDefinition(d =>
                 {
-                    d.RelativeColumn(0.45f);
-                    d.RelativeColumn(2.9f);
-                    d.RelativeColumn(0.95f);
-                    d.RelativeColumn(0.8f);
+                    d.RelativeColumn(0.4f);
+                    d.RelativeColumn(3.1f);
+                    d.RelativeColumn(0.9f);
+                    d.RelativeColumn(0.75f);
                 });
                 table.Header(h =>
                 {
@@ -1007,7 +1008,8 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                     var student = members[i];
                     var shade = i % 2 == 1;
                     table.Cell().Element(c => Cell(c, shade, true)).AlignCenter().Text((startIndex + i).ToString()).FontSize(fontSize);
-                    table.Cell().Element(c => Cell(c, shade, true)).AlignRight().PaddingHorizontal(4).Text(student.Name).FontSize(fontSize);
+                    // الاسم في أوسع خانة وبأقل حشو ممكن حتى لا يلتف على سطرين
+                    table.Cell().Element(c => Cell(c, shade, true)).AlignRight().PaddingHorizontal(2).Text(student.Name).FontSize(fontSize);
                     table.Cell().Element(c => Cell(c, shade, true)).AlignCenter().Text(student.SeatNumber.ToString()).FontSize(fontSize);
                     table.Cell().Element(c => Cell(c, shade, true)).AlignCenter().Text(student.Religion).FontSize(fontSize);
                 }
