@@ -47,6 +47,22 @@ jobs:
           gh release upload android-apk ../KontrolAttendance.apk --clobber
           gh release edit android-apk --notes "آخر نسخة ناجحة: $GITHUB_SHA — نزّل KontrolAttendance.apk وثبّته على الموبايل."
 
+      - name: Verify APK
+        if: steps.tests.outcome == 'success'
+        shell: bash
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          mkdir -p .ci
+          {
+            echo "APK size: $(du -h "$APK" | cut -f1)"
+            echo "sha256: $(sha256sum "$APK" | cut -d' ' -f1)"
+            echo "--- الملفات الأساسية داخل الـ APK:"
+            unzip -l "$APK" | grep -E "AndroidManifest.xml|classes.*\\.dex|resources.arsc" || true
+            echo "--- badging:"
+            AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | tail -1)
+            if [ -n "$AAPT" ]; then "$AAPT" dump badging "$APK" | head -6; else echo "aapt2 غير متوفر"; fi
+          } | tee .ci/apk-info.txt
+
       # عند الفشل نحفظ السجل في الريبو حتى يمكن قراءته من خارج Actions
       - name: Save failure log
         if: failure() || steps.tests.outcome != 'success'
@@ -79,6 +95,15 @@ jobs:
           git config user.email "github-actions@users.noreply.github.com"
           git add .ci/last-run.log
           git diff --cached --quiet || (git commit -m "سجل فشل بناء الأندرويد [skip ci]" && git push)
+
+      - name: Save APK report
+        if: steps.tests.outcome == 'success'
+        shell: bash
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add .ci/apk-info.txt
+          git diff --cached --quiet || (git commit -m "تقرير فحص APK [skip ci]" && git push)
 
       - name: Fail job if tests failed
         if: steps.tests.outcome != 'success'
