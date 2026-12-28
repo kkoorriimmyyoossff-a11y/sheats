@@ -394,7 +394,7 @@
                                         </StackPanel>
                                         <Button x:Name="AssignSecretCodes" Content="توزيع الأرقام السرية" VerticalAlignment="Bottom"/>
                                     </WrapPanel>
-                                    <TextBlock Text="الصفان المشتركان في الجلسة نفسها يجلسان معاً في لجنة واحدة — جدولان جنباً إلى جنب، والدرج الواحد لتلميذين من الصفين. اضبط الجلسات وعدد اللجان والأدراج ونفّذ التوزيع من زر «إعدادات اللجان وتوزيعها»." Foreground="{DynamicResource Muted}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                                    <TextBlock Text="كل صف مستقل بلجانه: اضبط عدد لجان الصف الواحد وأدراجه وأول رقم جلوس له من زر «إعدادات اللجان وتوزيعها»، والتلاميذ يُقسَّمون على اللجان بالتساوي والدرج لتلميذين." Foreground="{DynamicResource Muted}" Margin="0,6,0,0" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>
                             <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10">
