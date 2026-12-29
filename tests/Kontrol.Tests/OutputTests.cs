@@ -122,7 +122,7 @@ namespace Kontrol.Tests
                         }
                         // شيت نصف العام صار بعرض أعمدة الإكسل الحقيقي (٣١٥ و٤٤٢ سم)، فنُنزّل دقة صورته
                         // حتى تبقى المعاينة بحجم معقول في المستودع
-                        var image = document.GenerateImages(new ImageGenerationSettings { RasterDpi = name.StartsWith("sheet") ? 30 : 80 }).First();
+                        var image = document.GenerateImages(new ImageGenerationSettings { RasterDpi = name.StartsWith("sheet-mid") ? 30 : 80 }).First();
                         File.WriteAllBytes(Path.Combine(Previews, $"pdf-{name}.png"), image);
                     }
                     catch (Exception ex)
