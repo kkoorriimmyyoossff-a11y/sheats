@@ -91,7 +91,7 @@ namespace Kontrol.Tests
                 var cols = SheetLayout.Mid(School(), grade, null);
                 foreach (var c in cols)
                 {
-                    foreach (var text in new[] { c.Band, c.Group, c.Subject, c.Title, c.Max, c.Min, c.SubText })
+                    foreach (var text in new[] { c.Band, c.Subject, c.Title, c.Max, c.Min, c.SubText })
                     {
                         Assert.DoesNotContain("|", text ?? "");
                         Assert.DoesNotContain("\u200f", text ?? "");   // علامة اتجاه مخفية

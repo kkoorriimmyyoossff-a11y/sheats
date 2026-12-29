@@ -137,14 +137,12 @@ namespace Kontrol.Tests
                     db.Save(new Student { Grade = 2, Gender = i % 2 == 0 ? "ذكر" : "أنثى", Name = $"تلميذ رقم {i + 1}", Class = "أ" });
                 var rows = Results.Build(db, 2, Period.MidYear);
                 Assert.Equal(70, rows.Count);
-                var pages = Pdf.ResultSheet(db.School, 2, Period.MidYear, rows)
-                    .GenerateImages(new ImageGenerationSettings { RasterDpi = 10 }).Count;
-                Assert.Equal(3, pages);
+                int Pages(int count) => Pdf.ResultSheet(db.School, 2, Period.MidYear, rows.Take(count).ToList())
+                    .GenerateImages(new ImageGenerationSettings { RasterDpi = 10 }).ToList().Count;
+                Assert.Equal(3, Pages(70));
                 // ٣٠ تلميذاً بالضبط = صفحة واحدة، و٣١ = صفحتان
-                var thirty = Pdf.ResultSheet(db.School, 2, Period.MidYear, rows.Take(30).ToList())
-                    .GenerateImages(new ImageGenerationSettings { RasterDpi = 10 }).Count;
-                var thirtyOne = Pdf.ResultSheet(db.School, 2, Period.MidYear, rows.Take(31).ToList())
-                    .GenerateImages(new ImageGenerationSettings { RasterDpi = 10 }).Count;
+                var thirty = Pages(30);
+                var thirtyOne = Pages(31);
                 Assert.Equal(1, thirty);
                 Assert.Equal(2, thirtyOne);
             }
