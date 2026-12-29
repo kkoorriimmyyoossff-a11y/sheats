@@ -172,7 +172,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                         var chunk = rows.Skip(start).Take(perPage).ToList();
                         if (start > 0) column.Item().PageBreak();
                         var offset = start + 1;
-                        column.Item().Element(c => SheetTable(c, cols, chunk, font, mid ? 9f : 10.5f, offset, mid,
+                        column.Item().Element(c => SheetTable(c, cols, chunk, font, mid ? 11f : 10.5f, offset, mid,
                             mid, chunk.Count == perPage ? rowMinHeight : 0f));
                     }
                 });

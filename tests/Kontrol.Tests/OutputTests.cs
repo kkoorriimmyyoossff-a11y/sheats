@@ -113,6 +113,13 @@ namespace Kontrol.Tests
                     {
                         var bytes = document.GeneratePdf();
                         Assert.True(bytes.Length > 1000, name);
+                        // نسخة PDF من شيتات النتائج تُحفظ أيضاً (صغيرة الحجم) لمراجعة النص المطبوع بالحرف
+                        if (name.StartsWith("sheet"))
+                        {
+                            var dir = Path.Combine(Previews, "pdf");
+                            Directory.CreateDirectory(dir);
+                            File.WriteAllBytes(Path.Combine(dir, "pdf-" + name + ".pdf"), bytes);
+                        }
                         // شيت نصف العام صار بعرض أعمدة الإكسل الحقيقي (٣١٥ و٤٤٢ سم)، فنُنزّل دقة صورته
                         // حتى تبقى المعاينة بحجم معقول في المستودع
                         var image = document.GenerateImages(new ImageGenerationSettings { RasterDpi = name.StartsWith("sheet") ? 30 : 80 }).First();
