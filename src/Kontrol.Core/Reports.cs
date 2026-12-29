@@ -16,6 +16,8 @@ namespace Kontrol.Core
         public string SecondRound = "";
         /// <summary>القرار النهائي الكامل (BK في "نتيجة دور ثان").</summary>
         public string FinalDecision = "";
+        /// <summary>مجموع أيام الغياب المرصودة (فارغ إن لم يُرصد غياب).</summary>
+        public int? AbsenceDays;
     }
 
     /// <summary>عدّات مستويات مادة واحدة في إحصاء مستويات المواد.</summary>
@@ -65,6 +67,16 @@ namespace Kontrol.Core
                     ? GradeEngine.MidYear(grade, set, school, s.Religion, attendance, configs)
                     : GradeEngine.Annual(grade, set, school, s.Religion, attendance, configs);
                 var row = new ResultRow { Student = s, Result = result };
+                if (period == Period.MidYear)
+                {
+                    if (absences.ContainsKey((s.Id, 1))) row.AbsenceDays = absences[(s.Id, 1)];
+                }
+                else
+                {
+                    var hasA = absences.ContainsKey((s.Id, 1)) || absences.ContainsKey((s.Id, 2));
+                    if (hasA) row.AbsenceDays = absences.TryGetValue((s.Id, 1), out var ad1) ? ad1 : 0;
+                    if (hasA) row.AbsenceDays = (row.AbsenceDays ?? 0) + (absences.TryGetValue((s.Id, 2), out var ad2) ? ad2 : 0);
+                }
                 if (period != Period.MidYear)
                 {
                     row.SecondRound = GradeEngine.SecondRound(result, set, grade, s.Status);
@@ -167,7 +179,6 @@ namespace Kontrol.Core
             else if (mid)
             {
                 S(s.Key + "_file", "", "ملف التقييم", cw);
-                if (s.Key == "science" && grade >= 4) S(s.Key + "_practical", "", "عملى", Mx(Components.Max(s, 1, Components.Practical)));
                 S(s.Key + "_exam", "", "امتحان", ex);
                 S(s.Key + "_total", "", "المجموع", tot);
             }
@@ -208,15 +219,25 @@ namespace Kontrol.Core
             Single("م"); Single("الاسم"); Single("رقم الجلوس");
             var mid = period == Period.MidYear;
             var secondRound = period == Period.SecondRound;
-            foreach (var s in Grades.DisplaySubjects(grade, school, configs))
+            void AddSubject(Subject s)
             {
                 var g = new SheetHeaderGroup { Title = s.Name };
                 foreach (var (_, grp, sub, max) in SubjectSubs(grade, mid, secondRound, s))
                     g.Subs.Add((grp, max == "" ? sub : sub + "\n" + max));
                 groups.Add(g);
             }
-            Single("المجموع\n" + Grades.TotalMax(grade).ToString("0", CultureInfo.InvariantCulture));
-            Single("التقدير العام"); Single("الإجراء العام"); Single("النتيجة"); Single("الترتيب"); Single("ملاحظات");
+            void AddCoreTotal()
+            {
+                var g = new SheetHeaderGroup { Title = "مجموع المواد الأساسية" };
+                g.Subs.Add(("", "المجموع\n" + Grades.TotalMax(grade).ToString("0", CultureInfo.InvariantCulture)));
+                g.Subs.Add(("", "التقدير"));
+                g.Subs.Add(("", "الإجراء"));
+                groups.Add(g);
+            }
+            foreach (var s in Grades.DisplaySubjects(grade, school, configs).Where(x => x.Counted)) AddSubject(s);
+            AddCoreTotal();
+            foreach (var s in Grades.DisplaySubjects(grade, school, configs).Where(x => !x.Counted)) AddSubject(s);
+            Single("النتيجة"); Single("الترتيب"); Single("ملاحظات");
             return groups;
         }
 
@@ -238,8 +259,18 @@ namespace Kontrol.Core
             Add("name", "الاسم");
             Add("seat", "رقم الجلوس");
             var subjectCols = new List<int>();
-            foreach (var s in display)
+            // ترتيب الأعمدة: المواد الأساسية ← مجموع المواد الأساسية ← المواد غير المضافة للمجموع
+            var ordered = display.Where(d => d.Counted).Concat(new Subject[] { null }).Concat(display.Where(d => !d.Counted)).ToList();
+            foreach (var s in ordered)
             {
+                if (s == null)
+                {
+                    Add("total", $"مجموع المواد الأساسية\n{(list.Count > 0 ? list[0].Result.TotalMax : Grades.TotalMax(grade)):0}");
+                    Add("level", "التقدير العام");
+                    Add("procedure", "الإجراء العام");
+                    subjectCols.Add(3);
+                    continue;
+                }
                 var before = table.Columns.Count;
                 // اسم المادة مرة واحدة فوق أول عمود فرعي لها فقط، وبقية الأعمدة الفرعية بسطر أول فارغ
                 // لتظهر رؤوسها (ملف التقييم/الامتحان/المجموع/التقدير...) تحت اسم المادة دون تكراره
@@ -253,9 +284,6 @@ namespace Kontrol.Core
                 }
                 subjectCols.Add(table.Columns.Count - before);
             }
-            Add("total", $"المجموع\n{(list.Count > 0 ? list[0].Result.TotalMax : Grades.TotalMax(grade)):0}");
-            Add("level", "التقدير العام");
-            Add("procedure", "الإجراء العام");
             Add("outcome", "النتيجة");
             Add("rank", "الترتيب");
             Add("notes", "ملاحظات");
@@ -293,12 +321,19 @@ namespace Kontrol.Core
                 var row = list[idx];
                 var r = row.Result;
                 var values = new List<object> { (idx + 1).ToString(), row.Student.Name, row.Student.SeatNumber == 0 ? "" : row.Student.SeatNumber.ToString() };
-                for (var di = 0; di < display.Count; di++)
+                for (var di = 0; di < ordered.Count; di++)
                 {
-                    var d = display[di];
+                    var d = ordered[di];
+                    if (d == null)
+                    {
+                        values.Add(r.Total.ToString());
+                        values.Add(r.TotalLevel);
+                        values.Add(r.GeneralProcedure);
+                        continue;
+                    }
                     var s = Grades.FindResult(r, d);
                     if (s == null) { for (var k = 0; k < subjectCols[di]; k++) values.Add(""); continue; }
-                    var practical = d.Key == "science" && grade >= 4;
+                    var practical = false; // لا خانة عملى بعد الآن
                     if (!d.HasExam)
                     {
                         if (mid) values.Add(MarkText(s.First.Total));
@@ -313,7 +348,6 @@ namespace Kontrol.Core
                     else if (mid)
                     {
                         values.Add(MarkText(s.First.CourseworkShown));
-                        if (practical) values.Add(MarkText(s.First.Practical));
                         values.Add(MarkText(s.First.Exam));
                         values.Add(ShownText(s, s.First, practical));
                     }
@@ -331,9 +365,6 @@ namespace Kontrol.Core
                     values.Add(s.Complete ? s.Level : "—");
                     values.Add(s.Complete ? s.Procedure : "");
                 }
-                values.Add(r.Total.ToString());
-                values.Add(r.TotalLevel);
-                values.Add(r.GeneralProcedure);
                 values.Add(r.OutcomeText);
                 values.Add(r.Rank == 0 ? "" : r.Rank.ToString());
                 var notes = r.Outcome == Outcome.Incomplete ? "ناقص: " + string.Join("، ", r.MissingSubjects)

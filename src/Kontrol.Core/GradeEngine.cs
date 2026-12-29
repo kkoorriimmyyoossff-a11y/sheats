@@ -188,14 +188,7 @@ namespace Kontrol.Core
 
             t.Exam = scores[subject.Key, term, Components.Exam];
             t.Total = Sum(t.Coursework, t.Exam);
-            // عملى العلوم في نصف العام (4–6): خانة AE في "شيت نصف" داخلة في SUM(AD:AF)، من 6 درجات.
-            // في "شيت اخر" أعمدة العملى بلا معادلات ولا تدخل في المتوسط (يُحسب من ملف التقييم مباشرة).
-            if (includePractical && subject.Key == "science" && term == 1)
-            {
-                var practical = scores[subject.Key, term, Components.Practical];
-                t.Total = t.Coursework.IsAbsent && t.Exam.IsAbsent ? Mark.Absent
-                    : Mark.Of(t.Coursework.Value + t.Exam.Value + practical.Value);
-            }
+            // لا توجد خانة «عملى» بعد الآن: درجة المادة = أعمال السنة (40) + الامتحان (60) لكل المواد بلا استثناء.
             t.Complete = !t.Coursework.IsEmpty && !t.Exam.IsEmpty;
             return t;
         }

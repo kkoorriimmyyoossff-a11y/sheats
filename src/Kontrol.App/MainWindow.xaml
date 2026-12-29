@@ -146,19 +146,15 @@
                             <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="12,8" Margin="0,0,0,8">
                                 <WrapPanel>
                                     <StackPanel Margin="0,0,14,0">
-                                        <TextBlock Text="أول رقم جلوس لهذا الصف" FontSize="12" Margin="4,0"/>
-                                        <TextBox x:Name="SeatStartBox" Width="110" VerticalContentAlignment="Center"/>
+                                        <TextBlock Text="أرقام الجلوس (الصف المفتوح فقط)" FontSize="12" Margin="4,0"/>
+                                        <Button x:Name="SeatNumbersButton" Content="أرقام الجلوس…" MinWidth="150"/>
                                     </StackPanel>
                                     <StackPanel Margin="0,0,14,0">
-                                        <TextBlock Text="بداية الرقم السري" FontSize="12" Margin="4,0"/>
-                                        <TextBox x:Name="SecretStart" Width="70" Text="1" VerticalContentAlignment="Center"/>
+                                        <TextBlock Text="الأرقام السرية (الصف المفتوح فقط)" FontSize="12" Margin="4,0"/>
+                                        <Button x:Name="SecretCodesButton" Content="أرقام سرية…" MinWidth="150"/>
                                     </StackPanel>
-                                    <StackPanel Margin="0,0,8,0">
-                                        <TextBlock Text="طريقة توزيع الرقم السري" FontSize="12" Margin="4,0"/>
-                                        <ListBox x:Name="SecretCodeModeBox" Style="{StaticResource Segmented}"/>
-                                    </StackPanel>
-                                    <Button x:Name="AssignSecretCodes" Content="توزيع الأرقام السرية" VerticalAlignment="Bottom"/>
-                                    <TextBlock Text="أرقام الجلوس تُوزَّع مع لجان الصف من تاب «الجلوس واللجان»." Foreground="{DynamicResource Muted}" FontSize="12" VerticalAlignment="Bottom" Margin="10,0,0,0"/>
+                                    <TextBlock x:Name="SeatInfoText" Foreground="{DynamicResource Muted}" FontSize="12"
+                                               VerticalAlignment="Bottom" Margin="10,0,0,0" TextWrapping="Wrap"/>
                                 </WrapPanel>
                             </Border>
                             <Border Style="{StaticResource Card}" Padding="1">
@@ -321,6 +317,7 @@
                                                     <TextBlock Text="قائمة تلاميذ الدور الثاني وموادهم وقراراتهم النهائية" Foreground="{DynamicResource Muted}" Margin="0,2,0,8"/>
                                                     <WrapPanel>
                                                         <Button x:Name="RepSecondRound" Content="كشف الدور الثاني" Style="{StaticResource PrimaryButton}"/>
+                                                        <Button x:Name="RepSecondSheet" Content="شيت الدور الثاني"/>
                                                     </WrapPanel>
                                                 </StackPanel>
                                             </Border>

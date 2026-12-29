@@ -65,7 +65,6 @@ namespace Kontrol.App
             EntryMode.SelectedIndex = _db.Get("detailedEntry") == "1" ? 1 : 0;
             Fill(ResultPeriod, new[] { "الفصل الأول", "الفصل الثاني", "الدور الثاني" });
             Fill(ReportsPeriod, new[] { "الفصل الأول", "الفصل الثاني", "الدور الثاني" });
-            Fill(SecretCodeModeBox, new[] { "تصاعدي", "معكوس", "بصفر بادئ" });
             CommitteeCombo.SelectionChanged += OnCommitteeSelected;
             FillSubjects();
             _loading = false;
@@ -414,12 +413,25 @@ namespace Kontrol.App
                 }) { Owner = this };
                 window.ShowDialog();
             });
-            SeatStartBox.TextChanged += (s, e) =>
+            Click(SeatNumbersButton, () =>
             {
-                if (_loading) return;
-                if (!int.TryParse(Mark.NormalizeDigits(SeatStartBox.Text), out var start) || start < 1) return;
-                _db.SaveSeatStart(Grade, start);
-            };
+                var students = _db.Students(Grade);
+                if (students.Count == 0) { Ui.Error("لا يوجد تلاميذ في هذا الصف بعد"); return; }
+                var window = new SeatPatternWindow(Grades.Name(Grade), students.Count, _db.SeatStart(Grade), pattern =>
+                {
+                    try
+                    {
+                        _db.AssignSeatNumbers(Grade, pattern);
+                        _db.SaveSeatStart(Grade, pattern[0]);
+                        LoadStudents();
+                        LoadSeatsTab();
+                        LoadResults();
+                        Notify($"تم توزيع أرقام الجلوس على {Grades.Name(Grade)} فقط");
+                    }
+                    catch (Exception ex) { Ui.Error(ex.Message); }
+                }) { Owner = this };
+                window.ShowDialog();
+            });
             Click(DistributeNow, () =>
             {
                 if (!int.TryParse(Mark.NormalizeDigits(CommitteeCountBox.Text), out var count) || count < 1 || count > 60)
@@ -451,16 +463,24 @@ namespace Kontrol.App
                 }
                 catch (Exception ex) { Ui.Error(ex.Message); }
             });
-            Click(AssignSecretCodes, () =>
+            Click(SecretCodesButton, () =>
             {
-                if (!int.TryParse(Mark.NormalizeDigits(SecretStart.Text), out var start) || start < 0)
-                { Ui.Error("أدخل بداية الرقم السري (رقم موجب)"); return; }
-                var mode = SecretCodeModeBox.SelectedIndex == 1 ? SecretCodeMode.Descending
-                    : SecretCodeModeBox.SelectedIndex == 2 ? SecretCodeMode.ZeroPadded : SecretCodeMode.Ascending;
-                if (!Ui.Confirm($"سيُعاد توزيع الأرقام السرية لتلاميذ {Grades.Name(Grade)} ({SecretCodeModeBox.SelectedItem}) من {start}. متابعة؟")) return;
-                _db.AssignSecretCodes(Grade, start, mode);
-                LoadStudents();
-                Notify("تم توزيع الأرقام السرية");
+                var students = _db.Students(Grade);
+                if (students.Count == 0) { Ui.Error("لا يوجد تلاميذ في هذا الصف بعد"); return; }
+                var window = new SecretCodesWindow(Grades.Name(Grade), students, _db.SeatStart(Grade),
+                    (mode, start, digits, prefix) =>
+                    {
+                        try
+                        {
+                            _db.AssignSecretCodes(Grade, mode, start, digits, prefix);
+                            LoadStudents();
+                            LoadSeatsTab();
+                            LoadResults();
+                            Notify($"تم توزيع الأرقام السرية على {Grades.Name(Grade)} فقط");
+                        }
+                        catch (Exception ex) { Ui.Error(ex.Message); }
+                    }) { Owner = this };
+                window.ShowDialog();
             });
             void PrintLabels() => ExportPdf("أرقام الجلوس", Pdf.SeatLabels(_db.School, Grade, SeatedStudents()));
             void PrintCallListPdf()
@@ -483,6 +503,13 @@ namespace Kontrol.App
                 var size = desks.Count > 0 ? desks[0] : 30;
                 ExportPdf($"الدور الثاني - أرقام وكشوف {Grades.Name(Grade)}", Pdf.SecondRoundPack(_db.School, Grade, rows, _db.School.SecondRoundSeatStart, size));
             }
+            Click(RepSecondSheet, () =>
+            {
+                var rows = Results.Build(_db, Grade, Period.SecondRound);
+                if (rows.Count == 0) { Ui.Error("لا يوجد تلاميذ في هذا الصف"); return; }
+                ExportPdf($"شيت الدور الثاني - {Grades.Name(Grade)}",
+                    Pdf.SecondRoundSheet(_db.School, Grade, rows, _db.SubjectConfigs(Grade)));
+            });
             Click(RepLabels, PrintLabels);
             Click(RepCommittees, PrintCallListPdf);
             Click(RepSecondPack, PrintSecondPack);
@@ -670,7 +697,7 @@ namespace Kontrol.App
 
         private void LoadStudents()
         {
-            LoadSeatStartBox();
+            LoadSeatInfo();
             var list = _db.Students(Grade);
             for (var i = 0; i < list.Count; i++) list[i].Seq = i + 1;
             StudentsGrid.ItemsSource = list;
@@ -991,12 +1018,76 @@ namespace Kontrol.App
             ExportPdf($"{kind} {ResultPeriod.SelectedItem} {Grades.Name(grade)}", create(_db.School, grade, CurrentPeriod, rows));
         }
 
+        /// <summary>
+        /// تصدير PDF آمن: يُولَّد الملف في مجلد مؤقت أولاً، ولو فشل تنسيق الصفحة يُعاد التوليد
+        /// بمقاس أصغر (بدل أن يتوقف البرنامج). لا يُنشئ الملف النهائي إلا بعد نجاح التوليد،
+        /// وأي خطأ يظهر برسالة عربية مفهومة مع تسجيله في السجل.
+        /// </summary>
         private static void ExportPdf(string name, IDocument document)
         {
             var path = Ui.SavePath(name + ".pdf", "PDF|*.pdf");
             if (path == null) return;
-            document.GeneratePdf(path);
-            Ui.Open(path);
+            var temp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kontrol-" + Guid.NewGuid().ToString("N") + ".pdf");
+            Exception failure = null;
+            try
+            {
+                foreach (var scale in new[] { 1f, 0.85f, 0.7f, 0.55f })
+                {
+                    try
+                    {
+                        Pdf.SafetyScale = scale;
+                        document.GeneratePdf(temp);
+                        failure = null;
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        failure = ex;
+                        try { if (System.IO.File.Exists(temp)) System.IO.File.Delete(temp); } catch { }
+                    }
+                }
+            }
+            finally
+            {
+                Pdf.SafetyScale = 1f;
+            }
+            if (failure != null)
+            {
+                WriteCrashLog("فشل توليد PDF: " + name, failure);
+                Ui.Error("مقدرتش أطلع ملف («" + name + "»)." + Environment.NewLine + Environment.NewLine +
+                         "كل البيانات سليمة ولم يتأثر أي شيء. جرّب تقليل عدد الأدراج في اللجنة أو أعد المحاولة، " +
+                         "ولو استمرت المشكلة ابعتلي التفاصيل من ملف السجل." + Environment.NewLine + Environment.NewLine +
+                         "التفاصيل: " + failure.Message);
+                return;
+            }
+            try
+            {
+                System.IO.File.Copy(temp, path, true);
+                Ui.Open(path);
+            }
+            catch (Exception ex)
+            {
+                WriteCrashLog("فشل حفظ ملف PDF: " + path, ex);
+                Ui.Error("اتولد الملف لكن مقدرتش أحفظه في المكان المختار: " + ex.Message);
+            }
+            finally
+            {
+                try { if (System.IO.File.Exists(temp)) System.IO.File.Delete(temp); } catch { }
+            }
+        }
+
+        /// <summary>تسجيل أي خطأ في ملف سجل بجوار قاعدة البيانات حتى يمكن تشخيصه لاحقاً.</summary>
+        internal static void WriteCrashLog(string title, Exception ex)
+        {
+            try
+            {
+                var folder = System.IO.Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MahmoudYoussefKontrol");
+                System.IO.Directory.CreateDirectory(folder);
+                System.IO.File.AppendAllText(System.IO.Path.Combine(folder, "errors.log"),
+                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {title}{Environment.NewLine}{ex}{Environment.NewLine}{new string('-', 60)}{Environment.NewLine}");
+            }
+            catch { }
         }
 
         private static void ExportExcel(DataTable table, string title, DataTable extraSheet = null)
@@ -1090,18 +1181,21 @@ namespace Kontrol.App
         }
 
         /// <summary>خانة أول رقم جلوس للصف المفتوح: تُقرأ من الإعدادات، ولو مش محددة تُملأ ببداية افتراضية وتُحفظ.</summary>
-        private void LoadSeatStartBox()
+        /// <summary>ملخص أرقام الجلوس والأرقام السرية للصف المفتوح تحت أزرار التوزيع.</summary>
+        private void LoadSeatInfo()
         {
-            if (SeatStartBox == null) return;
-            _loading = true;
+            if (SeatInfoText == null) return;
             var start = _db.SeatStart(Grade);
             if (start < 1)
             {
                 start = Grade * 1000 + 1;
                 _db.SaveSeatStart(Grade, start);
             }
-            SeatStartBox.Text = start.ToString();
-            _loading = false;
+            var students = _db.Students(Grade);
+            var seats = students.Where(s => s.SeatNumber > 0).Select(s => s.SeatNumber).ToList();
+            var codes = students.Count(s => !string.IsNullOrWhiteSpace(s.Code));
+            var range = seats.Count == 0 ? "لم تُوزَّع بعد" : $"من {seats.Min()} إلى {seats.Max()} ({seats.Count} تلميذ)";
+            SeatInfoText.Text = $"{Grades.Name(Grade)}: أرقام الجلوس {range} — أرقام سرية: {codes} من {students.Count}";
         }
 
         /// <summary>تفاصيل اللجنة المختارة من لجان الصف المفتوح: المعلومات + الملاحظان + جدول الطلاب.</summary>

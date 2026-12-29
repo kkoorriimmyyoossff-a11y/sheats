@@ -57,6 +57,13 @@ namespace Kontrol.Tests
             // تلاميذ الصف الثالث (بلا درجات) لاختبار كشوف المناداة بجدولين للصفّين معاً (الثالث + الرابع)
             for (var i = 0; i < 8; i++)
                 db.Save(new Student { Grade = 3, Gender = i % 2 == 0 ? "ذكر" : "أنثى", Name = $"{first[i % 12]} {first[(i * 5 + 1) % 12]}", Class = "أ" });
+            // درجات دور ثاني لبعض تلاميذ الرابع حتى يظهر شيت الدور الثاني بالبيانات
+            var secondRoundRandom = new Random(11);
+            foreach (var student in db.Students(4).Take(6))
+            {
+                db.SetMark(student.Id, "science", 3, Components.Total, Mark.Of(secondRoundRandom.Next(40, 70)));
+                db.SetMark(student.Id, "religion", 3, Components.Total, Mark.Of(secondRoundRandom.Next(55, 95)));
+            }
             // كل صف له لجانه المستقلة (تعبئة لجنة لجنة)
             foreach (var grade in new[] { 3, 4, 5 })
             {
@@ -86,6 +93,7 @@ namespace Kontrol.Tests
                     ("committees", Pdf.CommitteeCallLists(school, Enumerable.Range(1, 6).ToDictionary(g => g, g => db.Students(g)))),
                     ("top", Pdf.TopTen(school, 4, Period.Annual, rows)),
                     ("second-round", Pdf.SecondRoundList(school, 4, Period.Annual, rows)),
+                    ("second-sheet", Pdf.SecondRoundSheet(school, 4, Results.Build(db, 4, Period.SecondRound))),
                     ("statement", Pdf.SuccessStatement(school, 4, Period.Annual, rows.Take(2).ToList())),
                     ("prep", Pdf.PreparatoryList(school, 4, rows)),
                     ("distribution", Pdf.ExamDistribution(school, 4, Period.Annual, rows)),

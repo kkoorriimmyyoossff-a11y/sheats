@@ -94,9 +94,20 @@ namespace Kontrol.Core
         /// </summary>
         public static List<Subject> DisplaySubjects(int grade, SchoolInfo school) => DisplaySubjects(grade, school, null);
 
+        /// <summary>
+        /// ترتيب عرض المواد في كل الشاشات والمطبوعات والتصدير:
+        /// المواد الأساسية المضافة للمجموع أولاً (وتأتي بعدها خانات مجموع المواد الأساسية)،
+        /// ثم التربية الدينية، ثم باقي المواد غير المضافة للمجموع، ثم مواد المستوى في الآخر.
+        /// </summary>
+        public static int DisplayRank(Subject s) =>
+            s.Kind == SubjectKind.Core ? 0
+            : s.Kind == SubjectKind.Religion ? 1
+            : s.Key == "level1" || s.Key == "level2" ? 3
+            : 2;
+
         /// <summary>قائمة العرض مع إعدادات المواد (النهاية العظمى فقط؛ خاصية الإخفاء/الإظهار ملغاة — كل المواد تظهر دائماً).</summary>
         public static List<Subject> DisplaySubjects(int grade, SchoolInfo school, IReadOnlyList<SubjectConfig> configs, bool forSheet = false) =>
-            ApplyConfig(SubjectsFor(grade, school, null), configs);
+            ApplyConfig(SubjectsFor(grade, school, null), configs).OrderBy(DisplayRank).ToList();
 
         /// <summary>نتيجة مادة عرض معينة لتلميذ (الدين من مادته الفعلية).</summary>
         public static SubjectResult FindResult(StudentResult result, Subject display)
@@ -158,7 +169,6 @@ namespace Kontrol.Core
         /// <summary>النهاية العظمى لخانة رصد. term = 3 تعني الدور الثاني.</summary>
         public static decimal Max(Subject subject, int term, string component)
         {
-            if (component == Practical) return subject.Key == "science" && term == 1 ? 6m : 0m;
             if (term == 3 || !subject.HasExam) return subject.MaxTotal;
             var scale = subject.MaxTotal / 100m;
             if (component == Exam) return 60m * scale;

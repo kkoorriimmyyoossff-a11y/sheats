@@ -8,7 +8,15 @@ using Microsoft.Data.Sqlite;
 namespace Kontrol.Core
 {
     /// <summary>طريقة توليد الأرقام السرية: تصاعدي من البداية، أو معكوس (من الأعلى نزولاً)، أو بصفر بادئ (01).</summary>
-    public enum SecretCodeMode { Ascending, Descending, ZeroPadded }
+    /// <summary>طرق توزيع الرقم السري على تلاميذ الصف.</summary>
+    public enum SecretCodeMode
+    {
+        Ascending,   // تصاعدي من رقم البداية
+        Descending,  // تنازلي
+        ZeroPadded,  // تصاعدي بعدد خانات ثابت (01، 02…)
+        Random,      // أرقام عشوائية فريدة بعدد خانات يختاره المستخدم
+        Prefix       // بادئة يكتبها المستخدم + رقم الجلوس (مثال: 0 + 4001 = 04001)
+    }
 
     public sealed class Database : IDisposable
     {
@@ -309,6 +317,131 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
                 }
             });
             Log($"توزيع الأرقام السرية: {Grades.Name(grade)} من {start} ({mode})");
+        }
+
+        /// <summary>
+        /// توسيع نمط أرقام الجلوس الذي يكتبه المستخدم إلى أرقام فعلية بعدد التلاميذ:
+        /// 1,2,3,4 ← 1,2,3,4,5,6… و10,20,30,40 ← 10,20,30,40,50,60… (يُكمَل بنفس الفرق بين آخر رقمين).
+        /// </summary>
+        public static List<int> ExpandSeatPattern(IReadOnlyList<int> pattern, int count)
+        {
+            var result = new List<int>();
+            if (pattern == null || pattern.Count == 0 || count <= 0) return result;
+            var step = pattern.Count >= 2 ? pattern[pattern.Count - 1] - pattern[pattern.Count - 2] : 1;
+            if (step < 1) step = 1;
+            foreach (var value in pattern)
+            {
+                if (result.Count >= count) return result;
+                result.Add(value);
+            }
+            var next = result[result.Count - 1] + step;
+            while (result.Count < count)
+            {
+                result.Add(next);
+                next += step;
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// توزيع أرقام الجلوس لصف واحد فقط بنمط يكتبه المستخدم، بترتيب التلاميذ المعتمد في البرنامج.
+        /// لا يمس أي صف آخر.
+        /// </summary>
+        public void AssignSeatNumbers(int grade, IReadOnlyList<int> pattern)
+        {
+            if (pattern == null || pattern.Count == 0) throw new ArgumentException("اكتب نمط أرقام الجلوس أولاً (مثال: 1,2,3,4)");
+            for (var i = 1; i < pattern.Count; i++)
+                if (pattern[i] <= pattern[i - 1])
+                    throw new ArgumentException("أرقام النمط لازم تكون مرتبة تصاعدياً وبدون تكرار");
+            var students = Students(grade);
+            if (students.Count == 0) throw new InvalidOperationException("لا يوجد تلاميذ في هذا الصف");
+            var numbers = ExpandSeatPattern(pattern, students.Count);
+            Transaction(() =>
+            {
+                for (var i = 0; i < students.Count; i++)
+                    Exec("UPDATE students SET seat=$0 WHERE id=$1", numbers[i], students[i].Id);
+            });
+            Log($"توزيع أرقام جلوس {Grades.Name(grade)} بنمط ({string.Join(",", pattern)}): {students.Count} تلميذاً من {numbers[0]} إلى {numbers[numbers.Count - 1]}");
+        }
+
+        /// <summary>توزيع الأرقام السرية لصف واحد بعدة طرق (تسلسلي، معكوس، بصفر بادئ، عشوائي بعدد خانات، أو بادئة + رقم الجلوس).</summary>
+        public void AssignSecretCodes(int grade, SecretCodeMode mode, int start, int digits, string prefix)
+        {
+            var list = Students(grade)
+                .OrderBy(s => s.SeatNumber == 0 ? 1 : 0)
+                .ThenBy(s => s.SeatNumber)
+                .ThenBy(s => s.Name, Comparer<string>.Create(CompareArabicNames)).ToList();
+            if (list.Count == 0) throw new InvalidOperationException("لا يوجد تلاميذ في هذا الصف");
+            var codes = BuildSecretCodes(list, mode, start, digits, prefix);
+            Transaction(() =>
+            {
+                for (var i = 0; i < list.Count; i++) Exec("UPDATE students SET code=$0 WHERE id=$1", codes[i], list[i].Id);
+            });
+            Log($"توزيع الأرقام السرية: {Grades.Name(grade)} ({mode}) عدد {codes.Count}");
+        }
+
+        /// <summary>توليد قائمة أكواد سرية فريدة للصف بالطريقة المختارة.</summary>
+        public static List<string> BuildSecretCodes(IReadOnlyList<Student> students, SecretCodeMode mode, int start, int digits, string prefix)
+        {
+            digits = Math.Max(2, Math.Min(9, digits));
+            if (start < 0) start = 0;
+            var count = students.Count;
+            var result = new List<string>(count);
+            switch (mode)
+            {
+                case SecretCodeMode.Random:
+                {
+                    var min = (int)Math.Pow(10, digits - 1);
+                    var max = (int)Math.Pow(10, digits) - 1;
+                    var random = new Random();
+                    var used = new HashSet<string>();
+                    var attempts = 0;
+                    var fallback = min;
+                    while (result.Count < count)
+                    {
+                        string code;
+                        if (used.Count < (long)max - min + 1 && attempts++ < count * 60)
+                        {
+                            code = random.Next(min, max + 1).ToString(CultureInfo.InvariantCulture);
+                        }
+                        else
+                        {
+                            // مساحة الأرقام ضيقة جداً: نكمل تسلسلياً حتى نضمن التفرد دائماً
+                            code = fallback.ToString(CultureInfo.InvariantCulture);
+                            fallback++;
+                        }
+                        if (used.Add(code)) result.Add(code);
+                    }
+                    break;
+                }
+                case SecretCodeMode.Prefix:
+                {
+                    var pad = Math.Max(1, Math.Min(9, digits));
+                    for (var i = 0; i < count; i++)
+                    {
+                        var seat = students[i].SeatNumber;
+                        var body = (seat > 0 ? seat : i + 1).ToString(CultureInfo.InvariantCulture);
+                        if (body.Length < pad) body = new string('0', pad - body.Length) + body;
+                        result.Add((prefix ?? "") + body);
+                    }
+                    break;
+                }
+                case SecretCodeMode.Descending:
+                    for (var i = 0; i < count; i++) result.Add((start + count - 1 - i).ToString(CultureInfo.InvariantCulture));
+                    break;
+                case SecretCodeMode.ZeroPadded:
+                    for (var i = 0; i < count; i++)
+                    {
+                        var text = (start + i).ToString(CultureInfo.InvariantCulture);
+                        if (text.Length < digits) text = new string('0', digits - text.Length) + text;
+                        result.Add(text);
+                    }
+                    break;
+                default:
+                    for (var i = 0; i < count; i++) result.Add((start + i).ToString(CultureInfo.InvariantCulture));
+                    break;
+            }
+            return result;
         }
 
         /// <summary>ملاحظو كل الصفوف: (الصف، رقم اللجنة) ← الملاحظان.</summary>

@@ -15,6 +15,12 @@ namespace Kontrol.Core
         private const string Light = "#E8F3F5";
         private static bool _ready;
 
+        /// <summary>
+        /// معامل أمان لمساحات الصفحة (1 = عادي). عند فشل التنسيق لأي سبب يُعاد التوليد بمقاس أصغر
+        /// بدل أن يتوقف البرنامج، فلا يضيع على المستخدم كشفه.
+        /// </summary>
+        public static float SafetyScale = 1f;
+
         private static void Setup()
         {
             if (_ready) return;
@@ -221,7 +227,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             {
                 var stShown = rowTextsSubject(shown[i]);
                 if (stShown != "" && stShown != prevSubjectShown) { groupStartShown[i] = true; prevSubjectShown = stShown; }
-                if (shown[i].Title == "المجموع الكلى" || shown[i].Title == "النتيجة النهائية") groupStartShown[i] = true;
+                if (shown[i].Title == "مجموع المواد الأساسية" || shown[i].Title == "النتيجة النهائية") groupStartShown[i] = true;
             }
             container.Table(table =>
             {
@@ -474,11 +480,10 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                     Add(title, col, (r, i) => get(pick(r)), group, name, subjectRow, max, min);
                 }
                 S("ملف التقييم", "", cwMax, "", s => Fmt(s.First.CourseworkShown));
-                if (practical) S("عملى", "", "6", "", s => Fmt(s.First.Practical));
                 S("امتحان", "", exMax, "", s => Fmt(s.First.Exam));
-                S("المجموع", "", totMax, totMin, s => TermTotalText(s.First, practical));
-                S("التقدير", "", "", "", s => MidLevel(s, practical));
-                S("الإجراء", "", "", "", s => MidProcedure(s, practical));
+                S("المجموع", "", totMax, totMin, s => TermTotalText(s.First, false));
+                S("التقدير", "", "", "", s => MidLevel(s, false));
+                S("الإجراء", "", "", "", s => MidProcedure(s, false));
             }
 
             void Activity(string key, int c1)
@@ -500,22 +505,24 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             ExamSubject(r => ByKey(r, "english"), "لغة انجليزية", 25, "مواد مضافة للمجموع", false, "english");
             if (upper)
             {
-                ExamSubject(r => ByKey(r, "science"), "علوم", 30, "مواد مضافة للمجموع", true, "science");
+                ExamSubject(r => ByKey(r, "science"), "علوم", 30, "مواد مضافة للمجموع", false, "science");
                 ExamSubject(r => ByKey(r, "social"), "دراسات اجتماعية", 36, "مواد مضافة للمجموع", false, "social");
             }
 
+            // مجموع المواد الأساسية يأتي مباشرة بعد المواد المضافة للمجموع، ثم المواد غير المضافة (وأولها الدينية)
             var (tc1, tc2, tc3) = upper ? (41, 42, 43) : (51, 52, 53);
-            Add("المجموع الكلى", tc1, (r, i) => r.Result.Total.IsAbsent ? "غ" : r.Result.Total.IsNumber ? r.Result.Total.ToString() : "",
+            var totalFrom = cols.Count;
+            Add("مجموع المواد الأساسية", tc1, (r, i) => r.Result.Total.IsAbsent ? "غ" : r.Result.Total.IsNumber ? r.Result.Total.ToString() : "",
                 "", "", "", FmtMax(coreMax), FmtMax(coreMax / 2m), slant: true);
             Add("التقدير العام", tc2, (r, i) => r.Result.TotalLevel, slant: true);
             Add("الإجراء العام", tc3, (r, i) => r.Result.GeneralProcedure, slant: true);
             // أعمدة المجاميع العامة أوسع من أعمدة الدرجات الضيقة حتى تستوعب القيم الكبيرة والنصوص بالخط المكبّر
-            cols[cols.Count - 3].Width = 12f;
-            cols[cols.Count - 1].Width = 10f;
+            cols[totalFrom].Width = 12f;
+            cols[totalFrom + 2].Width = 10f;
 
+            ExamSubject(r => ByKind(r, SubjectKind.Religion), "تربية دينية", 54, "مواد و أنشطة غير مضافة للمجموع", false, "religion");
             if (upper)
                 ExamSubject(r => ByKey(r, "ict"), "ICT", 46, "مواد و أنشطة غير مضافة للمجموع", false, "ict");
-            ExamSubject(r => ByKind(r, SubjectKind.Religion), "تربية دينية", 54, "مواد و أنشطة غير مضافة للمجموع", false, "religion");
 
             if (upper)
             {
@@ -627,19 +634,21 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 ExamSubject(r => ByKey(r, "social"), "دراسات اجتماعية", new[] { 64, 65, 66, 67, 68, 69, 70, 71, 73, 74 }, "social", "مواد مضافة للمجموع");
             }
 
+            // مجموع المواد الأساسية يأتي مباشرة بعد المواد المضافة للمجموع، ثم المواد غير المضافة (وأولها الدينية)
             var (tc1, tc2, tc3) = upper ? (75, 76, 77) : (50, 51, 52);
-            Add("المجموع الكلى", tc1, (r, i) => r.Result.Total.IsAbsent ? "غ" : r.Result.Total.IsNumber ? r.Result.Total.ToString() : "",
+            var totalFrom = cols.Count;
+            Add("مجموع المواد الأساسية", tc1, (r, i) => r.Result.Total.IsAbsent ? "غ" : r.Result.Total.IsNumber ? r.Result.Total.ToString() : "",
                 "", "", "", FmtMax(coreMax), FmtMax(coreMax / 2m), slant: true);
             Add("التقدير العام", tc2, (r, i) => r.Result.TotalLevel, slant: true);
             Add("الإجراء العام", tc3, (r, i) => r.Result.GeneralProcedure, slant: true);
             // أعمدة المجاميع العامة أوسع من أعمدة الدرجات الضيقة حتى تستوعب القيم الكبيرة والنصوص بالخط المكبّر
-            cols[cols.Count - 3].Width = 12f;
-            cols[cols.Count - 1].Width = 10f;
+            cols[totalFrom].Width = 12f;
+            cols[totalFrom + 2].Width = 10f;
 
-            if (upper)
-                ExamSubject(r => ByKey(r, "ict"), "ICT", new[] { 86, 87, 88, 89, 90, 91, 92, 93, 95, 96 }, "ict", "مواد و أنشطة غير مضافة للمجموع");
             ExamSubject(r => ByKind(r, SubjectKind.Religion), "تربية دينية",
                 new[] { 100, 101, 102, 103, 104, 105, 106, 107, 109, 110 }, "religion", "مواد و أنشطة غير مضافة للمجموع");
+            if (upper)
+                ExamSubject(r => ByKey(r, "ict"), "ICT", new[] { 86, 87, 88, 89, 90, 91, 92, 93, 95, 96 }, "ict", "مواد و أنشطة غير مضافة للمجموع");
 
             if (upper)
             {
@@ -770,9 +779,8 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
         public static IDocument Certificates(SchoolInfo school, int grade, Period period, IReadOnlyList<ResultRow> rows) =>
             Document(school, $"شهادة {PeriodName(period)} - {Grades.Name(grade)}", PageSizes.A4, column =>
             {
-                // عمود عملى العلوم يظهر فقط عند رصد عملى فعلياً (علوم نصف العام 4–6) كما في الشيت
-                var showPractical = period == Period.MidYear &&
-                    rows.Any(r => r.Result.Subjects.Any(s => s.Subject.Key == "science" && s.First.Practical.IsNumber));
+                // لا توجد خانة «عملى» بعد الآن في أي شهادة أو شيت
+                var showPractical = false;
                 for (var i = 0; i < rows.Count; i++)
                 {
                     var row = rows[i];
@@ -992,16 +1000,33 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
         /// <summary>مقاسات كشف المناداة: ارتفاع السطر وخطه حسب عدد الأدراج حتى يُفرد الجدول لآخر الورقة.</summary>
         private static (float Font, float RowHeight, float HeadFont) CallListMetrics(int rows, int longestName, int gradeCount)
         {
-            // المساحة المتاحة داخل الورقة بعد الديباجة وعنوان اللجنة وسطر الإجماليات — بوحدة النقطة (1/72 بوصة)
-            const float available = 600f;
+            // ارتفاع ورقة A4 = 841.89 نقطة، ونطرح منه: الهوامش + ديباجة المدرسة + التذييل +
+            // عنوان اللجنة + سطر إجمالي التلاميذ + هامش أمان. الرقم الناتج هو المساحة الحقيقية
+            // المتاحة للجدول كله (رؤوس + سطور)، فلا يمكن أن يفيض الجدول عن الورقة أصلاً.
+            const float pageHeight = 841.89f;
+            const float margins = 32f;       // هامش الصفحة أعلى وأسفل (16 + 16)
+            const float letterhead = 68f;    // ديباجة المدرسة + عنوان «كشف مناداة»
+            const float footer = 16f;        // تذييل الترقيم
+            const float committeeTitle = 46f;
+            const float summaryLine = 20f;
+            const float safety = 12f;
+
             var count = Math.Max(rows, 1);
-            var rowHeight = Math.Min(95f, available / count);
-            var font = Math.Min(18f, Math.Max(5.4f, rowHeight * 0.55f));
-            // أطول اسم لازم يفضل في سطر واحد داخل عمود الاسم
-            var nameWidth = gradeCount >= 2 ? 190f : 330f;
-            var byName = nameWidth / Math.Max(1f, longestName * 0.45f);
-            font = Math.Min(font, Math.Max(5.6f, byName));
-            var headFont = Math.Min(15f, Math.Max(9f, rowHeight * 0.22f + 6f));
+            var scale = Math.Max(0.5f, Math.Min(1f, SafetyScale));
+            var budget = (pageHeight - margins - letterhead - footer - committeeTitle - summaryLine - safety) * scale;
+
+            // حجم خط الرؤوس أولاً، ثم نطرح ارتفاع صفَّي الرأس من ميزانية السطور
+            var headFont = Math.Max(7f, Math.Min(13f, 260f / count + 6f));
+            var headRows = headFont * 2.4f + headFont * 2.0f + 6f;
+            var available = Math.Max(60f, budget - headRows);
+
+            var rowHeight = Math.Max(10f, Math.Min(88f, available / count));
+            // ارتفاع السطر = 1.35 × حجم الخط تقريباً؛ نترك هامشاً إضافياً حتى لا يتجاوز النص الخلية
+            var font = Math.Max(4.6f, Math.Min(17f, rowHeight / 1.55f));
+            // أطول اسم لازم يفضل في سطر واحد داخل عمود الاسم (تقدير متحفظ لعرض الحروف العربية)
+            var nameWidth = gradeCount >= 2 ? 175f : 320f;
+            var byName = nameWidth / Math.Max(1f, longestName * 0.52f);
+            font = Math.Min(font, Math.Max(4.8f, byName));
             return (font, rowHeight, headFont);
         }
 
@@ -1157,6 +1182,126 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                     })));
                 Signatures(column, school);
             });
+
+        /// <summary>
+        /// شيت الدور الثاني: نفس شكل شيت الكنترول اليدوي — لكل مادة خانة تقدير وخانة درجة من 100 وخانة إجراء،
+        /// ثم عمود «مجموع المواد الأساسية» بتقديره وإجرائه، مع الغياب وحالة القيد والنتيجة.
+        /// لا توجد أي تقسيمات (ملف تقييم/امتحان...) لأن المادة كلها من 100 في الدور الثاني.
+        /// الأعمدة تبدأ بالبيانات ثم المواد الأساسية ثم مجموعها ثم باقي المواد (وأولها التربية الدينية).
+        /// </summary>
+        public static IDocument SecondRoundSheet(SchoolInfo school, int grade, IReadOnlyList<ResultRow> rows, IReadOnlyList<SubjectConfig> configs = null)
+        {
+            Setup();
+            var subjects = Grades.DisplaySubjects(grade, school, configs).ToList();
+            var totalColumns = 5 + subjects.Count * 3 + 3;
+            // ورقة أفقية: A4 حتى 6 مواد، وA3 للمواد الكثيرة (الصفوف 4–6) حتى تبقى الخانات مقروءة
+            var size = totalColumns <= 22 ? PageSizes.A4.Landscape() : PageSizes.A3.Landscape();
+            var font = totalColumns <= 22 ? 9f : 7.5f;
+            const string gold = "#FFC000";
+            const string goldSoft = "#FFD75E";
+            const string goldLine = "#7F5F00";
+
+            IContainer Head(IContainer c, bool strong) => c.Border(0.9f).BorderColor(goldLine)
+                .Background(strong ? gold : goldSoft).Padding(1.6f).AlignCenter().AlignMiddle();
+            IContainer Body(IContainer c, bool shade) => c.Border(0.5f).BorderColor(Colors.Grey.Lighten1)
+                .Background(shade ? "#FFF8E1" : "#FFFFFF").Padding(1.2f).AlignCenter().AlignMiddle();
+
+            return Document(school, "شيت الدور الثاني — " + Grades.Name(grade), size, column =>
+            {
+                if (rows.Count == 0)
+                {
+                    column.Item().PaddingTop(20).AlignCenter().Text("لا يوجد تلاميذ في هذا الصف").FontSize(12);
+                    return;
+                }
+                column.Item().Table(table =>
+                {
+                    table.ColumnsDefinition(d =>
+                    {
+                        d.RelativeColumn(0.55f);   // م
+                        d.RelativeColumn(3.6f);    // الاسم
+                        d.RelativeColumn(0.7f);    // الغياب
+                        d.RelativeColumn(1.05f);   // حالة القيد
+                        d.RelativeColumn(1.45f);   // النتيجة
+                        foreach (var _ in subjects)
+                        {
+                            d.RelativeColumn(1.25f);  // التقدير
+                            d.RelativeColumn(0.7f);   // الدرجة
+                            d.RelativeColumn(1.45f);  // الإجراء
+                        }
+                        d.RelativeColumn(1.25f);      // تقدير المجموع
+                        d.RelativeColumn(0.9f);       // المجموع
+                        d.RelativeColumn(1.45f);      // إجراء المجموع
+                    });
+
+                    table.Header(h =>
+                    {
+                        foreach (var title in new[] { "م", "الاسم", "الغياب", "حالة القيد", "النتيجة" })
+                            h.Cell().RowSpan(2).Element(c => Head(c, true)).Text(title).FontSize(font + 1f).Bold();
+                        foreach (var subject in subjects)
+                            h.Cell().ColumnSpan(3).Element(c => Head(c, true)).Text(subject.Name).FontSize(font + 0.5f).Bold();
+                        h.Cell().ColumnSpan(3).Element(c => Head(c, true)).Text("مجموع المواد الأساسية").FontSize(font + 0.5f).Bold();
+                        foreach (var subject in subjects)
+                        {
+                            h.Cell().Element(c => Head(c, false)).Text("التقدير").FontSize(font - 0.5f).Bold();
+                            h.Cell().Element(c => Head(c, false)).Text(FmtMax(subject.MaxTotal)).FontSize(font - 0.5f).Bold();
+                            h.Cell().Element(c => Head(c, false)).Text("الإجراء").FontSize(font - 0.5f).Bold();
+                        }
+                        h.Cell().Element(c => Head(c, false)).Text("التقدير").FontSize(font - 0.5f).Bold();
+                        h.Cell().Element(c => Head(c, false)).Text("المجموع").FontSize(font - 0.5f).Bold();
+                        h.Cell().Element(c => Head(c, false)).Text("الإجراء").FontSize(font - 0.5f).Bold();
+                    });
+
+                    var seq = 0;
+                    foreach (var row in rows)
+                    {
+                        seq++;
+                        var shade = seq % 2 == 0;
+                        var r = row.Result;
+                        var round = new HashSet<string>(GradeEngine.SecondRoundSubjects(r).Select(x => x.Key));
+                        void C(string text, bool right = false)
+                        {
+                            if (right) table.Cell().Element(c => Body(c, shade)).AlignRight().Text(text ?? "").FontSize(font);
+                            else table.Cell().Element(c => Body(c, shade)).Text(text ?? "").FontSize(font);
+                        }
+
+                        C(seq.ToString());
+                        C(row.Student.Name, true);
+                        C(row.AbsenceDays.HasValue ? row.AbsenceDays.Value.ToString() : "");
+                        C(row.Student.Status);
+                        C(row.SecondRound);
+
+                        var sum = 0m;
+                        var sumAbsent = false;
+                        var sumComplete = true;
+                        foreach (var subject in subjects)
+                        {
+                            var result = Grades.FindResult(r, subject);
+                            var inRound = round.Contains(subject.Key);
+                            var mark = inRound && result != null ? result.Score : Mark.Empty;
+                            var shown = inRound && !mark.IsEmpty;
+                            C(shown && result.Complete ? result.Level : "");
+                            C(shown ? (mark.IsAbsent ? Levels.Absent : mark.ToString()) : "");
+                            C(shown && result.Complete ? result.Procedure : "");
+
+                            if (!subject.Counted) continue;
+                            var score = result == null ? Mark.Empty : result.Score;
+                            if (score.IsAbsent) sumAbsent = true;
+                            else if (score.IsNumber) sum += score.Value;
+                            else sumComplete = false;
+                        }
+
+                        var totalText = sumAbsent ? Levels.Absent : sumComplete ? Mark.Of(sum).ToString() : "";
+                        var totalLevel = sumAbsent ? Levels.Absent
+                            : sumComplete ? Levels.Of(sum, subjects.Where(x => x.Counted).Sum(x => x.MaxTotal)) : "";
+                        C(totalLevel);
+                        C(totalText);
+                        C(totalLevel == "" ? "" : Levels.ProcedureOf(totalLevel, false));
+                    }
+                });
+
+                Signatures(column, school);
+            }, margin: 12f);
+        }
 
         public static IDocument SecondRoundList(SchoolInfo school, int grade, Period period, IReadOnlyList<ResultRow> rows) =>
             Document(school, "كشف الدور الثاني - " + Grades.Name(grade), PageSizes.A4.Landscape(), column =>
