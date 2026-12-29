@@ -173,6 +173,18 @@ namespace Kontrol.Tests
                 Assert.Equal(70, rows.Count);
                 int Pages(int count) => Pdf.ResultSheet(db.School, 2, Period.MidYear, rows.Take(count).ToList())
                     .GenerateImages(new ImageGenerationSettings { RasterDpi = 10 }).ToList().Count;
+                // أقصى عدد صفوف يدخل في صفحة واحدة (بحث ثنائي على عدد الصفوف)
+                int lo = 1, hi = 60;
+                while (lo < hi)
+                {
+                    var mid = (lo + hi + 1) / 2;
+                    if (Pages(mid) == 1) lo = mid; else hi = mid - 1;
+                }
+                var capacity = lo;
+                var fitFont = SheetLayout.Fit(
+                    SheetLayout.Mid(db.School, 2, null), rows,
+                    SheetLayout.MidPageWidthCm * 28.3465f - 40f).Font;
+                Assert.True(capacity >= 30, "أقصى عدد صفوف يدخل في الصفحة: " + capacity + " — خط الشيت " + fitFont.ToString("0.0"));
                 Assert.Equal(3, Pages(70));
                 // ٣٠ تلميذاً بالضبط = صفحة واحدة، و٣١ = صفحتان
                 var thirty = Pages(30);
