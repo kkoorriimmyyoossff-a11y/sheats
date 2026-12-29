@@ -182,8 +182,8 @@ namespace Kontrol.Tests
                 }
                 var capacity = lo;
                 var fitFont = SheetLayout.Fit(
-                    SheetLayout.Mid(db.School, 2, null), rows,
-                    SheetLayout.MidPageWidthCm * 28.3465f - 40f).Font;
+                    SheetLayout.Mid(db.School, 2, db.SubjectConfigs(2)), rows,
+                    SheetLayout.MidPageWidthCm * 28.3465f - 28f, SheetLayout.MidMaxFont).Font;
                 Assert.True(capacity >= 30, "أقصى عدد صفوف يدخل في الصفحة: " + capacity + " — خط الشيت " + fitFont.ToString("0.0"));
                 Assert.Equal(3, Pages(70));
                 // ٣٠ تلميذاً بالضبط = صفحة واحدة، و٣١ = صفحتان
