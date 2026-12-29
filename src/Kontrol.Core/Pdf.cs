@@ -1193,7 +1193,12 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
         {
             Setup();
             var subjects = Grades.DisplaySubjects(grade, school, configs).ToList();
-            var totalColumns = 5 + subjects.Count * 3 + 3;
+            // ترتيب الأعمدة: المواد الأساسية ← مجموع المواد الأساسية ← باقي المواد (وأولها التربية الدينية)
+            var layout = new List<(Subject Subject, bool Total)>();
+            foreach (var subject in subjects.Where(x => x.Counted)) layout.Add((subject, false));
+            layout.Add((null, true));
+            foreach (var subject in subjects.Where(x => !x.Counted)) layout.Add((subject, false));
+            var totalColumns = 5 + layout.Count * 3;
             // ورقة أفقية: A4 حتى 6 مواد، وA3 للمواد الكثيرة (الصفوف 4–6) حتى تبقى الخانات مقروءة
             var size = totalColumns <= 22 ? PageSizes.A4.Landscape() : PageSizes.A3.Landscape();
             var font = totalColumns <= 22 ? 9f : 7.5f;
@@ -1221,34 +1226,30 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                         d.RelativeColumn(3.6f);    // الاسم
                         d.RelativeColumn(0.7f);    // الغياب
                         d.RelativeColumn(1.05f);   // حالة القيد
-                        d.RelativeColumn(1.45f);   // النتيجة
-                        foreach (var _ in subjects)
+                        d.RelativeColumn(1.8f);    // النتيجة
+                        foreach (var _ in layout)
                         {
                             d.RelativeColumn(1.25f);  // التقدير
                             d.RelativeColumn(0.7f);   // الدرجة
                             d.RelativeColumn(1.45f);  // الإجراء
                         }
-                        d.RelativeColumn(1.25f);      // تقدير المجموع
-                        d.RelativeColumn(0.9f);       // المجموع
-                        d.RelativeColumn(1.45f);      // إجراء المجموع
                     });
 
                     table.Header(h =>
                     {
                         foreach (var title in new[] { "م", "الاسم", "الغياب", "حالة القيد", "النتيجة" })
                             h.Cell().RowSpan(2).Element(c => Head(c, true)).Text(title).FontSize(font + 1f).Bold();
-                        foreach (var subject in subjects)
-                            h.Cell().ColumnSpan(3).Element(c => Head(c, true)).Text(subject.Name).FontSize(font + 0.5f).Bold();
-                        h.Cell().ColumnSpan(3).Element(c => Head(c, true)).Text("مجموع المواد الأساسية").FontSize(font + 0.5f).Bold();
-                        foreach (var subject in subjects)
+                        foreach (var (subject, isTotal) in layout)
+                            h.Cell().ColumnSpan(3).Element(c => Head(c, true))
+                                .Text(isTotal ? "مجموع المواد الأساسية" : subject.Name).FontSize(font + 0.5f).Bold();
+                        foreach (var (subject, isTotal) in layout)
                         {
                             h.Cell().Element(c => Head(c, false)).Text("التقدير").FontSize(font - 0.5f).Bold();
-                            h.Cell().Element(c => Head(c, false)).Text(FmtMax(subject.MaxTotal)).FontSize(font - 0.5f).Bold();
+                            h.Cell().Element(c => Head(c, false))
+                                .Text(isTotal ? FmtMax(subjects.Where(x => x.Counted).Sum(x => x.MaxTotal)) : FmtMax(subject.MaxTotal))
+                                .FontSize(font - 0.5f).Bold();
                             h.Cell().Element(c => Head(c, false)).Text("الإجراء").FontSize(font - 0.5f).Bold();
                         }
-                        h.Cell().Element(c => Head(c, false)).Text("التقدير").FontSize(font - 0.5f).Bold();
-                        h.Cell().Element(c => Head(c, false)).Text("المجموع").FontSize(font - 0.5f).Bold();
-                        h.Cell().Element(c => Head(c, false)).Text("الإجراء").FontSize(font - 0.5f).Bold();
                     });
 
                     var seq = 0;
@@ -1270,11 +1271,30 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                         C(row.Student.Status);
                         C(row.SecondRound);
 
-                        var sum = 0m;
-                        var sumAbsent = false;
-                        var sumComplete = true;
-                        foreach (var subject in subjects)
+                        var coreMax = subjects.Where(x => x.Counted).Sum(x => x.MaxTotal);
+                        foreach (var (subject, isTotal) in layout)
                         {
+                            if (isTotal)
+                            {
+                                var sum = 0m;
+                                var sumAbsent = false;
+                                var sumComplete = true;
+                                foreach (var core in subjects.Where(x => x.Counted))
+                                {
+                                    var coreResult = Grades.FindResult(r, core);
+                                    var coreScore = coreResult == null ? Mark.Empty : coreResult.Score;
+                                    if (coreScore.IsAbsent) sumAbsent = true;
+                                    else if (coreScore.IsNumber) sum += coreScore.Value;
+                                    else sumComplete = false;
+                                }
+                                var totalText = sumAbsent ? Levels.Absent : sumComplete ? Mark.Of(sum).ToString() : "";
+                                var totalLevel = sumAbsent ? Levels.Absent
+                                    : sumComplete ? Levels.Of(sum, coreMax) : "";
+                                C(totalLevel);
+                                C(totalText);
+                                C(totalLevel == "" ? "" : Levels.ProcedureOf(totalLevel, false));
+                                continue;
+                            }
                             var result = Grades.FindResult(r, subject);
                             var inRound = round.Contains(subject.Key);
                             var mark = inRound && result != null ? result.Score : Mark.Empty;
@@ -1282,20 +1302,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                             C(shown && result.Complete ? result.Level : "");
                             C(shown ? (mark.IsAbsent ? Levels.Absent : mark.ToString()) : "");
                             C(shown && result.Complete ? result.Procedure : "");
-
-                            if (!subject.Counted) continue;
-                            var score = result == null ? Mark.Empty : result.Score;
-                            if (score.IsAbsent) sumAbsent = true;
-                            else if (score.IsNumber) sum += score.Value;
-                            else sumComplete = false;
                         }
-
-                        var totalText = sumAbsent ? Levels.Absent : sumComplete ? Mark.Of(sum).ToString() : "";
-                        var totalLevel = sumAbsent ? Levels.Absent
-                            : sumComplete ? Levels.Of(sum, subjects.Where(x => x.Counted).Sum(x => x.MaxTotal)) : "";
-                        C(totalLevel);
-                        C(totalText);
-                        C(totalLevel == "" ? "" : Levels.ProcedureOf(totalLevel, false));
                     }
                 });
 

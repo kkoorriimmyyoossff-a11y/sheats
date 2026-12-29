@@ -60,7 +60,8 @@ namespace Kontrol.App
                 Name = name, Progress = total == 0 ? "" : $"{done}/{total}", Percent = total == 0 ? 0 : done * 100.0 / total
             };
 
-            var subjects = Grades.ApplyConfig(Grades.SubjectsFor(grade, _db.School, null), _db.SubjectConfigs(grade));
+            // ترتيب المواد واحد في كل البرنامج: الأساسية ثم مجموعها ثم الدينية ثم باقي المواد
+            var subjects = Grades.DisplaySubjects(grade, _db.School, _db.SubjectConfigs(grade));
             var items = subjects.Select(subject =>
             {
                 var required = term == 3 ? students.Where(s => second[subject.Key].Contains(s.Id)).ToList() : students;

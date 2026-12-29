@@ -199,6 +199,10 @@ namespace Kontrol.Tests
                         Capture(main, content, "nav-bubble");
                         bubble.Visibility = System.Windows.Visibility.Collapsed;
 
+                        // نوافذ الأرقام (أرقام الجلوس والأسرار): لكل صف نافذتها بإعداداتها ومعاينتها
+                        CaptureDialog(new Kontrol.App.SeatPatternWindow(Grades.Name(4), 24, 4001, p => { }), "seat-numbers", 540);
+                        CaptureDialog(new Kontrol.App.SecretCodesWindow(Grades.Name(4), db.Students(4), 4001, (mode, start, digits, prefix) => { }), "secret-codes", 560);
+
                         // السلوك: البحث بلا همزة، ثم تعديل درجة وحفظها بزر الحفظ
                         tabs.SelectedIndex = 2;
                         var search = (System.Windows.Controls.TextBox)main.FindName("MarkSearch");
@@ -289,6 +293,23 @@ namespace Kontrol.Tests
             foreach (var d in Tree(root))
                 if (d is System.Windows.Controls.Button button && Equals(button.Content, content)) return button;
             return null;
+        }
+
+        /// <summary>تصوير نافذة إعدادات (لم تُعرض) بمقاسها الفعلي.</summary>
+        private static void CaptureDialog(Window window, string name, double width)
+        {
+            var root = (FrameworkElement)window.Content;
+            window.Content = null;
+            window.SizeToContent = SizeToContent.Manual;
+            root.Width = width;
+            root.Measure(new Size(width, double.PositiveInfinity));
+            root.Arrange(new Rect(new Size(width, Math.Ceiling(root.DesiredSize.Height))));
+            root.UpdateLayout();
+            window.Width = width;
+            window.Height = root.ActualHeight;
+            window.Background = Kontrol.App.Ui.Res("Back", "#E5EBED");
+            Capture(window, root, name);
+            root.Width = double.NaN;
         }
 
         private static void Capture(Window window, FrameworkElement root, string name)
