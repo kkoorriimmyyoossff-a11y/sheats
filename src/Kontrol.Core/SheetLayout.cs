@@ -68,7 +68,7 @@ namespace Kontrol.Core
             64344, 64345,
         };
 
-        private static readonly byte[] Advances =
+        private static readonly int[] Advances =
 {
             48, 56, 71, 95, 113, 156, 119, 46, 62, 62, 60, 100, 35, 60, 66, 61, 113, 74, 93, 101, 113, 99,
             104, 84, 106, 104, 58, 40, 99, 103, 99, 79, 139, 117, 111, 114, 126, 101, 99, 115, 138, 58, 54, 119,

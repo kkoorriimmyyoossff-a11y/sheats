@@ -143,7 +143,12 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             var pageH = mid ? SheetLayout.MidPageHeightCm : 70f;
             var scale = Math.Max(0.5f, Math.Min(1f, SafetyScale));
             var contentW = pageW * 28.3465f - 40f;   // هامش الصفحة 20 نقطة من كل ناحية
-            var fit = mid ? SheetLayout.Fit(cols, rows, contentW * scale) : null;
+            // نفس أعمدة الشيت المطبوعة لكن بتعريف SheetLayout حتى نحسب عرض كل خانة من نصها
+            var fitCols = cols.Select(c => new SheetColumn
+            {
+                Key = c.Key, Title = c.Title, Max = c.Max, Min = c.Min, Subject = c.Group, Band = c.Band, Value = c.Value
+            }).ToList();
+            var fit = mid ? SheetLayout.Fit(fitCols, rows, contentW * scale) : null;
             // ارتفاع الصف يُحسب من المساحة المتبقية بعد الديباجة والترويسة والتذييل
             var rowMinHeight = 0f;
             if (mid)
@@ -208,6 +213,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             public string Band = "";
             public string Group = "";
             public string Subject = "";
+            public string Key = "";
             public string Title = "";
             public string Max = "";
             public string Min = "";
@@ -473,6 +479,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
         {
             return SheetLayout.Mid(school, grade, configs).Select(c => new SheetCol
             {
+                Key = c.Key,
                 Band = c.Band,
                 Group = c.Subject,
                 Subject = "",
