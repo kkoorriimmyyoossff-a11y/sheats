@@ -533,8 +533,8 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             Add("يوم", 10, (r, i) => AgeText(r.Student, ageOn, 2), "", "", ageTitle);
             Add("شهر", 11, (r, i) => AgeText(r.Student, ageOn, 1), "", "", ageTitle);
             Add("سنة", 12, (r, i) => AgeText(r.Student, ageOn, 0), "", "", ageTitle);
-            Add("الرقم السرى الفصل الأول", 13, (r, i) => r.Student.Code, slant: true);
-            Add("الرقم السرى الفصل الثاني", 14, (r, i) => r.Student.Code, slant: true);
+            Add("الرقم السرى نصف العام", 13, (r, i) => r.Student.Code, slant: true);
+            Add("الرقم السرى آخر العام", 14, (r, i) => r.Student.Code2, slant: true);
             Add("نتيجة التلميذ", 15, (r, i) => YearOutcomeText(r), slant: true);
             Add("الترتيب", 16, (r, i) => r.Result.Rank == 0 ? "" : r.Result.Rank.ToString(), slant: true);
             // توسيع أعمدة البيانات النصية الضيقة حتى لا تلف قيمها (مسلم/منقول/تاريخ الميلاد) لسطرين بالخط المكبّر

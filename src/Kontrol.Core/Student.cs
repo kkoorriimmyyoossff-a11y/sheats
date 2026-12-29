@@ -25,7 +25,10 @@ namespace Kontrol.Core
         public string Religion { get; set; } = "مسلم";
         public string Status { get; set; } = "منقول";
         public string NationalId { get; set; } = "";
+        /// <summary>الرقم السرى للفصل الأول (نصف العام).</summary>
         public string Code { get; set; } = "";
+        /// <summary>الرقم السرى للفصل الثاني (آخر العام) — منفصل تماماً عن الأول.</summary>
+        public string Code2 { get; set; } = "";
         public int SeatNumber { get; set; }
         public int Committee { get; set; }
         public int Desk { get; set; }

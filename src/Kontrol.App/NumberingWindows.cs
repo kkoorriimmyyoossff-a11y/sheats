@@ -137,7 +137,8 @@ namespace Kontrol.App
     public sealed class SecretCodesWindow : Window
     {
         private readonly List<Student> _students;
-        private readonly Action<SecretCodeMode, int, int, string> _apply;
+        private readonly Action<int, SecretCodeMode, int, int, string> _apply;
+        private readonly ComboBox _term = new ComboBox { MinWidth = 300 };
         private readonly ComboBox _mode = new ComboBox { MinWidth = 300 };
         private readonly TextBox _start = new TextBox { Text = "1", Width = 110 };
         private readonly TextBox _digits = new TextBox { Text = "4", Width = 110 };
@@ -147,8 +148,12 @@ namespace Kontrol.App
         private readonly StackPanel _digitsRow;
         private readonly StackPanel _prefixRow;
 
-        public SecretCodesWindow(string gradeName, List<Student> students, int seatStart, Action<SecretCodeMode, int, int, string> apply)
+        public SecretCodesWindow(string gradeName, List<Student> students, int seatStart, Action<int, SecretCodeMode, int, int, string> apply)
         {
+            // الفصل الأول والثاني رقمان سريان منفصلان، ولكل واحد إعداداته وتوزيعه المستقل
+            _term.Items.Add("الفصل الأول (نصف العام)");
+            _term.Items.Add("الفصل الثاني (آخر العام)");
+            _term.SelectedIndex = 0;
             _students = students;
             _apply = apply;
             Title = "الأرقام السرية — " + gradeName;
@@ -182,6 +187,7 @@ namespace Kontrol.App
                 TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Foreground = Ui.Res("Muted", "#5C707A"),
                 Margin = new Thickness(0, 0, 0, 12)
             });
+            panel.Children.Add(Row("الفصل", _term));
             panel.Children.Add(Row("الطريقة", _mode));
             _startRow = Row("رقم البداية", _start);
             _digitsRow = Row("عدد الخانات", _digits);
@@ -203,6 +209,7 @@ namespace Kontrol.App
 
             Content = panel;
             _mode.SelectionChanged += (s, e) => { SyncFields(); UpdatePreview(); };
+            _term.SelectionChanged += (s, e) => UpdatePreview();
             _start.TextChanged += (s, e) => UpdatePreview();
             _digits.TextChanged += (s, e) => UpdatePreview();
             _prefix.TextChanged += (s, e) => UpdatePreview();
@@ -250,17 +257,22 @@ namespace Kontrol.App
             var codes = Database.BuildSecretCodes(_students, Mode, values.Start, values.Digits, values.Prefix);
             _preview.Foreground = Ui.Res("Ink", "#18272F");
             var head = string.Join("، ", codes.Take(10));
-            _preview.Text = $"أول {Math.Min(10, codes.Count)} أرقام: {head}{(codes.Count > 10 ? " …" : "")}\n" +
+            _preview.Text = $"{(Term == 2 ? "الرقم السرى للفصل الثاني (آخر العام)" : "الرقم السرى للفصل الأول (نصف العام)")}\n" +
+                            $"أول {Math.Min(10, codes.Count)} أرقام: {head}{(codes.Count > 10 ? " …" : "")}\n" +
                             $"عدد التلاميذ: {_students.Count}  —  الأرقام فريدة ولا تتكرر داخل الصف";
         }
+
+        /// <summary>١ = نصف العام، ٢ = آخر العام.</summary>
+        private int Term => _term.SelectedIndex == 1 ? 2 : 1;
 
         private void Apply()
         {
             var values = Values();
             var codes = Database.BuildSecretCodes(_students, Mode, values.Start, values.Digits, values.Prefix);
-            if (!Ui.Confirm($"سيُعاد توزيع الأرقام السرية على تلاميذ هذا الصف فقط ({_students.Count}).\n" +
+            if (!Ui.Confirm($"سيُعاد توزيع أرقام {(Term == 2 ? "الفصل الثاني (آخر العام)" : "الفصل الأول (نصف العام)")} " +
+                            $"على تلاميذ هذا الصف فقط ({_students.Count}).\n" +
                             $"المثال: {string.Join("، ", codes.Take(5))} … متابعة؟")) return;
-            _apply?.Invoke(Mode, values.Start, values.Digits, values.Prefix);
+            _apply?.Invoke(Term, Mode, values.Start, values.Digits, values.Prefix);
             Close();
         }
     }

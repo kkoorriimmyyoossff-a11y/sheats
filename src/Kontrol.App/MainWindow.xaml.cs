@@ -469,15 +469,15 @@ namespace Kontrol.App
                 var students = _db.Students(Grade);
                 if (students.Count == 0) { Ui.Error("لا يوجد تلاميذ في هذا الصف بعد"); return; }
                 var window = new SecretCodesWindow(Grades.Name(Grade), students, _db.SeatStart(Grade),
-                    (mode, start, digits, prefix) =>
+                    (term, mode, start, digits, prefix) =>
                     {
                         try
                         {
-                            _db.AssignSecretCodes(Grade, mode, start, digits, prefix);
+                            _db.AssignSecretCodes(Grade, mode, start, digits, prefix, term);
                             LoadStudents();
                             LoadSeatsTab();
                             LoadResults();
-                            Notify($"تم توزيع الأرقام السرية على {Grades.Name(Grade)} فقط");
+                            Notify($"تم توزيع أرقام {(term == 2 ? "الفصل الثاني" : "الفصل الأول")} السرية على {Grades.Name(Grade)} فقط");
                         }
                         catch (Exception ex) { Ui.Error(ex.Message); }
                     }) { Owner = this };
@@ -691,7 +691,8 @@ namespace Kontrol.App
             Choice("النوع", nameof(Student.Gender), 80, "", "ذكر", "أنثى");
             Choice("الديانة", nameof(Student.Religion), 90, "مسلم", "مسيحي");
             Choice("حالة القيد", nameof(Student.Status), 100, "منقول", "معيد", "منقطع", "دمج");
-            Text("الكود", nameof(Student.Code), 100);
+            Text("سرى نصف العام", nameof(Student.Code), 110);
+            Text("سرى آخر العام", nameof(Student.Code2), 110);
             Text("ولي الأمر", nameof(Student.Guardian), 140);
             Text("العنوان", nameof(Student.Address), 180);
         }

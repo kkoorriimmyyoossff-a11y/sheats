@@ -121,6 +121,26 @@ namespace Kontrol.Tests
             }
         }
 
+        /// <summary>الرقم السرى لنصف العام منفصل عن رقم آخر العام: توزيع أحدهما لا يمس الآخر.</summary>
+        [Fact]
+        public void SecretCodesAreSeparateForEachTerm()
+        {
+            using (var db = Db(out _))
+            {
+                for (var i = 0; i < 4; i++) db.Save(new Student { Grade = 2, Name = $"تاني {i}", SeatNumber = 20 + i });
+
+                db.AssignSecretCodes(2, SecretCodeMode.Ascending, 100, 3, "", 1);
+                var firstTerm = db.Students(2).OrderBy(s => s.SeatNumber).ToList();
+                Assert.Equal(new[] { "100", "101", "102", "103" }, firstTerm.Select(s => s.Code).ToArray());
+                Assert.All(firstTerm, s => Assert.Equal("", s.Code2));
+
+                db.AssignSecretCodes(2, SecretCodeMode.ZeroPadded, 900, 4, "", 2);
+                var bothTerms = db.Students(2).OrderBy(s => s.SeatNumber).ToList();
+                Assert.Equal(new[] { "100", "101", "102", "103" }, bothTerms.Select(s => s.Code).ToArray());
+                Assert.Equal(new[] { "0900", "0901", "0902", "0903" }, bothTerms.Select(s => s.Code2).ToArray());
+            }
+        }
+
         [Fact]
         public void DisplayOrderPutsCoreThenReligionThenTheRest()
         {
