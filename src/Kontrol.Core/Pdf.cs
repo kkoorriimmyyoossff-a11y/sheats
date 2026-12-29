@@ -206,9 +206,11 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
 
         private static IContainer SheetHead(IContainer c, string bg, bool strong = false)
         {
-            var cont = c.Border(1.1f).BorderColor(Primary).Background(bg).Padding(1.6f).AlignCenter().AlignMiddle();
-            // فاصل واضح جداً بين المواد: حد سميك داكن على يمين أول عمود في كل مادة فلا يتششت القارئ بين المواد
-            return strong ? cont.BorderRight(1.6f) : cont;
+            // فاصل واضح جداً بين المواد: حد سميك داكن على يمين أول عمود في كل مادة فلا يتشتت القارئ بين المواد.
+            // مهم: الحد يُضاف قبل AlignCenter — أي حد يُضاف بعد المحاذاة يُرسم حول صندوق النص المصغّر
+            // فيظهر كشرطة رأسية سوداء داخل الخانة (الخط الزائد الذي كان يظهر بعد الأرقام وفي الخلايا الفاضية).
+            var bordered = strong ? c.Border(1.1f).BorderRight(2.4f) : c.Border(1.1f);
+            return bordered.BorderColor(Primary).Background(bg).Padding(1.6f).AlignCenter().AlignMiddle();
         }
 
         /// <summary>عدد تلاميذ صفحة شيت نصف العام (كما في الشيت الورقي: ٣٠ اسماً في الورقة).</summary>
@@ -333,9 +335,11 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                         table.Cell().ShowEntire().Element(c =>
                         {
                             var sized = rowMinHeight > 0f ? c.MinHeight(rowMinHeight) : c;
-                            var box = sized.Border(1.1f).BorderColor(Primary)
+                            // الحدود تُضاف قبل المحاذاة: الحد البعدي بعد AlignCenter يُرسم حول صندوق النص
+                            // المصغّر فيظهر شرطة رأسية سوداء وسط الخانة (كان يظهر بعد كل رقم وفي الخلايا الفاضية)
+                            var bordered = strongCell ? sized.Border(1.1f).BorderRight(2.4f) : sized.Border(1.1f);
+                            return bordered.BorderColor(Primary)
                                 .Background(shade ? Light : "#FFFFFF").PaddingTop(padY).PaddingBottom(padY).PaddingLeft(3f).PaddingRight(3f).AlignCenter().AlignMiddle();
-                            return strongCell ? box.BorderRight(2.4f) : box;
                         })
                         .Text(value).FontSize(font).Bold();
                     }
