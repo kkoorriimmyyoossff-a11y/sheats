@@ -104,14 +104,30 @@ namespace Kontrol.App
                             $"عدد التلاميذ: {_count}  —  أول رقم: {sequence.First()}  —  آخر رقم: {sequence.Last()}";
         }
 
-        /// <summary>يقرأ النمط المكتوب ويدعم الأرقام العربية والفواصل العربية.</summary>
+        /// <summary>
+        /// يقرأ النمط المكتوب ويدعم الأرقام العربية والفواصل العربية.
+        /// (لا نستخدم Mark.NormalizeDigits هنا لأنه يحوّل الفاصلة إلى نقطة عشرة، والفاصلة عندنا فاصل بين أرقام).
+        /// </summary>
         public static List<int> ParsePattern(string text)
         {
-            var normalized = Mark.NormalizeDigits(text ?? "");
+            var normalized = ToAsciiDigits(text ?? "");
             var result = new List<int>();
             foreach (var part in normalized.Split(new[] { ',', '،', ';', '؛', ' ', '|', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
                 if (int.TryParse(part.Trim(), out var value) && value > 0) result.Add(value);
             return result;
+        }
+
+        /// <summary>تحويل الأرقام الهندية/الفارسية إلى أرقام إنجليزية مع ترك باقي الحروف كما هي.</summary>
+        private static string ToAsciiDigits(string text)
+        {
+            var builder = new System.Text.StringBuilder(text.Length);
+            foreach (var ch in text)
+            {
+                if (ch >= '٠' && ch <= '٩') builder.Append((char)('0' + ch - '٠'));
+                else if (ch >= '۰' && ch <= '۹') builder.Append((char)('0' + ch - '۰'));
+                else builder.Append(ch);
+            }
+            return builder.ToString();
         }
     }
 

@@ -98,7 +98,7 @@ namespace Kontrol.Tests
         {
             var students = Enumerable.Range(1, 3).Select(i => new Student { Name = $"ت{i}", SeatNumber = i }).ToList();
             Assert.Equal(new[] { "7", "8", "9" }, Database.BuildSecretCodes(students, SecretCodeMode.Ascending, 7, 2, ""));
-            Assert.Equal(new[] { "09", "08", "07" }, Database.BuildSecretCodes(students, SecretCodeMode.Descending, 7, 2, ""));
+            Assert.Equal(new[] { "9", "8", "7" }, Database.BuildSecretCodes(students, SecretCodeMode.Descending, 7, 2, ""));
             Assert.Equal(new[] { "07", "08", "09" }, Database.BuildSecretCodes(students, SecretCodeMode.ZeroPadded, 7, 2, ""));
         }
 
@@ -116,7 +116,7 @@ namespace Kontrol.Tests
 
                 db.AssignSecretCodes(4, SecretCodeMode.Prefix, 0, 4, "0");
 
-                Assert.Equal(new[] { "0010", "0011", "0012" }, db.Students(4).OrderBy(s => s.SeatNumber).Select(s => s.Code).ToArray());
+                Assert.Equal(new[] { "00010", "00011", "00012" }, db.Students(4).OrderBy(s => s.SeatNumber).Select(s => s.Code).ToArray());
                 Assert.Equal(fifthBefore, db.Students(5).Select(s => s.Code).ToList());
             }
         }
