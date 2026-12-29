@@ -108,10 +108,18 @@ namespace Kontrol.Tests
                 };
                 foreach (var (name, document) in documents)
                 {
-                    var bytes = document.GeneratePdf();
-                    Assert.True(bytes.Length > 1000, name);
-                    var image = document.GenerateImages(new ImageGenerationSettings { RasterDpi = 80 }).First();
-                    File.WriteAllBytes(Path.Combine(Previews, $"pdf-{name}.png"), image);
+                    // اسم الملف في رسالة الفشل حتى يُعرف أي مستند به مشكلة تنسيق فوراً
+                    try
+                    {
+                        var bytes = document.GeneratePdf();
+                        Assert.True(bytes.Length > 1000, name);
+                        var image = document.GenerateImages(new ImageGenerationSettings { RasterDpi = 80 }).First();
+                        File.WriteAllBytes(Path.Combine(Previews, $"pdf-{name}.png"), image);
+                    }
+                    catch (Exception ex)
+                    {
+                        throw new Xunit.Sdk.XunitException("المستند الفاشل: " + name + " — " + ex.Message);
+                    }
                 }
             }
         }

@@ -167,7 +167,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                         var chunk = rows.Skip(start).Take(50).ToList();
                         if (start > 0) column.Item().PageBreak();
                         var offset = start + 1;
-                        column.Item().Element(c => SheetTable(c, cols, chunk, font, mid ? 9f : 10.5f, offset));
+                        column.Item().Element(c => SheetTable(c, cols, chunk, font, mid ? 9f : 10.5f, offset, mid));
                     }
                 });
                 page.Footer().PaddingTop(4).Row(row =>
@@ -205,14 +205,22 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             return strong ? cont.BorderRight(1.6f) : cont;
         }
 
-        private static void SheetTable(IContainer container, List<SheetCol> cols, IReadOnlyList<ResultRow> rows, float font, float padY = 8.5f, int firstSeq = 1)
+        private static void SheetTable(IContainer container, List<SheetCol> cols, IReadOnlyList<ResultRow> rows, float font, float padY = 8.5f, int firstSeq = 1, bool keepEmptyColumns = false)
         {
-            // كل الأعمدة تُطبع دائماً حتى لو كانت بياناتها فاضية — كما في ملف الإكسل الأصلي
+            // شيت نصف العام: كل الأعمدة تُطبع دائماً حتى لو كانت بياناتها فاضية — كما في ملف الإكسل الأصلي
             // (لا يُحذف عمود أبداً: السن، الرقم السرى، نتيجة التلميذ، الترتيب، نسبة الحضور... تظهر فاضية).
+            // شيت آخر العام والدور الثاني: ما زال العمود الفاضي يُحذف مؤقتاً حتى يأتي دورهما في الإصلاح.
             var values = new List<string[]>();
             for (var i = 0; i < rows.Count; i++)
                 values.Add(cols.Select(c => c.Value != null ? c.Value(rows[i], firstSeq + i) : "").ToArray());
             var shown = cols;
+            if (!keepEmptyColumns)
+            {
+                var keep = new List<int>();
+                for (var ci = 0; ci < cols.Count; ci++)
+                    if (cols[ci].Title == "م" || cols[ci].Title == "اسم التلميذ" || cols[ci].Title == "نسبة الحضور" || values.Any(v => v[ci] != "")) keep.Add(ci);
+                shown = keep.Select(i => cols[i]).ToList();
+            }
             string rowTextsSubject(SheetCol c) => c.Group ?? "";
 
             // حدود المواد: أول عمود في كل مادة (وقبل المجموع الكلى والنتيجة النهائية) له فاصل سميك واضح
@@ -300,15 +308,13 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                         }
                     }
                 });
-                var shownPos = new Dictionary<int, int>();
-                for (var pIdx = 0; pIdx < shown.Count; pIdx++) shownPos[pIdx] = pIdx;
                 for (var ri = 0; ri < rows.Count; ri++)
                 {
                     var shade = ri % 2 == 1;
                     for (var ci = 0; ci < shown.Count; ci++)
                     {
-                        var value = values[ri][ci];
-                        var strongCell = groupStartShown[shownPos[ci]];
+                        var value = shown[ci].Value != null ? shown[ci].Value(rows[ri], firstSeq + ri) : "";
+                        var strongCell = groupStartShown[ci];
                         table.Cell().ShowEntire().Element(c =>
                         {
                             var box = c.Border(1.1f).BorderColor(Primary)
