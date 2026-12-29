@@ -188,7 +188,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                         if (start > 0) column.Item().PageBreak();
                         var offset = start + 1;
                         // شيت نصف العام: حشو رأسي صغير حتى لا يتضخم الصف بالتفاف النصوص (٣٠ صفاً في الورقة)
-                        column.Item().Element(c => SheetTable(c, cols, chunk, font, mid ? 3f : 8.5f, offset, mid,
+                        column.Item().Element(c => SheetTable(c, cols, chunk, fit != null ? fit.Font : 10.5f, mid ? 3f : 8.5f, offset, mid,
                             fit != null ? fit.Widths : null, rowMinHeight));
                     }
                 });
