@@ -80,31 +80,37 @@ namespace Kontrol.Tests
         }
 
         /// <summary>
-        /// لا تُطبع أي علامة | داخل أي خانة (لا في الترويسة ولا في القيم): كانت تظهر شرطة رأسية
-        /// بعد الأرقام بسبب النص المُدار عمودياً (90°) الذي كان يتجاوز خليته.
+        /// لا تُطبع أي علامة | ولا أي محرف تحكم/اتجاه مخفي داخل أي خانة (لا في الترويسة ولا في القيم).
+        /// الشرطة الرأسية التي كانت تظهر بعد الأرقام في الشيت مصدرها محارف مخفية/نص مُدار لا يُقصد طبعه.
         /// </summary>
         [Fact]
-        public void NoPrintedCellContainsAVerticalBar()
+        public void NoPrintedCellContainsAHiddenOrBarCharacter()
         {
+            static void Clean(string text, string where)
+            {
+                foreach (var ch in text ?? "")
+                {
+                    var code = (int)ch;
+                    var bad = code == 124 /* | */ || code == 92 /* \ */ || code < 32
+                              || (code >= 0x7f && code <= 0xa0)     // DEL ومحارف C1
+                              || (code >= 0x2000 && code <= 0x206f) // علامات الاتجاه والمسافات المخفية
+                              || (code >= 0xfe00 && code <= 0xfe0f); // محددات التنويع
+                    Assert.False(bad, where + " فيه محرف غير مسموح U+" + code.ToString("X4") + " في: " + text);
+                }
+            }
             for (var grade = 1; grade <= 6; grade++)
             {
                 var cols = SheetLayout.Mid(School(), grade, null);
                 foreach (var c in cols)
                 {
                     foreach (var text in new[] { c.Band, c.Subject, c.Title, c.Max, c.Min, c.SubText })
-                    {
-                        Assert.DoesNotContain("|", text ?? "");
-                        Assert.DoesNotContain("\u200f", text ?? "");   // علامة اتجاه مخفية
-                        Assert.DoesNotContain("\u200e", text ?? "");
-                        Assert.DoesNotContain("\n\n", text ?? "");
-                    }
+                        Clean(text, "عمود " + c.Key);
                     var row = new ResultRow
                     {
-                        Student = new Student { Name = $"تلميذ {grade}", Grade = grade },
+                        Student = new Student { Name = "تلميذ " + grade, Grade = grade },
                         Result = new StudentResult { Subjects = new System.Collections.Generic.List<SubjectResult>() }
                     };
-                    var value = c.Value != null ? c.Value(row, 1) : "";
-                    Assert.DoesNotContain("|", value ?? "");
+                    Clean(c.Value != null ? c.Value(row, 1) : "", "قيمة العمود " + c.Key);
                 }
             }
         }
