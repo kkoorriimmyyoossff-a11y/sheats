@@ -148,7 +148,8 @@ namespace Kontrol.Core
                 {
                     var value = c.Value != null ? c.Value(rows[ri], ri + 1) : "";
                     var full = EmWidth(value);
-                    need = Math.Max(need, single ? full : Math.Max(LongestWordEm(value), full / 2f));
+                    // النصوص على سطرين بحد أقصى (0.55 بدل 0.5 حتى لا تصير ثلاثة أسطر بالتقريب)
+                    need = Math.Max(need, single ? full : Math.Max(LongestWordEm(value), full * 0.55f));
                 }
                 // عمود الاسم: على سطرين، وبحد أدنى معقول لو الأسماء كلها فاضية
                 if (c.Key == "name") need = Math.Max(need, 5.4f);

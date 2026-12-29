@@ -154,7 +154,8 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             if (mid)
             {
                 var contentH = pageH * 28.3465f - 40f;
-                rowMinHeight = Math.Max(14f, (contentH - 280f) / SheetLayout.MidRowsPerPage * scale);
+                // نطرح الديباجة + الترويسة (٦ صفوف) + التذييل + هامش أمان حتى تدخل ٣٠ صفاً دائماً
+                rowMinHeight = Math.Max(14f, (contentH - 340f) / SheetLayout.MidRowsPerPage * scale);
             }
             return QuestPDF.Fluent.Document.Create(doc => doc.Page(page =>
             {
