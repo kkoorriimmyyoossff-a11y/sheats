@@ -190,7 +190,7 @@ namespace Kontrol.Core
         public static SheetFit Fit(IReadOnlyList<SheetColumn> cols, IReadOnlyList<ResultRow> rows,
                                    float availablePt, float maxFont = 15f, float minFont = 4.6f)
         {
-            const float pad = 4f;      // حشو الخانة + الحدود
+            const float pad = 6f;      // حشو الخانة + الحدود (فراغ ضئيل فقط قبل النص وبعده)
             const float safety = 1.06f; // هامش أمان صغير حتى لا يُقص أي نص
             var em = ContentEm(cols, rows);
             var sum = 0f;

@@ -863,7 +863,9 @@ namespace Kontrol.App
 
         /// <summary>عرض عمود الشاشة من عرض العمود نفسه في ملف الإكسل (سنتيمتر ← بكسل) فيبقى ترتيبها وأحجامها كالمطبوع.</summary>
         // عرض خانة الشاشة = عرض نصها (انظر SheetLayout.ContentEm): لا فراغ قبل النص ولا بعده.
-        private static double SheetColumnWidth(float em) => Math.Max(48, em * 13.0 + 16);
+        // عرض خانة الشاشة = عرض نصها (نفس SheetLayout.ContentEm) بهامش صغير جداً فقط،
+        // مضروب في حجم خط الشاشة؛ لا فراغ يمين وشمال كما كان.
+        private static double SheetColumnWidth(float em) => Math.Max(56, em * 15.0 + 20);
 
         // حالة الترويسة الشريطية لشاشة الشيت (شبكة: العمودان المجمدان يميناً ومنطقة تمرير بجانبهما تتزامن مع تمرير الجريد)
         private ScrollViewer _sheetStripViewer;
