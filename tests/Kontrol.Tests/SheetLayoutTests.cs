@@ -91,7 +91,8 @@ namespace Kontrol.Tests
                 foreach (var ch in text ?? "")
                 {
                     var code = (int)ch;
-                    var bad = code == 124 /* | */ || code == 92 /* \ */ || code < 32
+                    // 10 و13 مسموحان: سطر جديد بين عنوان العمود ونهايته العظمى/الصغرى في الترويسة
+                    var bad = code == 124 || code == 92 || (code < 32 && code != 10 && code != 13)
                               || (code >= 0x7f && code <= 0xa0)     // DEL ومحارف C1
                               || (code >= 0x2000 && code <= 0x206f) // علامات الاتجاه والمسافات المخفية
                               || (code >= 0xfe00 && code <= 0xfe0f); // محددات التنويع
