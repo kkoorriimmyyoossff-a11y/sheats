@@ -390,9 +390,14 @@ namespace Kontrol.Core
         }
 
         /// <summary>هل للمادة أي درجة مرصودة؟ (المادة اللي ما اترصدش فيها حاجة تفضل خاناتها فاضية)</summary>
-        public static bool HasMarks(SubjectResult s) =>
-            s != null && (!s.First.Coursework.IsEmpty || !s.First.CourseworkShown.IsEmpty
-                          || !s.First.Exam.IsEmpty || !s.First.Practical.IsEmpty || !s.First.Total.IsEmpty);
+        public static bool HasMarks(SubjectResult s)
+        {
+            if (s == null) return false;
+            var t = s.First;
+            // المواد بلا امتحان: الدرجة نفسها. المواد بامتحان: مجموعها مشتق (بيطلع صفر رمزي) فلا يُحتسب رصداً
+            if (!s.Subject.HasExam) return !t.Total.IsEmpty;
+            return !t.Coursework.IsEmpty || !t.CourseworkShown.IsEmpty || !t.Exam.IsEmpty || !t.Practical.IsEmpty;
+        }
 
         /// <summary>هل للتلميذ أي درجة مرصودة في أي مادة؟</summary>
         public static bool AnyMarks(ResultRow r) =>

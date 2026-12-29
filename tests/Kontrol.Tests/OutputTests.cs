@@ -253,8 +253,8 @@ namespace Kontrol.Tests
                         view[1]["hw"] = "7";
                         view[2]["exam"] = "غ";
                         // الرصد التفصيلي بيجمع الأجزاء تلقائياً (زي SUM في الإكسل) بدل ما يفضل فاضي
-                        Assert.NotEqual("", Convert.ToString(view[0]["total"]));
-                        Assert.Equal(Convert.ToString(view[0]["total"]), Convert.ToString(view[0]["sum"]));
+                        Assert.Equal("35.5", Convert.ToString(view[0]["total"]));   // 4 + 4 + 9 + 13.5 + 5
+                        Assert.Equal("7", Convert.ToString(view[1]["total"]));      // 7 في خانة واحدة
                         Capture(main, content, "marks-detailed");
                         // وأصغر شاشة مدعومة
                         content.Width = 1008;
