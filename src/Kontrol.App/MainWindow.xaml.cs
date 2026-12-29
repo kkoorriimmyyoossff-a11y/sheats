@@ -789,6 +789,8 @@ namespace Kontrol.App
                 var widths = cols.Select(c => SheetColumnWidth(c.Width)).ToArray();
                 Show(ResultsGrid, Results.SheetTable(cols, rows), widths);
                 ResultsGrid.ColumnHeaderHeight = 0;
+                // صفوف الشيت تتمدد مع النص الملتف بدل قصّه عند ارتفاع ثابت
+                ResultsGrid.RowHeight = double.NaN;
                 BuildSheetStrip(Results.SheetHead(cols), widths);
             }
             else
@@ -859,12 +861,17 @@ namespace Kontrol.App
         }
 
         /// <summary>عرض عمود الشاشة من عرض العمود نفسه في ملف الإكسل (سنتيمتر ← بكسل) فيبقى ترتيبها وأحجامها كالمطبوع.</summary>
-        private static double SheetColumnWidth(float centimetres) => Math.Max(44, centimetres * 10.0);
+        // عرض خانة الشاشة من عرض عمود الإكسل نفسه: نفس النسبة لكن أوسع حتى لا يُقص أي نص
+        // (التقدير/الإجراء/ملف التقييم...)، والشبكة تلتف داخل الخانة عند الحاجة.
+        private static double SheetColumnWidth(float centimetres) => Math.Max(76, centimetres * 12.5);
 
         // حالة الترويسة الشريطية لشاشة الشيت (شبكة: العمودان المجمدان يميناً ومنطقة تمرير بجانبهما تتزامن مع تمرير الجريد)
         private ScrollViewer _sheetStripViewer;
         private bool _sheetStripWired;
         private bool _sheetScrollHooked;
+
+        // ارتفاع ترويسة شاشة الشيت: يكفي لالتفاف العنوان ونهايته العظمى/الصغرى دون قص
+        private const double SheetStripHeight = 96;
 
         private Border StripCell(string text, bool band)
         {
@@ -901,7 +908,7 @@ namespace Kontrol.App
             var frozenW = widths.Length > 1 ? widths[0] + widths[1] : 0;
             outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(frozenW) });
             outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            outer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(66) });
+            outer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(SheetStripHeight) });
 
             var frozenGrid = new Grid();
             for (var i = 0; i < 2 && i < widths.Length; i++)
@@ -919,12 +926,12 @@ namespace Kontrol.App
             outer.Children.Add(scrollViewer);
             _sheetStripViewer = scrollViewer;
 
-            var scrollGrid = new Grid { Height = 66, Width = Math.Max(0, widths.Skip(2).Sum()) };
+            var scrollGrid = new Grid { Height = SheetStripHeight, Width = Math.Max(0, widths.Skip(2).Sum()) };
             for (var i = 2; i < widths.Length; i++)
                 scrollGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(widths[i]) });
-            scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(16) });
             scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(18) });
-            scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(32) });
+            scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(24) });
+            scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(SheetStripHeight - 42) });
             scrollViewer.Content = scrollGrid;
             SheetHeaderHost.Child = outer;
 

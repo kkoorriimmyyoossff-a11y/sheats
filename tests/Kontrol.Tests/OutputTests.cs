@@ -113,7 +113,9 @@ namespace Kontrol.Tests
                     {
                         var bytes = document.GeneratePdf();
                         Assert.True(bytes.Length > 1000, name);
-                        var image = document.GenerateImages(new ImageGenerationSettings { RasterDpi = 80 }).First();
+                        // شيت نصف العام صار بعرض أعمدة الإكسل الحقيقي (٣١٥ و٤٤٢ سم)، فنُنزّل دقة صورته
+                        // حتى تبقى المعاينة بحجم معقول في المستودع
+                        var image = document.GenerateImages(new ImageGenerationSettings { RasterDpi = name.StartsWith("sheet") ? 30 : 80 }).First();
                         File.WriteAllBytes(Path.Combine(Previews, $"pdf-{name}.png"), image);
                     }
                     catch (Exception ex)
@@ -121,6 +123,30 @@ namespace Kontrol.Tests
                         throw new Xunit.Sdk.XunitException("المستند الفاشل: " + name + " — " + ex.Message);
                     }
                 }
+            }
+        }
+
+        /// <summary>شيت نصف العام: ٣٠ اسماً في الصفحة بالضبط (٧٠ تلميذاً = ٣٠ + ٣٠ + ١٠ = ٣ صفحات).</summary>
+        [Fact]
+        public void MidSheetPrintsThirtyStudentsPerPage()
+        {
+            using (var db = new Database(Path.Combine(Temp.Folder(), "k.db")))
+            {
+                db.School = new SchoolInfo { Governorate = "مطروح", Administration = "مطروح", School = "التجريبية", Year = "2026/2027" };
+                for (var i = 0; i < 70; i++)
+                    db.Save(new Student { Grade = 2, Gender = i % 2 == 0 ? "ذكر" : "أنثى", Name = $"تلميذ رقم {i + 1}", Class = "أ" });
+                var rows = Results.Build(db, 2, Period.MidYear);
+                Assert.Equal(70, rows.Count);
+                var pages = Pdf.ResultSheet(db.School, 2, Period.MidYear, rows)
+                    .GenerateImages(new ImageGenerationSettings { RasterDpi = 10 }).Count;
+                Assert.Equal(3, pages);
+                // ٣٠ تلميذاً بالضبط = صفحة واحدة، و٣١ = صفحتان
+                var thirty = Pdf.ResultSheet(db.School, 2, Period.MidYear, rows.Take(30).ToList())
+                    .GenerateImages(new ImageGenerationSettings { RasterDpi = 10 }).Count;
+                var thirtyOne = Pdf.ResultSheet(db.School, 2, Period.MidYear, rows.Take(31).ToList())
+                    .GenerateImages(new ImageGenerationSettings { RasterDpi = 10 }).Count;
+                Assert.Equal(1, thirty);
+                Assert.Equal(2, thirtyOne);
             }
         }
 

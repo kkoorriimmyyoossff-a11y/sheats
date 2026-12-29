@@ -136,9 +136,14 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             var mid = period == Period.MidYear;
             var cols = mid ? MidSheetColumns(school, grade, configs) : YearSheetColumns(school, grade, configs);
             var font = mid ? 13.5f : 13f;
+            // شيت نصف العام: عرض الورقة = مجموع عروض الأعمدة نفسها (سنتيمتر مثل ملف الإكسل)
+            // فلا يُضغط أي عمود ولا يُقص أي نص، و٣٠ تلميذاً في الصفحة الواحدة.
+            var perPage = mid ? MidRowsPerPage : 50;
+            var sheetWidth = mid ? cols.Sum(c => c.Width) + 2f : 120f;
+            var rowMinHeight = mid ? 46f : 0f;
             return QuestPDF.Fluent.Document.Create(doc => doc.Page(page =>
             {
-                page.Size(new PageSize(120, 70, Unit.Centimetre));
+                page.Size(new PageSize(Math.Max(120f, sheetWidth), 70, Unit.Centimetre));
                 page.Margin(20);
                 page.ContentFromRightToLeft();
                 page.DefaultTextStyle(t => t.FontFamily(Font).FontSize(font));
@@ -161,13 +166,14 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                         });
                         row.RelativeItem();
                     });
-                    // كل ورقة (صفحة) فيها 50 طالباً كحد أقصى وبخط كبير واضح، وتتكرر الترويسة في كل ورقة
-                    for (var start = 0; start < Math.Max(rows.Count, 1); start += 50)
+                    // كل صفحة: ٣٠ تلميذاً في شيت نصف العام (و٥٠ في آخر العام)، وتتكرر الترويسة في كل صفحة
+                    for (var start = 0; start < Math.Max(rows.Count, 1); start += perPage)
                     {
-                        var chunk = rows.Skip(start).Take(50).ToList();
+                        var chunk = rows.Skip(start).Take(perPage).ToList();
                         if (start > 0) column.Item().PageBreak();
                         var offset = start + 1;
-                        column.Item().Element(c => SheetTable(c, cols, chunk, font, mid ? 9f : 10.5f, offset, mid));
+                        column.Item().Element(c => SheetTable(c, cols, chunk, font, mid ? 9f : 10.5f, offset, mid,
+                            mid, chunk.Count == perPage ? rowMinHeight : 0f));
                     }
                 });
                 page.Footer().PaddingTop(4).Row(row =>
@@ -205,7 +211,10 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             return strong ? cont.BorderRight(1.6f) : cont;
         }
 
-        private static void SheetTable(IContainer container, List<SheetCol> cols, IReadOnlyList<ResultRow> rows, float font, float padY = 8.5f, int firstSeq = 1, bool keepEmptyColumns = false)
+        /// <summary>عدد تلاميذ صفحة شيت نصف العام (كما في الشيت الورقي: ٣٠ اسماً في الورقة).</summary>
+        private const int MidRowsPerPage = 30;
+
+        private static void SheetTable(IContainer container, List<SheetCol> cols, IReadOnlyList<ResultRow> rows, float font, float padY = 8.5f, int firstSeq = 1, bool keepEmptyColumns = false, bool exactWidths = false, float rowMinHeight = 0f)
         {
             // شيت نصف العام: كل الأعمدة تُطبع دائماً حتى لو كانت بياناتها فاضية — كما في ملف الإكسل الأصلي
             // (لا يُحذف عمود أبداً: السن، الرقم السرى، نتيجة التلميذ، الترتيب، نسبة الحضور... تظهر فاضية).
@@ -236,7 +245,15 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             {
                 // أوزان الأعمدة: خلايا الدرجات الضيقة تُعطى مساحة كافية لرقم من ثلاث خانات بخط واضح،
                 // والأعمدة الواسعة أصلاً (الاسم والمجاميع) لا تتضخم أكثر من اللازم على حساب الباقي
-                table.ColumnsDefinition(d => { foreach (var c in shown) d.RelativeColumn(c.Width < 6f ? c.Width * 2.3f : c.Width * 1.05f); });
+                // exactWidths: عرض كل عمود بالسنتيمتر كما في ملف الإكسل بالضبط (لا ضغط ولا قص للنصوص)
+                table.ColumnsDefinition(d =>
+                {
+                    foreach (var c in shown)
+                    {
+                        if (exactWidths) d.ConstantColumn(c.Width * 28.3465f);
+                        else d.RelativeColumn(c.Width < 6f ? c.Width * 2.3f : c.Width * 1.05f);
+                    }
+                });
                 // ترويسة الشيت: دمج رأسي (الخلية الفاضية تلتحم بالمليانة المجاورة لها في نفس العمود)
                 // وأفقي للمجموعات المتجاورة، وألوان هادئة مميزة لكل مادة وتميّز صفوف الدرجات.
                 var rowTexts = shown.Select(c => new[] { c.Band ?? "", c.Group ?? "", c.Subject ?? "", c.Title ?? "", c.Max ?? "", c.Min ?? "" }).ToList();
@@ -296,13 +313,11 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                             var bg = SegColor(i, seg, span);
                             var strong = groupStartShown[i];
                             var size = seg.Filled >= 3 ? font * 0.88f : font * 0.95f;
-                            // العناوين الفرعية في الأعمدة الضيقة للمادة مائلة عمودياً (90°) كما في شيت الإكسل الأصلي،
-                            // حتى تدخل الكلمة الطويلة (ملف التقييم/متوسط الفصلين/التقدير...) في عمودها دون تكسير أو علامات زائدة
-                            var vertical = span == 1 && (seg.Filled == 2 || seg.Filled == 3) && (rowTexts[i][1] != "" || shown[i].Slant);
+                            // العناوين تُكتب أفقية دائماً وتلتف داخل عمودها.
+                            // (كانت تُدار 90° فكان النص المُدار يتجاوز خليته ويرسم شرطة رأسية | طول العمود
+                            //  في صف الترويسة وفي كل خلايا البيانات تحتها — وهذا سبب الخط الزائد الذي ظهر في الشيت.)
                             var cell = h.Cell().ColumnSpan((uint)span).RowSpan((uint)seg.Len).Element(c => SheetHead(c, bg, strong));
-                            var t = vertical
-                                ? cell.Element(c => c.RotateLeft()).Text(seg.Text).FontSize(size).Bold()
-                                : cell.Text(seg.Text).FontSize(size).Bold();
+                            var t = cell.Text(seg.Text).FontSize(size).Bold().LineHeight(1.05f);
                             if (seg.Filled == 0 && seg.Len == 1) t.FontColor(Colors.White);
                             i += span;
                         }
@@ -317,7 +332,8 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                         var strongCell = groupStartShown[ci];
                         table.Cell().ShowEntire().Element(c =>
                         {
-                            var box = c.Border(1.1f).BorderColor(Primary)
+                            var sized = rowMinHeight > 0f ? c.MinHeight(rowMinHeight) : c;
+                            var box = sized.Border(1.1f).BorderColor(Primary)
                                 .Background(shade ? Light : "#FFFFFF").PaddingTop(padY).PaddingBottom(padY).PaddingLeft(3f).PaddingRight(3f).AlignCenter().AlignMiddle();
                             return strongCell ? box.BorderRight(2.4f) : box;
                         })

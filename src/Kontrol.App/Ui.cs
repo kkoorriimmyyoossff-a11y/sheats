@@ -80,6 +80,11 @@ namespace Kontrol.App
         {
             var style = new Style(typeof(TextBlock));
             style.Setters.Add(new Setter(TextBlock.TextAlignmentProperty, alignStart ? TextAlignment.Left : TextAlignment.Center));
+            // النص يلتف داخل الخانة ولا يُقص: ارتفاع الصف يتمدد معه (شيت النتائج)
+            style.Setters.Add(new Setter(TextBlock.TextWrappingProperty, TextWrapping.Wrap));
+            style.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.None));
+            style.Setters.Add(new Setter(TextBlock.VerticalAlignmentProperty, System.Windows.VerticalAlignment.Center));
+            style.Setters.Add(new Setter(TextBlock.MarginProperty, new Thickness(2, 3, 2, 3)));
             return style;
         }
 

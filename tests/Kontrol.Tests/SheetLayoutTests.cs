@@ -79,6 +79,36 @@ namespace Kontrol.Tests
             Assert.Equal("تلميذ بلا بيانات", cols.First(c => c.Key == "name").Value(row, 1));
         }
 
+        /// <summary>
+        /// لا تُطبع أي علامة | داخل أي خانة (لا في الترويسة ولا في القيم): كانت تظهر شرطة رأسية
+        /// بعد الأرقام بسبب النص المُدار عمودياً (90°) الذي كان يتجاوز خليته.
+        /// </summary>
+        [Fact]
+        public void NoPrintedCellContainsAVerticalBar()
+        {
+            for (var grade = 1; grade <= 6; grade++)
+            {
+                var cols = SheetLayout.Mid(School(), grade, null);
+                foreach (var c in cols)
+                {
+                    foreach (var text in new[] { c.Band, c.Group, c.Subject, c.Title, c.Max, c.Min, c.SubText })
+                    {
+                        Assert.DoesNotContain("|", text ?? "");
+                        Assert.DoesNotContain("\u200f", text ?? "");   // علامة اتجاه مخفية
+                        Assert.DoesNotContain("\u200e", text ?? "");
+                        Assert.DoesNotContain("\n\n", text ?? "");
+                    }
+                    var row = new ResultRow
+                    {
+                        Student = new Student { Name = $"تلميذ {grade}", Grade = grade },
+                        Result = new StudentResult { Subjects = new System.Collections.Generic.List<SubjectResult>() }
+                    };
+                    var value = c.Value != null ? c.Value(row, 1) : "";
+                    Assert.DoesNotContain("|", value ?? "");
+                }
+            }
+        }
+
         [Fact]
         public void MidOutcomeCategoriesAreTheThreePrintedOnes()
         {
