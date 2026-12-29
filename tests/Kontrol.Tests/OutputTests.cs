@@ -158,6 +158,13 @@ namespace Kontrol.Tests
                             tabs.SelectedIndex = i;
                             Capture(main, content, names[i]);
                         }
+                        // شيت نصف العام في الشاشة: نفس أعمدة الـPDF بالترتيب ونفس العناصر (منها الأعمدة الفاضية)
+                        var periods = (System.Windows.Controls.ListBox)main.FindName("ResultPeriod");
+                        periods.SelectedIndex = 0;
+                        tabs.SelectedIndex = 3;
+                        Capture(main, content, "results-mid");
+                        periods.SelectedIndex = 1;
+                        tabs.SelectedIndex = 3;
                         // كروت سجلات الكنترول الـ27 مع معايناتها التوضيحية المصغّرة
                         tabs.SelectedIndex = 4;
                         var reportsTabs = (System.Windows.Controls.TabControl)main.FindName("ReportsTabs");
