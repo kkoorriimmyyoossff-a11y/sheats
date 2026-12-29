@@ -281,7 +281,7 @@ namespace Kontrol.Core
             Add("ageYear", "سنة", 11, (r, i) => AgeText(r.Student, ageOn, 0), subject: ageTitle);
             Add("secret", "الرقم السرى", 12, (r, i) => r.Student.Code, slant: true);
             Add("outcome", "نتيجة التلميذ", 13, (r, i) => OutcomeCategory(r.Result), slant: true);
-            Add("rank", "الترتيب", 14, (r, i) => r.Result.Rank == 0 ? "" : r.Result.Rank.ToString(), slant: true);
+            Add("rank", "الترتيب", 14, (r, i) => !AnyMarks(r) || r.Result.Rank == 0 ? "" : r.Result.Rank.ToString(), slant: true);
             // توسيع أعمدة البيانات النصية الضيقة حتى لا تلف قيمها لسطرين
             cols[5].Width *= 1.6f;
             cols[6].Width *= 1.6f;
@@ -305,9 +305,9 @@ namespace Kontrol.Core
                 }
                 S("_file", "ملف التقييم", cwMax, "", s => Fmt(s.First.CourseworkShown));
                 S("_exam", "امتحان", exMax, "", s => Fmt(s.First.Exam));
-                S("_total", "المجموع", totMax, totMin, s => TermTotalText(s.First, false));
-                S("_level", "التقدير", "", "", s => MidLevel(s, false));
-                S("_proc", "الإجراء", "", "", s => MidProcedure(s, false));
+                S("_total", "المجموع", totMax, totMin, s => HasMarks(s) ? TermTotalText(s.First, false) : "");
+                S("_level", "التقدير", "", "", s => HasMarks(s) ? MidLevel(s, false) : "");
+                S("_proc", "الإجراء", "", "", s => HasMarks(s) ? MidProcedure(s, false) : "");
             }
 
             // ٣) نشاط: الدرجة / التقدير / الإجراء
@@ -322,8 +322,8 @@ namespace Kontrol.Core
                         BandOther, SheetName(key), max, min);
                 }
                 S("_total", "الدرجة", FmtMax(meta.MaxTotal), FmtMax(meta.PassMark), s => Fmt(s.First.Total));
-                S("_level", "التقدير", "", "", s => MidLevel(s, false));
-                S("_proc", "الإجراء", "", "", s => MidProcedure(s, false));
+                S("_level", "التقدير", "", "", s => HasMarks(s) ? MidLevel(s, false) : "");
+                S("_proc", "الإجراء", "", "", s => HasMarks(s) ? MidProcedure(s, false) : "");
             }
 
             ExamSubject("arabic", "عربى", 15, true);
@@ -339,10 +339,12 @@ namespace Kontrol.Core
             var (tc1, tc2, tc3) = upper ? (41, 42, 43) : (51, 52, 53);
             var totalFrom = cols.Count;
             Add("total", "مجموع المواد الأساسية", tc1,
-                (r, i) => r.Result.Total.IsAbsent ? "غ" : r.Result.Total.IsNumber ? r.Result.Total.ToString() : "",
+                (r, i) => !AnyMarks(r) ? ""
+                    : r.Result.Total.IsAbsent ? "غ"
+                    : r.Result.Total.IsNumber ? r.Result.Total.ToString() : "",
                 max: FmtMax(coreMax), min: FmtMax(coreMax / 2m), slant: true);
-            Add("totalLevel", "التقدير العام", tc2, (r, i) => r.Result.TotalLevel, slant: true);
-            Add("totalProc", "الإجراء العام", tc3, (r, i) => r.Result.GeneralProcedure, slant: true);
+            Add("totalLevel", "التقدير العام", tc2, (r, i) => AnyMarks(r) ? r.Result.TotalLevel : "", slant: true);
+            Add("totalProc", "الإجراء العام", tc3, (r, i) => AnyMarks(r) ? r.Result.GeneralProcedure : "", slant: true);
             cols[totalFrom].Width = 12f;
             cols[totalFrom + 2].Width = 10f;
 
@@ -386,6 +388,15 @@ namespace Kontrol.Core
                 default: return OutcomeCategories[2];
             }
         }
+
+        /// <summary>هل للمادة أي درجة مرصودة؟ (المادة اللي ما اترصدش فيها حاجة تفضل خاناتها فاضية)</summary>
+        public static bool HasMarks(SubjectResult s) =>
+            s != null && (!s.First.Coursework.IsEmpty || !s.First.CourseworkShown.IsEmpty
+                          || !s.First.Exam.IsEmpty || !s.First.Practical.IsEmpty || !s.First.Total.IsEmpty);
+
+        /// <summary>هل للتلميذ أي درجة مرصودة في أي مادة؟</summary>
+        public static bool AnyMarks(ResultRow r) =>
+            r?.Result?.Subjects != null && r.Result.Subjects.Any(HasMarks);
 
         private static SubjectResult Find(ResultRow r, string key, SubjectKind? kind)
         {

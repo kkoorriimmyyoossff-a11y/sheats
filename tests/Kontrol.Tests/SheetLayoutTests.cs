@@ -116,6 +116,38 @@ namespace Kontrol.Tests
             }
         }
 
+        /// <summary>التلميذ اللي لسه ما اترصدش له أي درجة: خانات الدرجات والتقدير والإجراء والمجموع والترتيب تطلع فاضية.</summary>
+        [Fact]
+        public void MidSheetLeavesMarksCellsEmptyUntilRecorded()
+        {
+            using (var db = new Database(System.IO.Path.Combine(Temp.Folder(), "k.db")))
+            {
+                var marked = new Student { Grade = 2, Name = "أحمد", Class = "أ", Gender = "ذكر" };
+                var unmarked = new Student { Grade = 2, Name = "بسمة", Class = "أ", Gender = "أنثى" };
+                db.Save(marked);
+                db.Save(unmarked);
+                db.SetMark(marked.Id, "arabic", 1, Components.Total, Mark.Of(30));
+                db.SetMark(marked.Id, "arabic", 1, Components.Exam, Mark.Of(45));
+
+                var rows = Results.Build(db, 2, Period.MidYear);
+                var cols = SheetLayout.Mid(db.School, 2, db.SubjectConfigs(2));
+                string Cell(string name, string key)
+                {
+                    var row = rows.First(r => r.Student.Name == name);
+                    return cols.First(c => c.Key == key).Value(row, 1);
+                }
+
+                foreach (var key in new[] { "arabic_file", "arabic_exam", "arabic_total", "arabic_level", "arabic_proc",
+                                            "total", "totalLevel", "totalProc", "rank", "attendance" })
+                    Assert.Equal("", Cell("بسمة", key));
+
+                Assert.Equal("45", Cell("أحمد", "arabic_exam"));
+                Assert.NotEqual("", Cell("أحمد", "arabic_total"));
+                Assert.NotEqual("", Cell("أحمد", "arabic_level"));
+                Assert.NotEqual("", Cell("أحمد", "arabic_proc"));
+            }
+        }
+
         [Fact]
         public void MidOutcomeCategoriesAreTheThreePrintedOnes()
         {
