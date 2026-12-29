@@ -33,6 +33,20 @@ namespace Kontrol.App
             return d.ShowDialog() == true ? d.FileName : null;
         }
 
+        /// <summary>تسجيل أي خطأ في ملف سجل بجوار قاعدة البيانات حتى يمكن تشخيصه لاحقاً.</summary>
+        public static void WriteCrashLog(string title, Exception ex)
+        {
+            try
+            {
+                var folder = System.IO.Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MahmoudYoussefKontrol");
+                System.IO.Directory.CreateDirectory(folder);
+                System.IO.File.AppendAllText(System.IO.Path.Combine(folder, "errors.log"),
+                    string.Format("[{0:yyyy-MM-dd HH:mm:ss}] {1}{2}{3}{2}{4}{2}", DateTime.Now, title, Environment.NewLine, ex, new string('-', 60)));
+            }
+            catch { }
+        }
+
         public static void Open(string path)
         {
             try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }

@@ -21,7 +21,7 @@ namespace Kontrol.App
             if (ResourcesOnly) return;
             DispatcherUnhandledException += (s, a) =>
             {
-                MainWindow.WriteCrashLog("خطأ غير متوقع", a.Exception);
+                Ui.WriteCrashLog("خطأ غير متوقع", a.Exception);
                 Ui.Error("حصل خطأ غير متوقع لكن البرنامج كمّل شغل والبيانات سليمة." + Environment.NewLine + Environment.NewLine +
                          "التفاصيل: " + a.Exception.Message);
                 a.Handled = true;

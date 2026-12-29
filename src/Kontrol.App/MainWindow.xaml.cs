@@ -1053,7 +1053,7 @@ namespace Kontrol.App
             }
             if (failure != null)
             {
-                WriteCrashLog("فشل توليد PDF: " + name, failure);
+                Ui.WriteCrashLog("فشل توليد PDF: " + name, failure);
                 Ui.Error("مقدرتش أطلع ملف («" + name + "»)." + Environment.NewLine + Environment.NewLine +
                          "كل البيانات سليمة ولم يتأثر أي شيء. جرّب تقليل عدد الأدراج في اللجنة أو أعد المحاولة، " +
                          "ولو استمرت المشكلة ابعتلي التفاصيل من ملف السجل." + Environment.NewLine + Environment.NewLine +
@@ -1067,7 +1067,7 @@ namespace Kontrol.App
             }
             catch (Exception ex)
             {
-                WriteCrashLog("فشل حفظ ملف PDF: " + path, ex);
+                Ui.WriteCrashLog("فشل حفظ ملف PDF: " + path, ex);
                 Ui.Error("اتولد الملف لكن مقدرتش أحفظه في المكان المختار: " + ex.Message);
             }
             finally
@@ -1076,19 +1076,6 @@ namespace Kontrol.App
             }
         }
 
-        /// <summary>تسجيل أي خطأ في ملف سجل بجوار قاعدة البيانات حتى يمكن تشخيصه لاحقاً.</summary>
-        internal static void WriteCrashLog(string title, Exception ex)
-        {
-            try
-            {
-                var folder = System.IO.Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MahmoudYoussefKontrol");
-                System.IO.Directory.CreateDirectory(folder);
-                System.IO.File.AppendAllText(System.IO.Path.Combine(folder, "errors.log"),
-                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {title}{Environment.NewLine}{ex}{Environment.NewLine}{new string('-', 60)}{Environment.NewLine}");
-            }
-            catch { }
-        }
 
         private static void ExportExcel(DataTable table, string title, DataTable extraSheet = null)
         {
