@@ -205,6 +205,38 @@ namespace Kontrol.Core
             public readonly List<(string Group, string Text)> Subs = new List<(string, string)>();
         }
 
+        /// <summary>رأس عمود في شاشة الشيت: الشريط العلوي + اسم المادة + عنوان العمود (مع النهايات) — بنفس ترتيب الـPDF.</summary>
+        public sealed class SheetHeadCell
+        {
+            public string Band = "";
+            public string Subject = "";
+            public string Sub = "";
+            public bool Single => Band == "" && Subject == "";
+        }
+
+        /// <summary>رؤوس أعمدة شاشة الشيت من نفس تعريف أعمدة المطبوع، بلا أي اختلاف في الترتيب.</summary>
+        public static List<SheetHeadCell> SheetHead(IReadOnlyList<SheetColumn> cols) =>
+            cols.Select(c => new SheetHeadCell { Band = c.Band, Subject = c.Subject, Sub = c.SubText }).ToList();
+
+        /// <summary>
+        /// جدول الشيت في الشاشة من نفس تعريف أعمدة الـPDF: نفس الأعمدة ونفس الترتيب ونفس القيم النصية،
+        /// فما يظهر على الشاشة هو نفسه ما يُطبع حرفاً بحرف (بما في ذلك الأعمدة الفاضية).
+        /// </summary>
+        public static DataTable SheetTable(IReadOnlyList<SheetColumn> cols, IEnumerable<ResultRow> rows)
+        {
+            var table = new DataTable();
+            foreach (var c in cols) table.Columns.Add(c.Key).Caption = c.SubText;
+            var seq = 0;
+            foreach (var row in rows)
+            {
+                seq++;
+                var values = new object[cols.Count];
+                for (var i = 0; i < cols.Count; i++) values[i] = cols[i].Value == null ? "" : cols[i].Value(row, seq);
+                table.Rows.Add(values);
+            }
+            return table;
+        }
+
         /// <summary>مجموعات ترويسة الشاشة بنفس ترتيب أعمدة ToTable تماماً: المجموعات الأولى مفردة (م/الاسم/رقم الجلوس)،
         /// ثم مجموعة لكل مادة (اسمها فوق عناوين أعمدتها الفرعية)، ثم أعمدة المجموع والتقدير العام مفردة.</summary>
         public static List<SheetHeaderGroup> SheetScreenHeader(int grade, SchoolInfo school, IReadOnlyList<SubjectConfig> configs, Period period)

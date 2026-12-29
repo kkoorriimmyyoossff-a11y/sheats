@@ -1,0 +1,92 @@
+using System.Linq;
+using Kontrol.Core;
+using Xunit;
+
+namespace Kontrol.Tests
+{
+    /// <summary>
+    /// ثبات شيت نصف العام: الأعمدة ونفس الترتيب الذي في ملف الإكسل، وأن شاشة الشيت والـPDF
+    /// يقرآن من نفس التعريف فلا يختلفان، وأن كل الأعمدة تُطبع ولو كانت فاضية.
+    /// </summary>
+    public class SheetLayoutTests
+    {
+        private static SchoolInfo School() => new SchoolInfo { Governorate = "مطروح", Administration = "مطروح", School = "التجريبية", Year = "2026/2027" };
+
+        [Fact]
+        public void MidSheetForLowerGradesHasEveryExcelColumnInOrder()
+        {
+            var cols = SheetLayout.Mid(School(), 1, null);
+            // ١٤ عمود بيانات + ٣ مواد × ٥ + المجموع وتقديره وإجرائه + الدينية ٥ + البدنية ٣ + توكاتسو ٣ + نسبة الحضور
+            Assert.Equal(44, cols.Count);
+            Assert.Equal(
+                new[] { "م", "اسم التلميذ", "رقم الجلوس", "الفصل", "النوع", "الديانة", "حالة القيد", "تاريخ الميلاد", "يوم", "شهر", "سنة", "الرقم السرى", "نتيجة التلميذ", "الترتيب" },
+                cols.Take(14).Select(c => c.Title).ToArray());
+            // المواد المضافة بترتيبها ثم المجموع ثم الدينية ثم البدنية ثم توكاتسو
+            Assert.Equal(new[] { "عربى", "رياضيات", "لغة انجليزية" }, cols.Skip(14).Take(15).Select(c => c.Subject).Distinct().ToArray());
+            Assert.Equal("مجموع المواد الأساسية", cols[29].Title);
+            Assert.Equal("300", cols[29].Max);
+            Assert.Equal("150", cols[29].Min);
+            Assert.Equal("التقدير العام", cols[30].Title);
+            Assert.Equal("الإجراء العام", cols[31].Title);
+            Assert.Equal("تربية دينية", cols[32].Subject);
+            Assert.Equal("70", cols[34].Min);   // النهاية الصغرى لمجموع الدين
+            Assert.Equal("تربية بدنية", cols[37].Subject);
+            Assert.Equal("توكاتسو", cols[40].Subject);
+            Assert.Equal("نسبة الحضور", cols[43].Title);
+            Assert.Equal(SheetLayout.BandCounted, cols[14].Band);
+            Assert.Equal(SheetLayout.BandOther, cols[32].Band);
+        }
+
+        [Fact]
+        public void MidSheetForUpperGradesHasSciencesAndActivities()
+        {
+            var cols = SheetLayout.Mid(School(), 4, null);
+            // ١٤ + ٥ مواد × ٥ + ٣ + الدينية ٥ + ICT ٥ + ٤ أنشطة × ٣ + نسبة الحضور
+            Assert.Equal(65, cols.Count);
+            var subjects = cols.Where(c => c.Subject != "" && c.Band != "").Select(c => c.Subject).Distinct().ToArray();
+            Assert.Equal(new[] { "عربى", "رياضيات", "لغة انجليزية", "علوم", "دراسات اجتماعية", "تربية دينية", "ICT", "تربية فنية", "تربية بدنية", "مجالات", "تربية موسيقية" }, subjects);
+            Assert.Equal("500", cols[39].Max);
+            Assert.Equal("250", cols[39].Min);
+        }
+
+        [Fact]
+        public void ScreenTableUsesTheSameColumnsAsThePdf()
+        {
+            var school = School();
+            var cols = SheetLayout.Mid(school, 3, null);
+            var head = Results.SheetHead(cols);
+            Assert.Equal(cols.Count, head.Count);
+            var table = Results.SheetTable(cols, Enumerable.Empty<ResultRow>());
+            Assert.Equal(cols.Count, table.Columns.Count);
+            Assert.Equal(cols.Select(c => c.Key).ToArray(), table.Columns.Cast<System.Data.DataColumn>().Select(c => c.ColumnName).ToArray());
+            Assert.Equal(cols.Select(c => c.SubText).ToArray(), table.Columns.Cast<System.Data.DataColumn>().Select(c => c.Caption).ToArray());
+        }
+
+        [Fact]
+        public void EmptyCellsStillProduceAColumnWithNoValue()
+        {
+            var cols = SheetLayout.Mid(School(), 2, null);
+            var row = new ResultRow
+            {
+                Student = new Student { Name = "تلميذ بلا بيانات", Grade = 2 },
+                Result = new StudentResult { Subjects = new System.Collections.Generic.List<SubjectResult>() }
+            };
+            // لا استثناءات، وكل عمود موجود ويُرجع نصاً فارغاً حيث لا توجد بيانات — لا يُحذف عمود
+            foreach (var c in cols) Assert.NotNull(c.Value(row, 1));
+            Assert.Equal("", cols.First(c => c.Key == "secret").Value(row, 1));
+            Assert.Equal("", cols.First(c => c.Key == "birth").Value(row, 1));
+            Assert.Equal("", cols.First(c => c.Key == "seat").Value(row, 1));
+            Assert.Equal("تلميذ بلا بيانات", cols.First(c => c.Key == "name").Value(row, 1));
+        }
+
+        [Fact]
+        public void MidOutcomeCategoriesAreTheThreePrintedOnes()
+        {
+            Assert.Equal(new[] { "ناجح", "برنامج علاجي", "غير مكتمل" }, SheetLayout.OutcomeCategories);
+            Assert.Equal("ناجح", SheetLayout.OutcomeCategory(new StudentResult { Outcome = Outcome.Passed }));
+            Assert.Equal("برنامج علاجي", SheetLayout.OutcomeCategory(new StudentResult { Outcome = Outcome.Remedial }));
+            Assert.Equal("برنامج علاجي", SheetLayout.OutcomeCategory(new StudentResult { Outcome = Outcome.SecondRound }));
+            Assert.Equal("غير مكتمل", SheetLayout.OutcomeCategory(new StudentResult { Outcome = Outcome.Incomplete }));
+        }
+    }
+}

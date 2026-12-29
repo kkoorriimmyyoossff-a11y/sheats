@@ -342,6 +342,7 @@ namespace Kontrol.App
                 ExportExcel(Results.ToTable(grade, CurrentResults(), _db.School, _db.SubjectConfigs(grade), CurrentPeriod), $"نتيجة {ResultPeriod.SelectedItem} {Grades.Name(grade)}");
             }
             Click(PdfSheet, PrintSheet);
+            Click(OutcomeCategories, ShowOutcomeCategories);
             Click(RepCertificates, PrintCertificates);
             Click(RepStatistics, PrintStatistics);
             Click(RepSubjectLevels, PrintSubjectLevels);
@@ -779,22 +780,67 @@ namespace Kontrol.App
             var rows = CurrentResults();
             _lastResults = rows;
             SyncTermButtons();
-            // ترويسة الشيت في الشاشة: خلية كبيرة واحدة فيها اسم المادة فوق خلاياها الفرعية مباشرة،
-            // وأعمدة ثابتة العرض تتزامن معها الترويسة الشريطية عند التمرير الأفقي (ColumnHeaderHeight=0 في XAML)
-            var header = Results.SheetScreenHeader(Grade, _db.School, _db.SubjectConfigs(Grade), CurrentPeriod);
-            var flat = header.SelectMany(g => g.Subs).Select(s => s.Text).ToList();
-            var widths = flat.Select(SheetSubWidth).ToArray();
-            Show(ResultsGrid, Results.ToTable(Grade, rows, _db.School, _db.SubjectConfigs(Grade), CurrentPeriod), widths);
-            for (var i = 0; i < ResultsGrid.Columns.Count && i < flat.Count; i++)
-                ResultsGrid.Columns[i].Header = flat[i];
-            ResultsGrid.ColumnHeaderHeight = 0;
-            BuildSheetStrip(header, widths);
+            // ترويسة الشيت في الشاشة: نفس تعريف أعمدة الـPDF بالحرف، وأعمدة ثابتة العرض تتزامن معها
+            // الترويسة الشريطية عند التمرير الأفقي (ColumnHeaderHeight=0 في XAML)
+            if (CurrentPeriod == Period.MidYear)
+            {
+                // شيت نصف العام: تعريف واحد للأعمدة يطبعه الـPDF وتعرضه الشاشة — لا يمكن أن يختلفا
+                var cols = SheetLayout.Mid(_db.School, Grade, _db.SubjectConfigs(Grade));
+                var widths = cols.Select(c => SheetColumnWidth(c.Width)).ToArray();
+                Show(ResultsGrid, Results.SheetTable(cols, rows), widths);
+                ResultsGrid.ColumnHeaderHeight = 0;
+                BuildSheetStrip(Results.SheetHead(cols), widths);
+            }
+            else
+            {
+                var header = Results.SheetScreenHeader(Grade, _db.School, _db.SubjectConfigs(Grade), CurrentPeriod);
+                // عمود «ملاحظات» أُلغي من الشيت ليطابق المطبوع المستخرج
+                if (header.Count > 0 && header[header.Count - 1].Subs.Count == 1 && header[header.Count - 1].Subs[0].Text == "ملاحظات")
+                    header.RemoveAt(header.Count - 1);
+                var flat = header.SelectMany(g => g.Subs).Select(s => s.Text).ToList();
+                var widths = flat.Select(SheetSubWidth).ToArray();
+                var table = Results.ToTable(Grade, rows, _db.School, _db.SubjectConfigs(Grade), CurrentPeriod);
+                Show(ResultsGrid, table, widths);
+                for (var i = 0; i < ResultsGrid.Columns.Count && i < flat.Count; i++)
+                    ResultsGrid.Columns[i].Header = flat[i];
+                ResultsGrid.ColumnHeaderHeight = 0;
+                if (table.Columns.Contains("notes") && ResultsGrid.Columns.Count > flat.Count)
+                    ResultsGrid.Columns[ResultsGrid.Columns.Count - 1].Visibility = Visibility.Collapsed;
+                BuildSheetStrip(header, widths);
+            }
             if (!_sheetStripWired)
             {
                 _sheetStripWired = true;
                 ResultsGrid.Loaded += (snd, e) => HookSheetScroll();
             }
             // بطاقات الأعداد انتقلت إلى تاب «الإحصاءات والنتائج» في شاشة الطباعة (LoadReportsStats)
+        }
+
+        /// <summary>
+        /// زرار «فئات نتيجة التلميذ»: يعرض الفئات الثلاث (ناجح / برنامج علاجي / غير مكتمل) وعدد التلاميذ
+        /// وأسماءهم في كل فئة — والقيمة نفسها هي النص المطبوع في عمود «نتيجة التلميذ» بالشيت.
+        /// </summary>
+        private void ShowOutcomeCategories()
+        {
+            var rows = CurrentResults();
+            var dialog = Ui.Dialog("فئات نتيجة التلميذ — " + Grades.Name(Grade), out var panel, 540);
+            panel.Children.Add(Ui.Text("الفئات الثلاث كما تُطبع في عمود «نتيجة التلميذ»:", 12));
+            foreach (var category in SheetLayout.OutcomeCategories)
+            {
+                var names = rows.Where(r => SheetLayout.OutcomeCategory(r.Result) == category).Select(r => r.Student.Name).ToList();
+                panel.Children.Add(Ui.Text(category + ": " + names.Count + " تلميذ", 14, true));
+                if (names.Count > 0)
+                    panel.Children.Add(new System.Windows.Controls.ScrollViewer
+                    {
+                        MaxHeight = 120,
+                        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                        Content = Ui.Text(string.Join("، ", names), 12)
+                    });
+            }
+            var close = Ui.Button("إغلاق", dialog.Close, "PrimaryButton");
+            close.Margin = new Thickness(4, 12, 4, 4);
+            panel.Children.Add(close);
+            dialog.ShowDialog();
         }
 
         /// <summary>عرض العمود الفرعي في شاشة الشيت حسب نوعه: الأسماء والإجراءات أوسع، والدرجات مضبوطة على قدرها.</summary>
@@ -811,6 +857,9 @@ namespace Kontrol.App
             if (sub.StartsWith("المجموع\n")) return 106;
             return 86;
         }
+
+        /// <summary>عرض عمود الشاشة من عرض العمود نفسه في ملف الإكسل (سنتيمتر ← بكسل) فيبقى ترتيبها وأحجامها كالمطبوع.</summary>
+        private static double SheetColumnWidth(float centimetres) => Math.Max(44, centimetres * 10.0);
 
         // حالة الترويسة الشريطية لشاشة الشيت (شبكة: العمودان المجمدان يميناً ومنطقة تمرير بجانبهما تتزامن مع تمرير الجريد)
         private ScrollViewer _sheetStripViewer;
@@ -839,6 +888,109 @@ namespace Kontrol.App
                 BorderBrush = Ui.Res("Line", "#9FB6C4"),
                 Background = band ? (Brush)FindResource("Primary") : Ui.Res("PrimarySoft", "#E9F1F6")
             };
+        }
+
+        /// <summary>
+        /// ترويسة شاشة الشيت من نفس تعريف أعمدة الـPDF: صف للشريط (مواد مضافة/غير مضافة)، ثم اسم المادة فوق
+        /// أعمدتها، ثم عنوان كل عمود مع نهايته العظمى والصغرى — فالشاشة مطابقة للمطبوع في الشكل والترتيب.
+        /// العمودان الأولان (م / اسم التلميذ) مجمدان، والباقي يتحرك مع التمرير الأفقي.
+        /// </summary>
+        private void BuildSheetStrip(IReadOnlyList<Results.SheetHeadCell> head, double[] widths)
+        {
+            var outer = new Grid();
+            var frozenW = widths.Length > 1 ? widths[0] + widths[1] : 0;
+            outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(frozenW) });
+            outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            outer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(66) });
+
+            var frozenGrid = new Grid();
+            for (var i = 0; i < 2 && i < widths.Length; i++)
+                frozenGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(widths[i]) });
+            Grid.SetColumn(frozenGrid, 0);
+            outer.Children.Add(frozenGrid);
+
+            var scrollViewer = new ScrollViewer
+            {
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                CanContentScroll = false
+            };
+            Grid.SetColumn(scrollViewer, 1);
+            outer.Children.Add(scrollViewer);
+            _sheetStripViewer = scrollViewer;
+
+            var scrollGrid = new Grid { Height = 66, Width = Math.Max(0, widths.Skip(2).Sum()) };
+            for (var i = 2; i < widths.Length; i++)
+                scrollGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(widths[i]) });
+            scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(16) });
+            scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(18) });
+            scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(32) });
+            scrollViewer.Content = scrollGrid;
+            SheetHeaderHost.Child = outer;
+
+            // العمودان المجمدان (م / اسم التلميذ)
+            for (var i = 0; i < 2 && i < head.Count; i++)
+            {
+                var cell = StripCell(head[i].Sub, false);
+                cell.Background = Ui.Res("PrimarySoft", "#DCE8F0");
+                Grid.SetColumn(cell, i);
+                frozenGrid.Children.Add(cell);
+            }
+
+            // صف الشريط: «مواد مضافة للمجموع» / «مواد و أنشطة غير مضافة للمجموع» فوق كل مجموعة متجاورة
+            for (var i = 2; i < head.Count;)
+            {
+                var band = head[i].Band;
+                var run = 1;
+                while (i + run < head.Count && head[i + run].Band == band) run++;
+                if (band != "")
+                {
+                    var cell = StripCell(band, true);
+                    Grid.SetRow(cell, 0);
+                    Grid.SetColumn(cell, i - 2);
+                    Grid.SetColumnSpan(cell, run);
+                    scrollGrid.Children.Add(cell);
+                }
+                i += run;
+            }
+
+            // اسم المادة فوق أعمدتها ثم عنوان كل عمود، والأعمدة المفردة (المجموع/نسبة الحضور...) تمتد بالصفوف
+            for (var i = 2; i < head.Count;)
+            {
+                var subject = head[i].Subject;
+                if (subject == "")
+                {
+                    var cell = StripCell(head[i].Sub, false);
+                    Grid.SetRow(cell, 0);
+                    Grid.SetRowSpan(cell, 3);
+                    Grid.SetColumn(cell, i - 2);
+                    scrollGrid.Children.Add(cell);
+                    i++;
+                    continue;
+                }
+                var start = i;
+                var run = 1;
+                while (start + run < head.Count && head[start + run].Subject == subject && head[start + run].Band == head[start].Band) run++;
+                var title = StripCell(subject, false);
+                if (head[start].Band == "")
+                {
+                    Grid.SetRow(title, 0);
+                    Grid.SetRowSpan(title, 2);
+                }
+                else Grid.SetRow(title, 1);
+                Grid.SetColumn(title, start - 2);
+                Grid.SetColumnSpan(title, run);
+                scrollGrid.Children.Add(title);
+                for (var k = 0; k < run; k++)
+                {
+                    var sub = StripCell(head[start + k].Sub, false);
+                    Grid.SetRow(sub, 2);
+                    Grid.SetColumn(sub, start + k - 2);
+                    scrollGrid.Children.Add(sub);
+                }
+                i = start + run;
+            }
+            HookSheetScroll();
         }
 
         /// <summary>بناء الترويسة الشريطية فوق الشيت: المجمدان (م والاسم) ثابتان يميناً، وباقي الأعمدة في شبكة تمرير

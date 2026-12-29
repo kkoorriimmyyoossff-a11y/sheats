@@ -88,6 +88,10 @@ namespace Kontrol.Tests
                 {
                     ("sheet", Pdf.ResultSheet(school, 4, Period.Annual, rows)),
                     ("sheet-mid", Pdf.ResultSheet(school, 4, Period.MidYear, rowsMid)),
+                    // معاينات إضافية: الصف الخامس ببيانات، والصف الثالث بلا درجات أصلاً (كل الخلايا فاضية)
+                    // للتأكد من أن كل أعمدة الشيت تُطبع ولو كانت فاضية
+                    ("sheet-mid-g5", Pdf.ResultSheet(school, 5, Period.MidYear, Results.Build(db, 5, Period.MidYear))),
+                    ("sheet-mid-empty", Pdf.ResultSheet(school, 3, Period.MidYear, Results.Build(db, 3, Period.MidYear))),
                     ("certificate", Pdf.Certificates(school, 4, Period.Annual, rows.Take(2).ToList())),
                     ("seats", Pdf.SeatLabels(school, 4, students)),
                     ("committees", Pdf.CommitteeCallLists(school, Enumerable.Range(1, 6).ToDictionary(g => g, g => db.Students(g)))),

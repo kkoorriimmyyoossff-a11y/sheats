@@ -1,0 +1,303 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+namespace Kontrol.Core
+{
+    /// <summary>
+    /// عمود واحد في شيت النتائج. التعريف الواحد ده هو المصدر الوحيد لأعمدة الشيت:
+    /// يستخدمه ملف الـPDF وشاشة الشيت معاً بنفس الترتيب ونفس العناوين ونفس النهايات العظمى والصغرى،
+    /// فلا يمكن أن يختلف شكل المطبوع عن الشكل المعروض على الشاشة.
+    /// </summary>
+    public sealed class SheetColumn
+    {
+        /// <summary>مفتاح فريد للعمود (يُستخدم اسم عمود في جدول الشاشة).</summary>
+        public string Key = "";
+        /// <summary>الشريط العلوي: «مواد مضافة للمجموع» أو «مواد و أنشطة غير مضافة للمجموع».</summary>
+        public string Band = "";
+        /// <summary>اسم المادة (فاضي في الأعمدة المفردة: البيانات، المجموع، نسبة الحضور).</summary>
+        public string Subject = "";
+        /// <summary>العنوان الفرعي: ملف التقييم / امتحان / المجموع / التقدير / الإجراء / الدرجة.</summary>
+        public string Title = "";
+        /// <summary>النهاية العظمى كما تُطبع في رأس العمود.</summary>
+        public string Max = "";
+        /// <summary>النهاية الصغرى كما تُطبع في رأس العمود.</summary>
+        public string Min = "";
+        /// <summary>نص رأسي في الـPDF (الأعمدة الضيقة) — الشاشة لا تدعمه.</summary>
+        public bool Slant;
+        /// <summary>عرض العمود بالسنتيمتر كما في ملف الإكسل.</summary>
+        public float Width;
+        /// <summary>قيمة الخلية: (صف النتيجة، الرقم التسلسلي للتلميذ).</summary>
+        public Func<ResultRow, int, string> Value;
+
+        /// <summary>كل أسطر رأس العمود مجمّعة (العنوان ثم النهاية العظمى ثم الصغرى) كما تُطبع.</summary>
+        public string SubText => string.Join("\n", new[] { Title, Max, Min }.Where(x => !string.IsNullOrEmpty(x)));
+    }
+
+    /// <summary>
+    /// تعريفات أعمدة الشيتات الثلاثة (نصف العام/آخر العام/الدور الثاني) بالأعمدة والنهايات
+    /// المطابقة لملفات الإكسل، مع الأخذ في الاعتبار ترتيب المواد المعتمد في البرنامج:
+    /// المواد الأساسية ← مجموع المواد الأساسية ← التربية الدينية ← باقي المواد غير المضافة ← مواد المستوى.
+    /// </summary>
+    public static class SheetLayout
+    {
+        public const string BandCounted = "مواد مضافة للمجموع";
+        public const string BandOther = "مواد و أنشطة غير مضافة للمجموع";
+
+        /// <summary>فئات «نتيجة التلميذ» الثلاثة في شيت نصف العام (نفس ترتيب عرضها في الزرار).</summary>
+        public static readonly string[] OutcomeCategories = { "ناجح", "برنامج علاجي", "غير مكتمل" };
+
+        // أعراض أعمدة «شيت نصف» كما هي في ملفات الإكسل (بالسنتيمتر) — الصفوف 1–3
+        private static readonly float[] WidthsMid13 =
+        {
+            4.71f, 23.57f, 6.86f, 7.86f, 4.71f, 6.86f, 5.71f, 11.57f, 5.43f, 4.43f, 4.57f, 6.57f, 11.71f, 5.57f,
+            4.14f, 4.14f, 4.57f, 9.43f, 7.57f, 4.00f, 4.00f, 4.57f, 9.43f, 7.57f, 4.00f, 4.00f, 4.57f, 9.43f, 7.57f,
+            4.57f, 4.57f, 4.57f, 4.57f, 9.43f, 7.57f, 4.57f, 4.57f, 4.57f, 8.57f, 7.57f, 4.57f, 4.57f, 4.57f, 8.57f,
+            5.57f, 4.57f, 4.57f, 4.57f, 8.57f, 7.57f, 10.00f, 12.14f, 6.71f, 4.43f, 3.71f, 4.43f, 6.86f, 7.57f,
+            4.57f, 8.57f, 7.57f, 4.57f, 8.57f, 6.71f, 4.57f, 8.57f, 6.43f, 4.57f, 8.57f, 6.29f, 4.57f, 8.57f,
+            5.14f, 5.14f, 5.14f, 5.14f, 5.14f, 5.14f, 5.14f, 5.14f, 5.14f, 5.14f, 5.14f
+        };
+
+        // أعراض أعمدة «شيت نصف» كما هي في ملفات الإكسل (بالسنتيمتر) — الصفوف 4–6
+        private static readonly float[] WidthsMid46 =
+        {
+            4.75f, 23.62f, 6.88f, 7.88f, 4.75f, 6.88f, 5.75f, 11.62f, 5.38f, 4.38f, 4.62f, 6.62f, 11.75f, 5.62f,
+            4.12f, 4.12f, 4.62f, 9.38f, 7.62f, 4.00f, 4.00f, 4.62f, 9.38f, 7.62f, 4.00f, 4.00f, 4.62f, 9.38f, 7.62f,
+            4.62f, 4.62f, 4.62f, 4.62f, 9.50f, 7.62f, 4.62f, 4.62f, 4.62f, 8.62f, 7.62f, 8.62f, 9.12f, 9.62f, 8.62f,
+            5.62f, 4.62f, 4.62f, 4.62f, 8.62f, 7.62f, 10.00f, 12.12f, 6.75f, 4.38f, 3.75f, 4.50f, 6.88f, 7.62f,
+            4.62f, 8.62f, 7.62f, 4.62f, 8.62f, 6.75f, 4.62f, 8.62f, 6.50f, 4.62f, 8.62f, 6.25f, 4.62f, 8.62f,
+            5.12f, 5.12f, 5.12f, 5.12f, 5.12f, 5.12f, 5.12f, 5.12f, 5.12f, 5.12f, 5.12f
+        };
+
+        /// <summary>
+        /// أعمدة «شيت نصف العام» بالترتيب الذي تظهر به في الملف والبرنامج:
+        /// ١٤ عموداً للبيانات (م ← الترتيب) ثم المواد المضافة ثم مجموع المواد الأساسية وتقديره وإجرائه
+        /// ثم التربية الدينية ثم باقي المواد غير المضافة ثم مواد المستوى ثم نسبة الحضور.
+        /// لا يُحذف أي عمود ولو كانت بياناته فاضية.
+        /// </summary>
+        public static List<SheetColumn> Mid(SchoolInfo school, int grade, IReadOnlyList<SubjectConfig> configs)
+        {
+            var upper = grade >= 4;
+            var widths = upper ? WidthsMid46 : WidthsMid13;
+            var cols = new List<SheetColumn>();
+            var ageOn = AgeOnDate(school);
+            var ageTitle = "السن فى أول أكتوبر " + ageOn.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+            var display = Grades.DisplaySubjects(grade, school, configs, true);
+            var coreMax = display.Where(d => d.Counted).Sum(d => d.MaxTotal);
+
+            void Add(string key, string title, int col, Func<ResultRow, int, string> get,
+                string band = "", string subject = "", string max = "", string min = "", bool slant = false)
+                => cols.Add(new SheetColumn
+                {
+                    Key = key, Band = band, Subject = subject, Title = title, Max = max, Min = min,
+                    Slant = slant, Width = widths[col - 1], Value = get
+                });
+
+            // ١) بيانات التلميذ كما في ملف الإكسل بالحرف (A–N)
+            Add("seq", "م", 1, (r, i) => i.ToString());
+            Add("name", "اسم التلميذ", 2, (r, i) => r.Student.Name);
+            Add("seat", "رقم الجلوس", 3, (r, i) => r.Student.SeatNumber == 0 ? "" : r.Student.SeatNumber.ToString(), slant: true);
+            Add("class", "الفصل", 4, (r, i) => r.Student.Class, slant: true);
+            Add("gender", "النوع", 5, (r, i) => r.Student.Gender, slant: true);
+            Add("religion1", "الديانة", 6, (r, i) => r.Student.Religion, slant: true);
+            Add("status", "حالة القيد", 7, (r, i) => r.Student.Status, slant: true);
+            Add("birth", "تاريخ الميلاد", 8, (r, i) => BirthText(r.Student), slant: true);
+            Add("ageDay", "يوم", 9, (r, i) => AgeText(r.Student, ageOn, 2), subject: ageTitle);
+            Add("ageMonth", "شهر", 10, (r, i) => AgeText(r.Student, ageOn, 1), subject: ageTitle);
+            Add("ageYear", "سنة", 11, (r, i) => AgeText(r.Student, ageOn, 0), subject: ageTitle);
+            Add("secret", "الرقم السرى", 12, (r, i) => r.Student.Code, slant: true);
+            Add("outcome", "نتيجة التلميذ", 13, (r, i) => OutcomeCategory(r.Result), slant: true);
+            Add("rank", "الترتيب", 14, (r, i) => r.Result.Rank == 0 ? "" : r.Result.Rank.ToString(), slant: true);
+            // توسيع أعمدة البيانات النصية الضيقة حتى لا تلف قيمها لسطرين
+            cols[5].Width *= 1.6f;
+            cols[6].Width *= 1.6f;
+            cols[7].Width *= 1.6f;
+
+            // ٢) مادة بامتحان: ملف التقييم / امتحان / المجموع / التقدير / الإجراء
+            void ExamSubject(string key, string name, int c1, bool counted)
+            {
+                var meta = display.FirstOrDefault(d => d.Key == key);
+                if (meta == null) return;
+                var cwMax = FmtMax(meta.MaxTotal * 0.4m);
+                var exMax = FmtMax(meta.MaxTotal * 0.6m);
+                var totMax = FmtMax(meta.MaxTotal);
+                var totMin = FmtMax(meta.PassMark);
+                var band = counted ? BandCounted : BandOther;
+                void S(string suffix, string title, string max, string min, Func<SubjectResult, string> get)
+                {
+                    var col = c1++;
+                    Add(key + suffix, title, col, (r, i) => { var s = Find(r, key, null); return s == null ? "" : get(s); },
+                        band, name, max, min);
+                }
+                S("_file", "ملف التقييم", cwMax, "", s => Fmt(s.First.CourseworkShown));
+                S("_exam", "امتحان", exMax, "", s => Fmt(s.First.Exam));
+                S("_total", "المجموع", totMax, totMin, s => TermTotalText(s.First, false));
+                S("_level", "التقدير", "", "", s => MidLevel(s, false));
+                S("_proc", "الإجراء", "", "", s => MidProcedure(s, false));
+            }
+
+            // ٣) نشاط: الدرجة / التقدير / الإجراء
+            void Activity(string key, int c1)
+            {
+                var meta = display.FirstOrDefault(d => d.Key == key);
+                if (meta == null) return;
+                void S(string suffix, string title, string max, string min, Func<SubjectResult, string> get)
+                {
+                    var col = c1++;
+                    Add(key + suffix, title, col, (r, i) => { var s = Find(r, key, null); return s == null ? "" : get(s); },
+                        BandOther, SheetName(key), max, min);
+                }
+                S("_total", "الدرجة", FmtMax(meta.MaxTotal), FmtMax(meta.PassMark), s => Fmt(s.First.Total));
+                S("_level", "التقدير", "", "", s => MidLevel(s, false));
+                S("_proc", "الإجراء", "", "", s => MidProcedure(s, false));
+            }
+
+            ExamSubject("arabic", "عربى", 15, true);
+            ExamSubject("math", "رياضيات", 20, true);
+            ExamSubject("english", "لغة انجليزية", 25, true);
+            if (upper)
+            {
+                ExamSubject("science", "علوم", 30, true);
+                ExamSubject("social", "دراسات اجتماعية", 36, true);
+            }
+
+            // ٤) مجموع المواد الأساسية مباشرة بعد المواد المضافة، ثم المواد غير المضافة وأولها الدينية
+            var (tc1, tc2, tc3) = upper ? (41, 42, 43) : (51, 52, 53);
+            var totalFrom = cols.Count;
+            Add("total", "مجموع المواد الأساسية", tc1,
+                (r, i) => r.Result.Total.IsAbsent ? "غ" : r.Result.Total.IsNumber ? r.Result.Total.ToString() : "",
+                max: FmtMax(coreMax), min: FmtMax(coreMax / 2m), slant: true);
+            Add("totalLevel", "التقدير العام", tc2, (r, i) => r.Result.TotalLevel, slant: true);
+            Add("totalProc", "الإجراء العام", tc3, (r, i) => r.Result.GeneralProcedure, slant: true);
+            cols[totalFrom].Width = 12f;
+            cols[totalFrom + 2].Width = 10f;
+
+            ExamSubject("religion", "تربية دينية", 54, false);
+            if (upper) ExamSubject("ict", "ICT", 46, false);
+
+            if (upper)
+            {
+                Activity("art", 59);
+                Activity("pe", 62);
+                Activity("fields", 65);
+                Activity("music", 68);
+            }
+            else
+            {
+                Activity("pe", 62);
+                Activity("tokkatsu", 65);
+            }
+
+            // ٥) مواد المستوى (٥ أعمدة لكل مادة) — تُطبع لو مفعّلة في الإعدادات، مثل البلوكين في الإكسل
+            if (display.Any(s => s.Key == "level1"))
+                ExamSubject("level1", display.First(s => s.Key == "level1").Name, 74, false);
+            if (display.Any(s => s.Key == "level2"))
+                ExamSubject("level2", display.First(s => s.Key == "level2").Name, 79, false);
+
+            // ٦) نسبة الحضور — آخر عمود في الشيت
+            Add("attendance", "نسبة الحضور", 82,
+                (r, i) => r.Result.AttendancePercent.HasValue ? Percent(r.Result.AttendancePercent.Value) : "", slant: true);
+            return cols;
+        }
+
+        /// <summary>«نتيجة التلميذ» في شيت نصف العام: ناجح / برنامج علاجي / غير مكتمل (فئات الشيت الثلاثة).</summary>
+        public static string OutcomeCategory(StudentResult result)
+        {
+            if (result == null) return "";
+            switch (result.Outcome)
+            {
+                case Outcome.Passed: return OutcomeCategories[0];
+                case Outcome.SecondRound:
+                case Outcome.Remedial: return OutcomeCategories[1];
+                default: return OutcomeCategories[2];
+            }
+        }
+
+        private static SubjectResult Find(ResultRow r, string key, SubjectKind? kind)
+        {
+            var found = r.Result.Subjects.FirstOrDefault(s => s.Subject.Key == key);
+            if (found == null && kind.HasValue)
+                found = r.Result.Subjects.FirstOrDefault(s => s.Subject.Kind == kind.Value);
+            return found;
+        }
+
+        private static string SheetName(string key)
+        {
+            switch (key)
+            {
+                case "arabic": return "عربى";
+                case "math": return "رياضيات";
+                case "english": return "لغة انجليزية";
+                case "science": return "علوم";
+                case "social": return "دراسات اجتماعية";
+                case "ict": return "ICT";
+                case "religion": return "تربية دينية";
+                case "pe": return "تربية بدنية";
+                case "art": return "تربية فنية";
+                case "fields": return "مجالات";
+                case "music": return "تربية موسيقية";
+                case "tokkatsu": return "توكاتسو";
+                default: return null;
+            }
+        }
+
+        internal static string FmtMax(decimal d) => d.ToString("0.##", CultureInfo.InvariantCulture);
+
+        internal static string Fmt(Mark m) => m.IsAbsent ? "غ" : m.IsEmpty ? "" : m.ToString();
+
+        internal static string Percent(decimal value) => value.ToString("0.#", CultureInfo.InvariantCulture) + "٪";
+
+        internal static bool PassFail(SubjectResult s) =>
+            s.Subject.Kind == SubjectKind.Religion || s.Subject.Kind == SubjectKind.Activity;
+
+        /// <summary>مجموع الفصل كما يُحسب في الشيت: أعمال السنة + الامتحان (يتجاهل الفاضي، والغائب عن الكل غائب).</summary>
+        internal static (bool Absent, decimal Value) TermShown(TermScore t, bool practical)
+        {
+            if (t.CourseworkShown.IsAbsent && t.Exam.IsAbsent) return (true, 0m);
+            return (false, t.CourseworkShown.Value + t.Exam.Value + (practical ? t.Practical.Value : 0m));
+        }
+
+        internal static string TermTotalText(TermScore t, bool practical)
+        {
+            var d = TermShown(t, practical);
+            return d.Absent ? "غ" : Mark.Of(d.Value).ToString();
+        }
+
+        internal static string MidLevel(SubjectResult s, bool practical)
+        {
+            if (!s.Subject.HasExam)
+            {
+                var t = s.First.Total;
+                return t.IsAbsent ? Levels.Absent
+                    : t.IsNumber ? (t.Value < s.Subject.PassMark ? Levels.NotPassed : Levels.Passed) : "";
+            }
+            var d = TermShown(s.First, practical);
+            if (d.Absent) return Levels.Absent;
+            return PassFail(s)
+                ? (d.Value < s.Subject.PassMark ? Levels.NotPassed : Levels.Passed)
+                : Levels.Of(d.Value, s.Subject.MaxTotal);
+        }
+
+        internal static string MidProcedure(SubjectResult s, bool practical) =>
+            Levels.ProcedureOf(MidLevel(s, practical), PassFail(s));
+
+        internal static string BirthText(Student s) =>
+            Student.BirthDate(s.NationalId)?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "";
+
+        internal static DateTime AgeOnDate(SchoolInfo school)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(school.Year ?? "", "\\d{4}");
+            var year = m.Success && int.TryParse(m.Value, out var y) && y >= 1900 && y <= 2100 ? y : DateTime.Today.Year;
+            return new DateTime(year, 10, 1);
+        }
+
+        internal static string AgeText(Student s, DateTime on, int part)
+        {
+            var age = Student.Age(s.NationalId, on);
+            if (age == null) return "";
+            var a = age.Value;
+            return part == 0 ? a.Years.ToString() : part == 1 ? a.Months.ToString() : a.Days.ToString();
+        }
+    }
+}
