@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Kontrol.App;
 using Kontrol.Core;
+using QuestPDF.Fluent;
 using Xunit;
 
 namespace Kontrol.Tests
