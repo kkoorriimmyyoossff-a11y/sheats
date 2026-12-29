@@ -355,7 +355,8 @@ namespace Kontrol.Tests
             thread.SetApartmentState(ApartmentState.STA);
             thread.IsBackground = true;
             thread.Start();
-            Assert.True(thread.Join(TimeSpan.FromMinutes(4)), "تعليق أثناء رسم الشاشات");
+            // وكيل البناء السحابي بطيء أحياناً؛ المهلة هنا حماية من التعليق الحقيقي فقط
+            Assert.True(thread.Join(TimeSpan.FromMinutes(8)), "تعليق أثناء رسم الشاشات");
             failure?.Throw();
         }
 
