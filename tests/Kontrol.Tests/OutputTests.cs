@@ -308,11 +308,11 @@ namespace Kontrol.Tests
             window.Width = width;
             window.Height = root.ActualHeight;
             window.Background = Kontrol.App.Ui.Res("Back", "#E5EBED");
-            Capture(window, root, name);
+            Capture(window, root, name, false);
             root.Width = double.NaN;
         }
 
-        private static void Capture(Window window, FrameworkElement root, string name)
+        private static void Capture(Window window, FrameworkElement root, string name, bool mirror = true)
         {
             window.UpdateLayout();
             Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
@@ -321,8 +321,8 @@ namespace Kontrol.Tests
             using (var dc = visual.RenderOpen())
             {
                 dc.DrawRectangle(window.Background, null, new Rect(size));
-                // المحتوى من اليمين لليسار: الفرشاة تعكسه فنعيده
-                dc.PushTransform(new ScaleTransform(-1, 1, size.Width / 2, 0));
+                // المحتوى من اليمين لليسار: الفرشاة تعكسه فنعيده (نوافذ الإعدادات ترسم مباشرة بلا عكس)
+                if (mirror) dc.PushTransform(new ScaleTransform(-1, 1, size.Width / 2, 0));
                 dc.DrawRectangle(new VisualBrush(root) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(size) }, null, new Rect(size));
             }
             var bitmap = new RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32);
