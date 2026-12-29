@@ -157,7 +157,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 // نطرح الديباجة + الترويسة (٦ صفوف) + التذييل + هامش أمان، ونوزّع الباقي على
                 // عدد صفوف الصفحة الفعلي (٣٠ أو أقل) فيمتلئ طول الورقة بالتلاميذ الموجودين فعلاً
                 var rowsOnPage = Math.Min(SheetLayout.MidRowsPerPage, Math.Max(rows.Count, 1));
-                rowMinHeight = Math.Max(14f, (contentH - 330f) / rowsOnPage * scale);
+                rowMinHeight = Math.Max(14f, (contentH - 365f) / rowsOnPage * scale);
             }
             return QuestPDF.Fluent.Document.Create(doc => doc.Page(page =>
             {
@@ -165,10 +165,9 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 page.Margin(mid ? 14 : 20);
                 page.ContentFromRightToLeft();
                 page.DefaultTextStyle(t => t.FontFamily(Font).FontSize(font));
-                page.Content().Column(column =>
+                // الديباجة (المحافظة/الإدارة/المدرسة والعنوان والعام الدراسي) تتكرر في كل صفحة من صفحات الشيت
+                page.Header().PaddingBottom(6).Row(row =>
                 {
-                    column.Item().PaddingBottom(6).Row(row =>
-                    {
                         row.RelativeItem().Column(c =>
                         {
                             c.Item().Text("محافظة " + school.Governorate).FontSize(12).Bold();
@@ -183,7 +182,9 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                             c.Item().AlignCenter().Text("العام الدراسى " + school.Year + "م").FontSize(12);
                         });
                         row.RelativeItem();
-                    });
+                });
+                page.Content().Column(column =>
+                {
                     // كل صفحة: ٣٠ تلميذاً في شيت نصف العام (و٥٠ في آخر العام)، وتتكرر الترويسة في كل صفحة
                     for (var start = 0; start < Math.Max(rows.Count, 1); start += perPage)
                     {
@@ -195,20 +196,32 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                             fit != null ? fit.Widths : null, rowMinHeight));
                     }
                 });
-                page.Footer().PaddingTop(4).Row(row =>
+                // رقم الصفحة كبير داخل دائرة في يمين ووسط ويسار أسفل كل صفحة ليكون واضحاً للمعلم
+                page.Footer().PaddingTop(2).Column(foot =>
                 {
-                    row.RelativeItem().Text(Branding.Credit).FontSize(8).FontColor(Colors.Grey.Darken2);
-                    row.ConstantItem(90).Text(t =>
+                    foot.Item().Row(row =>
                     {
-                        t.DefaultTextStyle(s => s.FontSize(8));
-                        t.Span("صفحة ");
-                        t.CurrentPageNumber();
-                        t.Span(" من ");
-                        t.TotalPages();
+                        row.RelativeItem().Element(PageBadge);
+                        row.RelativeItem().AlignCenter().Element(PageBadge);
+                        row.RelativeItem().AlignLeft().Element(PageBadge);
                     });
+                    foot.Item().AlignCenter().PaddingTop(1).Text(Branding.Credit).FontSize(7).FontColor(Colors.Grey.Darken2);
                 });
             }));
         }
+
+        /// <summary>رقم الصفحة داخل دائرة كبيرة في تذييل الشيت (يمين ووسط ويسار الصفحة).</summary>
+        private static void PageBadge(IContainer container) =>
+            container.Width(34).Height(34).Layers(layers =>
+            {
+                layers.Layer().Svg("<svg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'>"
+                    + "<circle cx='17' cy='17' r='16' fill='none' stroke='" + Primary + "' stroke-width='1.8'/></svg>");
+                layers.PrimaryLayer().AlignCenter().AlignMiddle().Text(t =>
+                {
+                    t.DefaultTextStyle(s => s.FontSize(14).Bold().FontColor(Primary));
+                    t.CurrentPageNumber();
+                });
+            });
 
         private sealed class SheetCol
         {
