@@ -142,7 +142,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             var pageW = mid ? SheetLayout.MidPageWidthCm : 120f;
             var pageH = mid ? SheetLayout.MidPageHeightCm : 70f;
             var scale = Math.Max(0.5f, Math.Min(1f, SafetyScale));
-            var contentW = pageW * 28.3465f - 40f;   // هامش الصفحة 20 نقطة من كل ناحية
+            var contentW = pageW * 28.3465f - (mid ? 28f : 40f);   // هامش الصفحة (١٤ نقطة للشيت الكبير)
             // نفس أعمدة الشيت المطبوعة لكن بتعريف SheetLayout حتى نحسب عرض كل خانة من نصها
             var fitCols = cols.Select(c => new SheetColumn
             {
@@ -153,14 +153,14 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             var rowMinHeight = 0f;
             if (mid)
             {
-                var contentH = pageH * 28.3465f - 40f;
+                var contentH = pageH * 28.3465f - 28f;
                 // نطرح الديباجة + الترويسة (٦ صفوف) + التذييل + هامش أمان حتى تدخل ٣٠ صفاً دائماً
-                rowMinHeight = Math.Max(14f, (contentH - 340f) / SheetLayout.MidRowsPerPage * scale);
+                rowMinHeight = Math.Max(14f, (contentH - 330f) / SheetLayout.MidRowsPerPage * scale);
             }
             return QuestPDF.Fluent.Document.Create(doc => doc.Page(page =>
             {
                 page.Size(new PageSize(pageW, pageH, Unit.Centimetre));
-                page.Margin(20);
+                page.Margin(mid ? 14 : 20);
                 page.ContentFromRightToLeft();
                 page.DefaultTextStyle(t => t.FontFamily(Font).FontSize(font));
                 page.Content().Column(column =>
@@ -189,7 +189,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                         if (start > 0) column.Item().PageBreak();
                         var offset = start + 1;
                         // شيت نصف العام: حشو رأسي صغير حتى لا يتضخم الصف بالتفاف النصوص (٣٠ صفاً في الورقة)
-                        column.Item().Element(c => SheetTable(c, cols, chunk, fit != null ? fit.Font : 10.5f, mid ? 3f : 8.5f, offset, mid,
+                        column.Item().Element(c => SheetTable(c, cols, chunk, fit != null ? fit.Font : 10.5f, mid ? 2f : 8.5f, offset, mid,
                             fit != null ? fit.Widths : null, rowMinHeight));
                     }
                 });
