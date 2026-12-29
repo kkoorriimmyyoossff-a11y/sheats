@@ -136,14 +136,24 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             var mid = period == Period.MidYear;
             var cols = mid ? MidSheetColumns(school, grade, configs) : YearSheetColumns(school, grade, configs);
             var font = mid ? 13.5f : 13f;
-            // شيت نصف العام: عرض الورقة = مجموع عروض الأعمدة نفسها (سنتيمتر مثل ملف الإكسل)
-            // فلا يُضغط أي عمود ولا يُقص أي نص، و٣٠ تلميذاً في الصفحة الواحدة.
-            var perPage = mid ? MidRowsPerPage : 50;
-            var sheetWidth = mid ? cols.Sum(c => c.Width) + 2f : 120f;
-            var rowMinHeight = mid ? 46f : 0f;
+            // شيت نصف العام على ورقة ١٢٠ × ٦٠ سم: كل خانة على قد نصها بالظبط (لا فراغ قبل النص ولا بعده)،
+            // وحجم الخط يتحدد تلقائياً حتى يمتلئ عرض الورقة — و٣٠ اسماً في الصفحة الواحدة.
+            var perPage = mid ? SheetLayout.MidRowsPerPage : 50;
+            var pageW = mid ? SheetLayout.MidPageWidthCm : 120f;
+            var pageH = mid ? SheetLayout.MidPageHeightCm : 70f;
+            var scale = Math.Max(0.5f, Math.Min(1f, SafetyScale));
+            var contentW = pageW * 28.3465f - 40f;   // هامش الصفحة 20 نقطة من كل ناحية
+            var fit = mid ? SheetLayout.Fit(cols, rows, contentW * scale) : null;
+            // ارتفاع الصف يُحسب من المساحة المتبقية بعد الديباجة والترويسة والتذييل
+            var rowMinHeight = 0f;
+            if (mid)
+            {
+                var contentH = pageH * 28.3465f - 40f;
+                rowMinHeight = Math.Max(14f, (contentH - 280f) / SheetLayout.MidRowsPerPage * scale);
+            }
             return QuestPDF.Fluent.Document.Create(doc => doc.Page(page =>
             {
-                page.Size(new PageSize(Math.Max(120f, sheetWidth), 70, Unit.Centimetre));
+                page.Size(new PageSize(pageW, pageH, Unit.Centimetre));
                 page.Margin(20);
                 page.ContentFromRightToLeft();
                 page.DefaultTextStyle(t => t.FontFamily(Font).FontSize(font));
@@ -172,8 +182,9 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                         var chunk = rows.Skip(start).Take(perPage).ToList();
                         if (start > 0) column.Item().PageBreak();
                         var offset = start + 1;
-                        column.Item().Element(c => SheetTable(c, cols, chunk, font, mid ? 11f : 10.5f, offset, mid,
-                            mid, chunk.Count == perPage ? rowMinHeight : 0f));
+                        // شيت نصف العام: حشو رأسي صغير حتى لا يتضخم الصف بالتفاف النصوص (٣٠ صفاً في الورقة)
+                        column.Item().Element(c => SheetTable(c, cols, chunk, font, mid ? 3f : 8.5f, offset, mid,
+                            fit != null ? fit.Widths : null, rowMinHeight));
                     }
                 });
                 page.Footer().PaddingTop(4).Row(row =>
@@ -210,13 +221,10 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             // مهم: الحد يُضاف قبل AlignCenter — أي حد يُضاف بعد المحاذاة يُرسم حول صندوق النص المصغّر
             // فيظهر كشرطة رأسية سوداء داخل الخانة (الخط الزائد الذي كان يظهر بعد الأرقام وفي الخلايا الفاضية).
             var bordered = strong ? c.Border(1.1f).BorderRight(2.4f) : c.Border(1.1f);
-            return bordered.BorderColor(Primary).Background(bg).Padding(1.6f).AlignCenter().AlignMiddle();
+            return bordered.BorderColor(Primary).Background(bg).Padding(1.2f).AlignCenter().AlignMiddle();
         }
 
-        /// <summary>عدد تلاميذ صفحة شيت نصف العام (كما في الشيت الورقي: ٣٠ اسماً في الورقة).</summary>
-        private const int MidRowsPerPage = 30;
-
-        private static void SheetTable(IContainer container, List<SheetCol> cols, IReadOnlyList<ResultRow> rows, float font, float padY = 8.5f, int firstSeq = 1, bool keepEmptyColumns = false, bool exactWidths = false, float rowMinHeight = 0f)
+        private static void SheetTable(IContainer container, List<SheetCol> cols, IReadOnlyList<ResultRow> rows, float font, float padY = 8.5f, int firstSeq = 1, bool keepEmptyColumns = false, float[] widthsPt = null, float rowMinHeight = 0f)
         {
             // شيت نصف العام: كل الأعمدة تُطبع دائماً حتى لو كانت بياناتها فاضية — كما في ملف الإكسل الأصلي
             // (لا يُحذف عمود أبداً: السن، الرقم السرى، نتيجة التلميذ، الترتيب، نسبة الحضور... تظهر فاضية).
@@ -247,12 +255,14 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             {
                 // أوزان الأعمدة: خلايا الدرجات الضيقة تُعطى مساحة كافية لرقم من ثلاث خانات بخط واضح،
                 // والأعمدة الواسعة أصلاً (الاسم والمجاميع) لا تتضخم أكثر من اللازم على حساب الباقي
-                // exactWidths: عرض كل عمود بالسنتيمتر كما في ملف الإكسل بالضبط (لا ضغط ولا قص للنصوص)
+                // widthsPt: عرض كل خانة محسوب من نصها (شيت نصف العام) — لا فراغ زائد ولا نص مقصوص.
+                // غيره: أوزان نسبية كما كانت لشيت آخر العام حتى يأتي دوره.
                 table.ColumnsDefinition(d =>
                 {
-                    foreach (var c in shown)
+                    for (var ci = 0; ci < shown.Count; ci++)
                     {
-                        if (exactWidths) d.ConstantColumn(c.Width * 28.3465f);
+                        var c = shown[ci];
+                        if (widthsPt != null && ci < widthsPt.Length) d.ConstantColumn(widthsPt[ci]);
                         else d.RelativeColumn(c.Width < 6f ? c.Width * 2.3f : c.Width * 1.05f);
                     }
                 });
@@ -339,7 +349,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                             // المصغّر فيظهر شرطة رأسية سوداء وسط الخانة (كان يظهر بعد كل رقم وفي الخلايا الفاضية)
                             var bordered = strongCell ? sized.Border(1.1f).BorderRight(2.4f) : sized.Border(1.1f);
                             return bordered.BorderColor(Primary)
-                                .Background(shade ? Light : "#FFFFFF").PaddingTop(padY).PaddingBottom(padY).PaddingLeft(3f).PaddingRight(3f).AlignCenter().AlignMiddle();
+                                .Background(shade ? Light : "#FFFFFF").PaddingTop(padY).PaddingBottom(padY).PaddingLeft(1.2f).PaddingRight(1.2f).AlignCenter().AlignMiddle();
                         })
                         .Text(value).FontSize(font).Bold();
                     }

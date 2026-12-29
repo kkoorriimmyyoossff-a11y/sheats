@@ -133,6 +133,33 @@ namespace Kontrol.Tests
             }
         }
 
+        /// <summary>ورقة شيت نصف العام ١٢٠ × ٦٠ سم، وكل خانة على قد نصها (لا فراغ زائد ولا نص مقصوص).</summary>
+        [Fact]
+        public void MidSheetFitsOneTwentyBySixty()
+        {
+            using (var db = Demo())
+            {
+                var rows = Results.Build(db, 4, Period.MidYear);
+                var bytes = Pdf.ResultSheet(db.School, 4, Period.MidYear, rows).GeneratePdf();
+                var text = System.Text.Encoding.ASCII.GetString(bytes);
+                var match = System.Text.RegularExpressions.Regex.Match(text, @"MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]");
+                Assert.True(match.Success, "لم أجد مقاس الورقة داخل الملف");
+                var width = float.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) / 28.3465f;
+                var height = float.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture) / 28.3465f;
+                Assert.InRange(width, 119.5f, 120.5f);
+                Assert.InRange(height, 59.5f, 60.5f);
+
+                // الخانات مضبوطة على نصها: مجموع العروض = عرض الورقة، ولا عمود ياخد مساحة ضخمة
+                var cols = SheetLayout.Mid(db.School, 4, null);
+                var available = SheetLayout.MidPageWidthCm * 28.3465f - 40f;
+                var fit = SheetLayout.Fit(cols, rows, available);
+                Assert.InRange(fit.Total, available - 0.5f, available + 0.5f);
+                Assert.InRange(fit.Font, 4.6f, 15f);
+                // أوسع عمود (الاسم) لا ياخد أكتر من ٨٪ من عرض الشيت
+                Assert.True(fit.Widths.Max() < available * 0.08f, "فيه عمود واسع أكتر من اللازم");
+            }
+        }
+
         /// <summary>شيت نصف العام: ٣٠ اسماً في الصفحة بالضبط (٧٠ تلميذاً = ٣٠ + ٣٠ + ١٠ = ٣ صفحات).</summary>
         [Fact]
         public void MidSheetPrintsThirtyStudentsPerPage()

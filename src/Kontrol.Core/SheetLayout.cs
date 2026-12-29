@@ -33,6 +33,8 @@ namespace Kontrol.Core
 
         /// <summary>كل أسطر رأس العمود مجمّعة (العنوان ثم النهاية العظمى ثم الصغرى) كما تُطبع.</summary>
         public string SubText => string.Join("\n", new[] { Title, Max, Min }.Where(x => !string.IsNullOrEmpty(x)));
+
+
     }
 
     /// <summary>
@@ -42,6 +44,152 @@ namespace Kontrol.Core
     /// </summary>
     public static class SheetLayout
     {
+        /// <summary>مقاس ورقة شيت نصف العام: عرض ١٢٠ سم وارتفاع ٦٠ سم، و٣٠ اسماً في الصفحة.</summary>
+        public const float MidPageWidthCm = 120f;
+        public const float MidPageHeightCm = 60f;
+        /// <summary>عدد تلاميذ صفحة شيت نصف العام (كما في الشيت الورقي: ٣٠ اسماً في الورقة).</summary>
+        public const int MidRowsPerPage = 30;
+
+        // ─────────────────────────────────────────────────────────────────────────
+        // قياس عرض النص: عرض كل حرف (مأخوذ من خط Tajawal-Bold نفسه) حتى تُضبط الخانة
+        // على قد نصها بالظبط — لا فراغ قبل النص ولا بعده، ونوفر مساحة الشيت كلها.
+        // ─────────────────────────────────────────────────────────────────────────
+        private const string Glyphs =
+            " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ["
+            "\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\u00A0\u060C\u061B\u061F\u0621\u0622\u0623\u0624\u0625\u0626\u0627\u0628\u0629\u062A\u062B\u062C\u062D\u062E\u062F\u0630\u0631\u0632\u0633\u0634\u0635"
+            "\u0636\u0637\u0638\u0639\u063A\u0640\u0641\u0642\u0643\u0644\u0645\u0646\u0647\u0648\u0649\u064A\u064B\u064C\u064D\u064E\u064F\u0650\u0651\u0652\u0653\u0654\u0655\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669\u066A\u066D\u066E\u0670\u067E\u06A4\u2011\u2012\u2013\u2014\u2015\u2018\u2019\u201C\u201D\u2026\u2030\u20AC\uFB57\uFB58\uFB59";
+
+        private static readonly byte[] Advances =
+        {
+            48, 56, 71, 95, 113, 156, 119, 46, 62, 62, 60, 100, 35, 60, 66, 61, 113, 74, 93, 101, 113, 99, 104, 84, 106, 104, 58, 40, 99, 103, 99, 79, 139, 117, 111, 114, 126, 101, 99, 115,
+            138, 58, 54, 119, 93, 167, 144, 131, 108, 131, 105, 107, 108, 130, 114, 160, 122, 115, 97, 69, 74, 70, 90, 81, 45, 100, 112, 95, 112, 105, 77, 110, 110, 50, 53, 99, 52, 177, 110, 106,
+            110, 110, 83, 86, 79, 108, 98, 143, 96, 100, 85, 79, 55, 79, 102, 48, 60, 61, 91, 108, 61, 61, 104, 61, 151, 61, 180, 108, 180, 180, 126, 130, 130, 95, 95, 72, 72, 274, 274, 270,
+            270, 181, 181, 116, 116, 23, 196, 156, 179, 145, 125, 140, 108, 104, 151, 151, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 68, 53, 83, 123, 88, 92, 83, 108, 108, 91, 156, 73, 180,
+            0, 180, 196, 53, 117, 79, 130, 154, 64, 64, 107, 108, 107, 222, 125, 188, 69, 77,
+        };
+
+        /// <summary>عرض حرف واحد بالوحدة em (نسبة من حجم الخط).</summary>
+        private static float Advance(char ch)
+        {
+            var i = Glyphs.IndexOf(ch);
+            if (i >= 0) return Advances[i] / 200f;
+            if (ch >= '\u0621' && ch <= '\u064a') return 0.62f;
+            if (ch >= '0' && ch <= '9') return 0.50f;
+            return 0.45f;
+        }
+
+        /// <summary>
+        /// عرض النص بالوحدة em (1 = عرض حجم الخط). الحروف العربية المتصلة أضيق من المنفصلة
+        /// (متوسط مقيس على الخط نفسه 0.79) فنستخدم 0.88 هامش أمان حتى لا يُقص أي نص.
+        /// </summary>
+        public static float EmWidth(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return 0f;
+            var total = 0f;
+            foreach (var ch in text)
+            {
+                var a = Advance(ch);
+                if (ch >= '\u0621' && ch <= '\u064a') a *= 0.88f;
+                total += a;
+            }
+            return total;
+        }
+
+        /// <summary>أطول كلمة في النص (العناوين والنصوص الطويلة تلتف عند المسافات).</summary>
+        private static float LongestWordEm(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return 0f;
+            var best = 0f;
+            foreach (var word in text.Split(' '))
+                best = Math.Max(best, EmWidth(word));
+            return best;
+        }
+
+        /// <summary>أعمدة أرقام/قصيرة لا تلتف: عرضها = عرض أطول قيمة كاملة.</summary>
+        private static bool SingleLine(string key) =>
+            key == "seq" || key == "seat" || key == "class" || key == "birth" || key == "secret" || key == "rank"
+            || key == "ageDay" || key == "ageMonth" || key == "ageYear"
+            || key.EndsWith("_file") || key.EndsWith("_exam") || key.EndsWith("_total");
+
+        /// <summary>
+        /// أقل عرض لازم لكل عمود بالوحدة em: أطول كلمة في العنوان، وأطول قيمة (الأرقام كاملة،
+        /// والنصوص على سطرين بحد أقصى مع تلتف عند المسافات).
+        /// </summary>
+        public static float[] ContentEm(IReadOnlyList<SheetColumn> cols, IReadOnlyList<ResultRow> rows)
+        {
+            var em = new float[cols.Count];
+            for (var i = 0; i < cols.Count; i++)
+            {
+                var c = cols[i];
+                var need = Math.Max(LongestWordEm(c.Title), Math.Max(LongestWordEm(c.Max), LongestWordEm(c.Min)));
+                var single = SingleLine(c.Key);
+                for (var ri = 0; ri < rows.Count; ri++)
+                {
+                    var value = c.Value != null ? c.Value(rows[ri], ri + 1) : "";
+                    var full = EmWidth(value);
+                    need = Math.Max(need, single ? full : Math.Max(LongestWordEm(value), full / 2f));
+                }
+                // عمود الاسم: على سطرين، وبحد أدنى معقول لو الأسماء كلها فاضية
+                if (c.Key == "name") need = Math.Max(need, 5.4f);
+                em[i] = Math.Max(need, 1.3f);
+            }
+            // اسم المادة يقع فوق أعمدة مادته: لازم يدخل في مجموع عرضها
+            for (var i = 0; i < cols.Count;)
+            {
+                var subject = cols[i].Subject;
+                var run = 1;
+                while (i + run < cols.Count && cols[i + run].Subject == subject) run++;
+                if (subject != "")
+                {
+                    var need = LongestWordEm(subject);
+                    var have = 0f;
+                    for (var k = 0; k < run; k++) have += em[i + k];
+                    var extra = need - have;
+                    if (extra > 0)
+                        for (var k = 0; k < run; k++) em[i + k] += extra / run;
+                }
+                i += run;
+            }
+            return em;
+        }
+
+        /// <summary>حجم الخط وعروض الأعمدة بعد ضبطها على قد النص داخل عرض الورقة المتاح.</summary>
+        public sealed class SheetFit
+        {
+            public float Font;
+            public float[] Em;
+            public float[] Widths;
+            public float Total;
+        }
+
+        /// <summary>
+        /// يضبط الشيت كله على عرض الورقة: كل خانة على قد نصها، وحجم الخط يكبر أو يصغر
+        /// حتى يمتلئ العرض المتاح بالظبط (نفس العرض للشاشة والمطبوع).
+        /// </summary>
+        public static SheetFit Fit(IReadOnlyList<SheetColumn> cols, IReadOnlyList<ResultRow> rows,
+                                   float availablePt, float maxFont = 15f, float minFont = 4.6f)
+        {
+            const float pad = 4f;      // حشو الخانة + الحدود
+            const float safety = 1.06f; // هامش أمان صغير حتى لا يُقص أي نص
+            var em = ContentEm(cols, rows);
+            var sum = 0f;
+            foreach (var e in em) sum += e;
+            var font = (availablePt - pad * cols.Count) / Math.Max(sum * safety, 1f);
+            font = Math.Max(minFont, Math.Min(maxFont, font));
+            var widths = new float[em.Length];
+            var total = 0f;
+            for (var i = 0; i < em.Length; i++)
+            {
+                widths[i] = Math.Max(8f, em[i] * font * safety + pad);
+                total += widths[i];
+            }
+            if (total > 0.5f)
+                for (var i = 0; i < widths.Length; i++) widths[i] *= availablePt / total;
+            var final = 0f;
+            foreach (var w in widths) final += w;
+            return new SheetFit { Font = font, Em = em, Widths = widths, Total = final };
+        }
+
         public const string BandCounted = "مواد مضافة للمجموع";
         public const string BandOther = "مواد و أنشطة غير مضافة للمجموع";
 
