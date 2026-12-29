@@ -272,7 +272,7 @@ namespace Kontrol.App
             var numbers = 0;
             var absent = 0;
             var running = 0m;
-            foreach (var (key, _) in Components.Coursework)
+            foreach (var (key, _, _) in Components.Coursework)
             {
                 if (!row.Table.Columns.Contains(key)) continue;
                 if (!Mark.TryParseEntry(Convert.ToString(row[key]), Components.Max(subject, term, key), out var mark, out _)) return "";
