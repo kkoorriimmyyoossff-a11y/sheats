@@ -214,8 +214,10 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
         private static void PageBadge(IContainer container) =>
             container.Width(34).Height(34).Layers(layers =>
             {
-                layers.Layer().Svg("<svg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'>"
-                    + "<circle cx='17' cy='17' r='16' fill='none' stroke='" + Primary + "' stroke-width='1.8'/></svg>");
+                // نص الـSVG نفسه (لا مسار ملف) حتى تُرسم الدائرة دائماً بلا اعتماد على ملفات خارجية
+                layers.Layer().Svg(SvgImage.FromText(
+                    "<svg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'>"
+                    + "<circle cx='17' cy='17' r='16' fill='none' stroke='" + Primary + "' stroke-width='1.8'/></svg>"));
                 layers.PrimaryLayer().AlignCenter().AlignMiddle().Text(t =>
                 {
                     t.DefaultTextStyle(s => s.FontSize(14).Bold().FontColor(Primary));
