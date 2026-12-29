@@ -212,6 +212,9 @@ namespace Kontrol.Core
             return new SheetFit { Font = font, Em = em, Widths = widths, Total = final };
         }
 
+        /// <summary>أقصى حجم خط في شيت نصف العام: يضمن أن ٣٠ صفاً (سطران لكل خانة) تدخل الورقة ١٢٠×٦٠ سم.</summary>
+        public const float MidMaxFont = 14.2f;
+
         public const string BandCounted = "مواد مضافة للمجموع";
         public const string BandOther = "مواد و أنشطة غير مضافة للمجموع";
 

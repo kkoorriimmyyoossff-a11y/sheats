@@ -148,7 +148,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             {
                 Key = c.Key, Title = c.Title, Max = c.Max, Min = c.Min, Subject = c.Group, Band = c.Band, Value = c.Value
             }).ToList();
-            var fit = mid ? SheetLayout.Fit(fitCols, rows, contentW * scale) : null;
+            var fit = mid ? SheetLayout.Fit(fitCols, rows, contentW * scale, SheetLayout.MidMaxFont) : null;
             // ارتفاع الصف يُحسب من المساحة المتبقية بعد الديباجة والترويسة والتذييل
             var rowMinHeight = 0f;
             if (mid)
