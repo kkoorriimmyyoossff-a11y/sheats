@@ -148,6 +148,26 @@ namespace Kontrol.Tests
             Assert.Equal(500m, Grades.TotalMax(6));
         }
 
+        /// <summary>
+        /// حالة كانت تُسقط البرنامج: لجنة كاملة (30 درجاً) بأسماء طويلة. لازم تُطبع بلا أي استثناء.
+        /// </summary>
+        [Fact]
+        public void CallListBuildsForFullCommitteeWithLongNames()
+        {
+            using (var db = Db(out var school))
+            {
+                var longName = "عبد الرحمن محمد عبد الرحمن السيد الطويل";
+                foreach (var grade in new[] { 3, 4 })
+                {
+                    for (var i = 0; i < 30; i++)
+                        db.Save(new Student { Grade = grade, Name = $"{longName} {i}", SeatNumber = grade * 1000 + 1 + i, Committee = 1, Desk = i + 1 });
+                }
+                var byGrade = Enumerable.Range(1, 6).ToDictionary(g => g, g => db.Students(g));
+                var bytes = Pdf.CommitteeCallLists(school, byGrade).GeneratePdf();
+                Assert.True(bytes.Length > 1000);
+            }
+        }
+
         [Fact]
         public void SecondRoundSheetBuildsWithAllSubjects()
         {

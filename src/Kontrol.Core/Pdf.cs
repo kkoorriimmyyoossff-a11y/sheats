@@ -1020,7 +1020,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             var headRows = headFont * 2.4f + headFont * 2.0f + 6f;
             var available = Math.Max(60f, budget - headRows);
 
-            var rowHeight = Math.Max(10f, Math.Min(88f, available / count));
+            var rowHeight = Math.Max(10f, Math.Min(96f, available / count));
             // ارتفاع السطر = 1.35 × حجم الخط تقريباً؛ نترك هامشاً إضافياً حتى لا يتجاوز النص الخلية
             var font = Math.Max(4.6f, Math.Min(17f, rowHeight / 1.55f));
             // أطول اسم لازم يفضل في سطر واحد داخل عمود الاسم (تقدير متحفظ لعرض الحروف العربية)
