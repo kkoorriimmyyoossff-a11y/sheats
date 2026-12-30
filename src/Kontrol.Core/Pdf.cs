@@ -2371,9 +2371,10 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
         // 27) أغلفة وملصقات الكنترول: ثلاثة أغلفة عامة + ملصق لجنة وملصق تفصيلي لكل صف كما في ملفات الصفوف الستة
         /// <summary>
         /// 27) أغلفة الكنترول — ملصقات A4 بالعرض، أسود سميك وواضح:
-        /// (١) ملصق باب اللجنة: صفحة كاملة لكل لجنة، رقم اللجنة كبير جدًا وتحته صفوف اللجنة ومدى أرقام الجلوس لكل صف.
-        /// (٢) ملصقات الدوسيهات: ملصقان في الصفحة، كل ملصق نصف الصفحة، بنفس البيانات مختصرة.
-        /// كل البيانات من توزيع اللجان والجلوس المحفوظ، ولكل صف مداه المستقل داخل اللجنة.
+        /// (١) ملصق باب اللجنة: صفحة كاملة لكل لجنة، برقمها الكبير وتحته **كل الصفوف** التي لها تلاميذ في
+        ///     هذه اللجنة، ولكل صف مدى أرقام جلوسه المستقل.
+        /// (٢) ملصقات الدوسيهات: ملصقان جنب بعض في الصفحة العرضية، بينهما خط قص، بنفس البيانات.
+        /// كل البيانات من توزيع اللجان والجلوس المحفوظ.
         /// </summary>
         private static IDocument RegControlCovers(RegData d) =>
             RegisterDocument(d.School, column =>
@@ -2394,42 +2395,46 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 for (var i = 0; i < entries.Count; i++)
                 {
                     if (i > 0) column.Item().PageBreak();
-                    var (committee, ranges) = entries[i];
+                    var entry = entries[i];
                     column.Item().Border(4).BorderColor(Colors.Black).Padding(16).Height(460).AlignMiddle().Column(c =>
                     {
                         c.Item().AlignCenter().Text("لجنة رقم").FontSize(26).Bold().FontColor(Colors.Black);
-                        c.Item().AlignCenter().Text(committee.ToString()).FontSize(120).Bold().FontColor(Colors.Black);
-                        c.Item().PaddingTop(6);
-                        foreach (var (grade, from, to) in ranges)
-                            c.Item().AlignCenter().PaddingTop(4).Text(RangeText(grade, from, to))
-                                .FontSize(24).Bold().FontColor(Colors.Black);
+                        c.Item().AlignCenter().Text(entry.Committee.ToString()).FontSize(96).Bold().FontColor(Colors.Black);
+                        c.Item().PaddingTop(4);
+                        foreach (var (grade, from, to) in entry.Ranges)
+                            c.Item().AlignCenter().PaddingTop(3).Text(RangeText(grade, from, to))
+                                .FontSize(20).Bold().FontColor(Colors.Black);
                     });
                 }
 
-                // (٢) ملصقات الدوسيهات — ملصقان في الصفحة
-                for (var i = 0; i < entries.Count; i++)
+                // (٢) ملصقات الدوسيهات — ملصقان جنب بعض (يمين وشمال) وخط قص بينهما
+                for (var i = 0; i < entries.Count; i += 2)
                 {
-                    if (i % 2 == 0)
+                    if (i > 0) column.Item().PageBreak();
+                    var right = entries[i];
+                    var hasLeft = i + 1 < entries.Count;
+                    var left = hasLeft ? entries[i + 1] : (Committee: 0, Ranges: new List<(int, int, int)>());
+                    column.Item().Row(row =>
                     {
-                        if (i > 0) column.Item().PageBreak();
-                    }
-                    else
-                    {
+                        row.RelativeItem().Element(c => DossierLabel(c, right));
                         // خط القص بين الملصقين
-                        column.Item().PaddingVertical(5).Height(1.5f).Background(Colors.Grey.Medium);
-                    }
-
-                    var (committee, ranges) = entries[i];
-                    column.Item().Border(3).BorderColor(Colors.Black).Padding(12).Height(232).Column(c =>
-                    {
-                        c.Item().AlignCenter().Text($"لجنة رقم ( {committee} )").FontSize(22).Bold().FontColor(Colors.Black);
-                        c.Item().PaddingTop(6);
-                        foreach (var (grade, from, to) in ranges)
-                            c.Item().AlignCenter().PaddingTop(3).Text(RangeText(grade, from, to))
-                                .FontSize(15).Bold().FontColor(Colors.Black);
+                        row.ConstantItem(18).BorderLeft(1).BorderColor(Colors.Grey.Medium);
+                        if (hasLeft) row.RelativeItem().Element(c => DossierLabel(c, left));
+                        else row.RelativeItem();
                     });
                 }
             }, landscape: true);
+
+        /// <summary>ملصق دوسيه واحد: رقم اللجنة وكل صفوفها بمدى أرقام الجلوس.</summary>
+        private static void DossierLabel(IContainer container, (int Committee, List<(int Grade, int From, int To)> Ranges) entry) =>
+            container.Border(3).BorderColor(Colors.Black).Padding(12).Height(470).Column(c =>
+            {
+                c.Item().AlignCenter().Text($"لجنة رقم ( {entry.Committee} )").FontSize(22).Bold().FontColor(Colors.Black);
+                c.Item().PaddingTop(10);
+                foreach (var (grade, from, to) in entry.Ranges)
+                    c.Item().AlignCenter().PaddingTop(4).Text(RangeText(grade, from, to))
+                        .FontSize(15).Bold().FontColor(Colors.Black);
+            });
 
         /// <summary>سطر مدى أرقام الجلوس لصف داخل لجنة: «الصف الثالث الإبتدائي : من 3001 إلى 3030».</summary>
         private static string RangeText(int grade, int from, int to) =>
@@ -2437,29 +2442,22 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 ? $"{Grades.Name(grade)} : من {from} إلى {to}"
                 : $"{Grades.Name(grade)} : من ........... إلى ...........";
 
-        /// <summary>لجان كل زوج صفوف بالبيانات المحفوظة: رقم اللجنة + مدى أرقام الجلوس لكل صف فيها.</summary>
+        /// <summary>لجان المدرسة المحفوظة: رقم اللجنة + الصفوف التي لها تلاميذ فيها + مدى أرقام الجلوس لكل صف.</summary>
         private static List<(int Committee, List<(int Grade, int From, int To)> Ranges)> CommitteeCovers(RegData d)
         {
             var result = new List<(int, List<(int, int, int)>)>();
             if (d.Students == null) return result;
-            foreach (var pair in GradePairs())
+            foreach (var group in d.Students.Where(s => s.Committee > 0).GroupBy(s => s.Committee).OrderBy(g => g.Key))
             {
-                var byGrade = pair.ToDictionary(g => g, g => d.Students.Where(s => s.Grade == g && s.Committee > 0).ToList());
-                if (byGrade.Values.All(list => list.Count == 0)) continue;
-                var committees = byGrade.Values.SelectMany(list => list.Select(s => s.Committee))
-                    .Distinct().OrderBy(c => c);
-                foreach (var committee in committees)
+                var ranges = new List<(int, int, int)>();
+                for (var grade = 1; grade <= 6; grade++)
                 {
-                    var ranges = new List<(int, int, int)>();
-                    foreach (var grade in pair)
-                    {
-                        var members = byGrade[grade].Where(s => s.Committee == committee).ToList();
-                        if (members.Count == 0) continue;
-                        var seats = members.Where(s => s.SeatNumber > 0).Select(s => s.SeatNumber).ToList();
-                        ranges.Add((grade, seats.Count > 0 ? seats.Min() : 0, seats.Count > 0 ? seats.Max() : 0));
-                    }
-                    if (ranges.Count > 0) result.Add((committee, ranges));
+                    var members = group.Where(s => s.Grade == grade).ToList();
+                    if (members.Count == 0) continue;
+                    var seats = members.Where(s => s.SeatNumber > 0).Select(s => s.SeatNumber).ToList();
+                    ranges.Add((grade, seats.Count > 0 ? seats.Min() : 0, seats.Count > 0 ? seats.Max() : 0));
                 }
+                if (ranges.Count > 0) result.Add((group.Key, ranges));
             }
             return result;
         }

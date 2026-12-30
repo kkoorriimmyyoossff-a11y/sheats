@@ -886,7 +886,7 @@ namespace Kontrol.App
         private static double SheetSubWidth(string sub)
         {
             if (sub == "م") return 46;
-            if (sub == "الاسم") return 235;
+            if (sub == "الاسم") return 320;   // مساحة كافية حتى لا يلتف اسم التلميذ لسطرين
             if (sub == "رقم الجلوس") return 96;
             if (sub.Contains("الإجراء")) return 154;
             if (sub.Contains("التقدير")) return 100;
@@ -1188,9 +1188,9 @@ namespace Kontrol.App
                     ElementStyle = Ui.CellText(c.ColumnName == "name" || c.ColumnName == "notes" || c.ColumnName == "action"),
                     Width = fixedWidth > 0 ? new DataGridLength(fixedWidth)
                         : c.ColumnName == "seq" ? new DataGridLength(40)
-                        : c.ColumnName == "name" && !table.Columns.Contains("committee") ? new DataGridLength(230)
+                        : c.ColumnName == "name" && !table.Columns.Contains("committee") ? new DataGridLength(320)
                         : c.ColumnName == "action" || c.ColumnName == "name" ? new DataGridLength(1, DataGridLengthUnitType.Star) : DataGridLength.Auto,
-                    MinWidth = fixedWidth > 0 ? fixedWidth * 0.9 : c.ColumnName == "seq" ? 30 : 76
+                    MinWidth = fixedWidth > 0 ? fixedWidth * 0.9 : c.ColumnName == "seq" ? 30 : c.ColumnName == "name" ? 200 : 76
                 };
                 if (c.ColumnName == "outcome")
                 {
