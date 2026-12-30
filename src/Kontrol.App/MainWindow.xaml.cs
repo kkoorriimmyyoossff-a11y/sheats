@@ -76,15 +76,7 @@ namespace Kontrol.App
             WireEvents();
             _toastTimer.Tick += (s, e) => { _toastTimer.Stop(); Toast.Visibility = Visibility.Collapsed; };
             // ظهور ناعم للبرنامج بعد تسجيل الدخول
-            Loaded += (s, e) =>
-            {
-                var fade = new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(380))
-                {
-                    EasingFunction = new System.Windows.Media.Animation.CubicEase
-                    { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut }
-                };
-                BeginAnimation(OpacityProperty, fade);
-            };
+            Loaded += (s, e) => Motion.Fade(this, 0, 1, 260);
             Tabs.SelectedIndex = 0;
             Nav.SelectedIndex = 0;
             RefreshTab();

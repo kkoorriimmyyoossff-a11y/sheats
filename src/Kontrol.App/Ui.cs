@@ -136,14 +136,72 @@ namespace Kontrol.App
         }
     }
 
+    /// <summary>
+    /// حركات الواجهة: منحنى تباطؤ طبيعي واحد مستخدم في كل البرنامج (شبيه cubic-bezier(0.16, 1, 0.3, 1))،
+    /// واحترام إعداد «تقليل الحركة» في ويندوز: نقلّل الحركة المكانية ونبقي الشفافية وتغيّر الحالة.
+    /// </summary>
+    public static class Motion
+    {
+        /// <summary>هل يطلب النظام تقليل الحركة؟</summary>
+        public static bool Reduced => !SystemParameters.ClientAreaAnimation || !SystemParameters.MenuAnimation;
+
+        /// <summary>المنحنى المعتمد: تباطؤ قوي في النهاية بلا ارتداد.</summary>
+        public static System.Windows.Media.Animation.IEasingFunction Ease() =>
+            new SmoothEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+
+        /// <summary>ظهور/تلاشي بالشفافية فقط (يعمل أيضاً مع تقليل الحركة).</summary>
+        public static void Fade(UIElement el, double from, double to, int ms, int delay = 0)
+        {
+            el.BeginAnimation(UIElement.OpacityProperty, Reduced || ms <= 0
+                ? null
+                : new System.Windows.Media.Animation.DoubleAnimation(from, to, TimeSpan.FromMilliseconds(ms))
+                {
+                    BeginTime = TimeSpan.FromMilliseconds(delay), EasingFunction = Ease()
+                });
+            if (Reduced || ms <= 0) el.Opacity = to;
+        }
+
+        /// <summary>إزاحة رأسية ناعمة (تُلغى عند تقليل الحركة).</summary>
+        public static void Rise(UIElement el, double from, double to, int ms, int delay = 0)
+        {
+            if (!(el.RenderTransform is TranslateTransform tr)) return;
+            if (Reduced || ms <= 0) { tr.Y = to; return; }
+            tr.BeginAnimation(TranslateTransform.YProperty,
+                new System.Windows.Media.Animation.DoubleAnimation(from, to, TimeSpan.FromMilliseconds(ms))
+                {
+                    BeginTime = TimeSpan.FromMilliseconds(delay), EasingFunction = Ease()
+                });
+        }
+
+        /// <summary>تكبير/تصغير ناعم حول المركز (يُلغى عند تقليل الحركة).</summary>
+        public static void Scale(UIElement el, double from, double to, int ms, int delay = 0)
+        {
+            if (!(el.RenderTransform is ScaleTransform sc)) return;
+            if (Reduced || ms <= 0) { sc.ScaleX = to; sc.ScaleY = to; return; }
+            var d = TimeSpan.FromMilliseconds(ms);
+            var begin = TimeSpan.FromMilliseconds(delay);
+            sc.BeginAnimation(ScaleTransform.ScaleXProperty,
+                new System.Windows.Media.Animation.DoubleAnimation(from, to, d) { BeginTime = begin, EasingFunction = Ease() });
+            sc.BeginAnimation(ScaleTransform.ScaleYProperty,
+                new System.Windows.Media.Animation.DoubleAnimation(from, to, d) { BeginTime = begin, EasingFunction = Ease() });
+        }
+    }
+
+    /// <summary>منحنى التباطؤ المعتمد (0.16, 1, 0.3, 1) — نهاية هادئة بلا ارتداد.</summary>
+    public sealed class SmoothEase : System.Windows.Media.Animation.EasingFunctionBase
+    {
+        protected override double EaseInCore(double t) => Math.Pow(t, 3.2);
+        protected override Freezable CreateInstanceCore() => new SmoothEase();
+    }
+
     public sealed class LoginWindow : Window
     {
         private readonly Border _card;
-        private readonly StackPanel _panel;
         private readonly Button _enter;
         private readonly PasswordBox _password = new PasswordBox();
         private readonly PasswordBox _confirm = new PasswordBox();
         private readonly Border _busy;
+        private readonly Border _busyBar;
         private bool _busyNow;
 
         public LoginWindow(Database db)
@@ -156,163 +214,144 @@ namespace Kontrol.App
             SizeToContent = SizeToContent.Height;
             ResizeMode = ResizeMode.NoResize;
 
-            _panel = new StackPanel { Margin = new Thickness(30, 26, 30, 20) };
+            var panel = new StackPanel { Margin = new Thickness(30, 26, 30, 22) };
 
-            // اللوجو + اسم البرنامج
+            // العلامة: تظهر كوحدة واحدة مع اسم البرنامج (اللحظة المؤلَّفة الوحيدة في الشاشة)
+            var mark = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
             var logo = new Image
             {
-                Source = Ui.Logo(), Width = 104, Height = 104, Stretch = Stretch.Uniform,
-                HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 8),
-                RenderTransformOrigin = new Point(0.5, 0.5),
-                RenderTransform = new ScaleTransform(0.75, 0.75), Opacity = 0
+                Source = Ui.Logo(), Width = 108, Height = 108, Stretch = Stretch.Uniform,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new ScaleTransform(0.94, 0.94)
             };
-            _panel.Children.Add(logo);
             var brand = Ui.Text(Branding.AppName, 34, true);
             brand.HorizontalAlignment = HorizontalAlignment.Center;
             brand.TextAlignment = TextAlignment.Center;
             brand.Foreground = Ui.Res("Primary", "#0F4C5C");
+            mark.Children.Add(logo);
+            mark.Children.Add(brand);
+            mark.Opacity = 0;
+            logo.Opacity = 0;
             brand.Opacity = 0;
-            _panel.Children.Add(brand);
+            panel.Children.Add(mark);
+
             var sub = Ui.Text(Branding.AppArabic, 14);
+            sub.Opacity = 0;
             sub.HorizontalAlignment = HorizontalAlignment.Center;
             sub.TextAlignment = TextAlignment.Center;
-            sub.Opacity = 0;
-            _panel.Children.Add(sub);
-            _panel.Children.Add(new Border
-            {
-                Height = 1, Margin = new Thickness(6, 14, 6, 12), Background = Ui.Res("PrimarySoft", "#DCEAEE"), Opacity = 0
-            });
+            panel.Children.Add(sub);
 
-            _panel.Children.Add(Ui.Text(firstRun ? "أول تشغيل: اختر كلمة سر (4 حروف على الأقل). احفظها جيداً." : "أدخل كلمة السر"));
+            // النموذج يُظهر بعد العلامة بإيقاع واحد (لا تلاشي متكرر لكل عنصر)
+            var form = new StackPanel { Margin = new Thickness(0, 12, 0, 0), Opacity = 0 };
+            form.Children.Add(new Border
+            {
+                Height = 1, Margin = new Thickness(6, 0, 6, 12), Background = Ui.Res("PrimarySoft", "#DCEAEE")
+            });
+            form.Children.Add(Ui.Text(firstRun ? "أول تشغيل: اختر كلمة سر (4 حروف على الأقل). احفظها جيداً." : "أدخل كلمة السر"));
             _password.FontSize = 18;
-            _panel.Children.Add(_password);
+            form.Children.Add(_password);
             if (firstRun)
             {
-                _panel.Children.Add(Ui.Text("أعد كتابة كلمة السر"));
+                form.Children.Add(Ui.Text("أعد كتابة كلمة السر"));
                 _confirm.FontSize = 18;
-                _panel.Children.Add(_confirm);
+                form.Children.Add(_confirm);
             }
 
-            // شريط تقدّم يظهر أثناء الدخول
+            // شريط تقدّم: حركة بالتحويل (لا بالعرض) حتى لا تتحرك بقية العناصر
+            _busyBar = new Border
+            {
+                Background = Ui.Res("Primary", "#0F4C5C"), CornerRadius = new CornerRadius(2), Width = 360,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+                RenderTransformOrigin = new Point(0, 0.5), RenderTransform = new ScaleTransform(0, 1)
+            };
             _busy = new Border
             {
-                Visibility = Visibility.Collapsed, Opacity = 0, Height = 4, CornerRadius = new CornerRadius(2),
-                Margin = new Thickness(2, 10, 2, 2), Background = Ui.Res("PrimarySoft", "#DCEAEE"),
-                Child = new Border { Background = Ui.Res("Primary", "#0F4C5C"), Width = 120, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(2) }
+                Visibility = Visibility.Collapsed, Height = 4, CornerRadius = new CornerRadius(2),
+                Margin = new Thickness(2, 12, 2, 2), Background = Ui.Res("PrimarySoft", "#DCEAEE"),
+                Child = _busyBar
             };
-            _panel.Children.Add(_busy);
+            form.Children.Add(_busy);
 
             _enter = Ui.Button("تسجيل الدخول", () => Submit(db, firstRun), "PrimaryButton");
             _enter.IsDefault = true;
             _enter.FontSize = 17;
             _enter.Height = 46;
-            _panel.Children.Add(_enter);
+            _enter.RenderTransformOrigin = new Point(0.5, 0.5);
+            form.Children.Add(_enter);
+            panel.Children.Add(form);
+
             var credit = Ui.Text(Branding.Credit, 11);
             credit.HorizontalAlignment = HorizontalAlignment.Center;
             credit.TextAlignment = TextAlignment.Center;
             credit.Opacity = 0;
-            _panel.Children.Add(credit);
+            panel.Children.Add(credit);
 
             _card = new Border
             {
                 Style = (Style)Application.Current.FindResource("Card"), Margin = new Thickness(18),
-                Padding = new Thickness(0), Child = _panel, Opacity = 0,
-                RenderTransformOrigin = new Point(0.5, 0.5),
-                RenderTransform = new TranslateTransform(0, 22)
+                Padding = new Thickness(0), Child = panel, Opacity = 0,
+                RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new TranslateTransform(0, 14)
             };
             Content = _card;
 
-            // حركة دخول ناعمة: البطاقة تنزلق وتظهر، واللوجو ينبض، ثم بقية العناصر
+            // الظهور: البطاقة تستقر، ثم العلامة تكبر قليلاً، ثم النموذج — تسلسل واحد قصير
             Loaded += (s, e) =>
             {
-                Animate(_card, Window.OpacityProperty, null, 0, 1, 420, 0);
-                Slide(_card, 22, 0, 480, 0);
-                Pop(logo, 0.75, 1, 700, 60);
-                Animate(logo, UIElement.OpacityProperty, null, 0, 1, 380, 60);
-                FadeIn(brand, 140);
-                FadeIn(sub, 220);
-                FadeIn(credit, 320);
+                Motion.Fade(_card, 0, 1, 360);
+                Motion.Rise(_card, 14, 0, 420);
+                Motion.Fade(logo, 0, 1, 420);
+                Motion.Scale(logo, 0.94, 1, 620);
+                Motion.Fade(brand, 0, 1, 360, 90);
+                Motion.Fade(sub, 0, 1, 320, 140);
+                Motion.Fade(form, 0, 1, 300, 190);
+                Motion.Fade(credit, 0, 1, 300, 240);
                 _password.Focus();
             };
         }
 
-        private static void Animate(UIElement el, System.Windows.DependencyProperty prop, System.Windows.Media.Animation.IEasingFunction ease,
-            double from, double to, int ms, int delay)
-        {
-            var anim = new System.Windows.Media.Animation.DoubleAnimation(from, to, TimeSpan.FromMilliseconds(ms))
-            {
-                BeginTime = TimeSpan.FromMilliseconds(delay),
-                EasingFunction = ease ?? new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut }
-            };
-            el.BeginAnimation(prop, anim);
-        }
-
-        private static void Slide(UIElement el, double from, double to, int ms, int delay)
-        {
-            if (!(el.RenderTransform is TranslateTransform tr))
-            {
-                tr = new TranslateTransform();
-                el.RenderTransform = tr;
-            }
-            tr.BeginAnimation(TranslateTransform.YProperty, new System.Windows.Media.Animation.DoubleAnimation(from, to, TimeSpan.FromMilliseconds(ms))
-            {
-                BeginTime = TimeSpan.FromMilliseconds(delay),
-                EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut }
-            });
-        }
-
-        private static void Pop(UIElement el, double from, double to, int ms, int delay)
-        {
-            if (!(el.RenderTransform is ScaleTransform sc))
-            {
-                sc = new ScaleTransform(from, from);
-                el.RenderTransform = sc;
-            }
-            var ease = new System.Windows.Media.Animation.BackEase
-            {
-                Amplitude = 0.35, EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut
-            };
-            var duration = TimeSpan.FromMilliseconds(ms);
-            var begin = TimeSpan.FromMilliseconds(delay);
-            sc.BeginAnimation(ScaleTransform.ScaleXProperty, new System.Windows.Media.Animation.DoubleAnimation(from, to, duration) { BeginTime = begin, EasingFunction = ease });
-            sc.BeginAnimation(ScaleTransform.ScaleYProperty, new System.Windows.Media.Animation.DoubleAnimation(from, to, duration) { BeginTime = begin, EasingFunction = ease });
-        }
-
-        private static void FadeIn(UIElement el, int delay) =>
-            Animate(el, UIElement.OpacityProperty, null, 0, 1, 420, delay);
-
-        /// <summary>اهتزاز خفيف عند كلمة السر الخطأ.</summary>
+        /// <summary>اهتزازة خفيفة عند كلمة السر الخطأ (تُلغى مع تقليل الحركة).</summary>
         private void Shake()
         {
+            if (Motion.Reduced) return;
             var tr = _card.RenderTransform as TranslateTransform ?? new TranslateTransform();
             _card.RenderTransform = tr;
-            var shake = new System.Windows.Media.Animation.DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(380) };
-            foreach (var (value, ms) in new[] { (-9.0, 0), (9.0, 70), (-6.0, 140), (6.0, 210), (-3.0, 280), (0.0, 350) })
+            var shake = new System.Windows.Media.Animation.DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(300) };
+            var ease = Motion.Ease();
+            foreach (var (value, ms) in new[] { (-7.0, 0), (7.0, 70), (-4.0, 140), (4.0, 210), (0.0, 290) })
                 shake.KeyFrames.Add(new System.Windows.Media.Animation.EasingDoubleKeyFrame(value,
-                    System.Windows.Media.Animation.KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(ms))));
+                    System.Windows.Media.Animation.KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(ms))) { EasingFunction = ease });
             tr.BeginAnimation(TranslateTransform.XProperty, shake);
         }
 
-        /// <summary>خروج ناعم من الشاشة بعد نجاح الدخول.</summary>
+        /// <summary>ضغطة الزر: تأكيد فوري صغير، ثم شريط تقدّم، ثم خروج أسرع من الدخول.</summary>
         private async System.Threading.Tasks.Task LeaveAsync()
         {
+            var press = new ScaleTransform(1, 1);
+            _enter.RenderTransform = press;
+            Motion.Scale(_enter, 1, 0.97, 110);
+            Motion.Scale(_enter, 0.97, 1, 160, 120);
+
             _busy.Visibility = Visibility.Visible;
-            Animate(_busy, UIElement.OpacityProperty, null, 0, 1, 220, 0);
-            var bar = (Border)_busy.Child;
-            bar.BeginAnimation(WidthProperty, new System.Windows.Media.Animation.DoubleAnimation(120, 372, TimeSpan.FromMilliseconds(560))
+            Motion.Fade(_busy, 0, 1, 150);
+            var bar = (ScaleTransform)_busyBar.RenderTransform;
+            if (Motion.Reduced)
             {
-                EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseInOut }
-            });
-            await System.Threading.Tasks.Task.Delay(600);
+                bar.ScaleX = 1;
+            }
+            else
+            {
+                bar.BeginAnimation(ScaleTransform.ScaleXProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1,
+                    TimeSpan.FromMilliseconds(520)) { EasingFunction = Motion.Ease() });
+            }
+
+            await System.Threading.Tasks.Task.Delay(Motion.Reduced ? 180 : 420);
+
             var sc = new ScaleTransform(1, 1);
             _card.RenderTransformOrigin = new Point(0.5, 0.5);
             _card.RenderTransform = sc;
-            var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseIn };
-            _card.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(280)) { EasingFunction = ease });
-            var scale = new System.Windows.Media.Animation.DoubleAnimation(1, 1.04, TimeSpan.FromMilliseconds(280)) { EasingFunction = ease };
-            sc.BeginAnimation(ScaleTransform.ScaleXProperty, scale);
-            sc.BeginAnimation(ScaleTransform.ScaleYProperty, scale);
-            await System.Threading.Tasks.Task.Delay(290);
+            Motion.Fade(_card, 1, 0, 240);
+            Motion.Scale(_card, 1, 0.985, 240);
+            await System.Threading.Tasks.Task.Delay(Motion.Reduced ? 60 : 250);
             DialogResult = true;
         }
 
