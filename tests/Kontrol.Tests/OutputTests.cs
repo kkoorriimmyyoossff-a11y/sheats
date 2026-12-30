@@ -75,6 +75,31 @@ namespace Kontrol.Tests
         }
 
         // ملاحظة: صور المعاينة (pdf-* و ui-*) تُحفظ في docs/previews وتُحدَّث مع كل بناء يحمل [previews]
+        /// <summary>
+        /// سجل ٢٧ (أغلفة الكنترول): يتأكد أن كل لجنة في كل صف لها غلاف بالبيانات الصحيحة،
+        /// ويحفظ أول صفحات المعاينة لمراجعة الشكل.
+        /// </summary>
+        [Fact]
+        public void ControlCoversFillEveryCommittee()
+        {
+            using (var db = Demo())
+            {
+                var all = Enumerable.Range(1, 6).SelectMany(g => db.Students(g)).ToList();
+                var committees = all.Where(s => s.Committee > 0).Select(s => (s.Grade, s.Committee)).Distinct().Count();
+                Assert.True(committees > 0, "لا توجد لجان موزعة في بيانات الاختبار");
+
+                var document = Pdf.ControlRegister(db.School, Period.Annual, 27, true, all);
+                var images = document.GenerateImages(new ImageGenerationSettings { RasterDpi = 70 }).ToList();
+
+                // ٣ أغلفة عامة + غلاف لكل لجنة، كل صفحة تحمل غلافين
+                var expectedPages = (int)Math.Ceiling((committees + 3) / 2.0);
+                Assert.Equal(expectedPages, images.Count);
+
+                for (var i = 0; i < Math.Min(4, images.Count); i++)
+                    File.WriteAllBytes(Path.Combine(Previews, $"pdf-register-covers-{i + 1}.png"), images[i]);
+            }
+        }
+
         [Fact]
         public void AllPdfsAreGenerated()
         {

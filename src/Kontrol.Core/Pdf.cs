@@ -2369,39 +2369,72 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             });
 
         // 27) أغلفة وملصقات الكنترول: ثلاثة أغلفة عامة + ملصق لجنة وملصق تفصيلي لكل صف كما في ملفات الصفوف الستة
+        /// <summary>
+        /// 27) أغلفة الكنترول: تُبنى من بيانات المدرسة واللجان المحفوظة —
+        /// غلاف لكل لجنة في كل صف يوضح رقم اللجنة والصف وعدد التلاميذ وأرقام الجلوس وتوزيع الديانة والدمج،
+        /// ويبقى في البداية ثلاثة أغلفة عامة فارغة تُكتب يدوياً.
+        /// </summary>
         private static IDocument RegControlCovers(RegData d) =>
             RegisterDocument(d.School, column =>
             {
-                var coverHeights = new float[] { 380f, 380f, 500f };
-                for (var i = 0; i < coverHeights.Length; i++)
+                var covers = new List<(string Number, string Grade, string[] Lines, bool Blank)>();
+                for (var i = 0; i < 3; i++) covers.Add(("........", "", new string[0], true));
+
+                var groups = (d.Students ?? new List<Student>())
+                    .Where(s => s.Committee > 0)
+                    .GroupBy(s => new { s.Grade, s.Committee })
+                    .OrderBy(g => g.Key.Grade).ThenBy(g => g.Key.Committee)
+                    .ToList();
+
+                if (!d.Filled || groups.Count == 0)
                 {
-                    if (i > 0) column.Item().PageBreak();
-                    column.Item().ShowEntire().Border(1.5f).BorderColor(Colors.Black).Padding(18).Column(c =>
-                    {
-                        RegMiniHeader(c, d.School, d.Period);
-                        c.Item().PaddingTop(16).Border(0.8f).BorderColor(Colors.Black).Height(coverHeights[i]);
-                        RegSignatures(c, d, "رئيس الكنترول", "رئيس اللجان");
-                    });
+                    // قالب مفرغ: غلاف لكل صف بأرقام تُكتب يدوياً
+                    for (var g = 1; g <= 6; g++)
+                        covers.Add(("........", Grades.Name(g), new[]
+                        {
+                            "عدد التلاميذ باللجنة : ........",
+                            "أرقام الجلوس من ....... إلى .......",
+                            "مسلم : ........    مسيحي : ........    دمج : ........"
+                        }, false));
                 }
-                for (var g = 1; g <= 6; g++)
+                else
                 {
-                    column.Item().PageBreak();
+                    foreach (var group in groups)
+                    {
+                        var list = group.ToList();
+                        var seats = list.Where(s => s.SeatNumber > 0).Select(s => s.SeatNumber).ToList();
+                        var muslim = list.Count(s => !(s.Religion ?? "").Contains("مسيح"));
+                        var christian = list.Count - muslim;
+                        var merge = list.Count(s => s.Merge);
+                        covers.Add((group.Key.Committee.ToString(), Grades.Name(group.Key.Grade), new[]
+                        {
+                            $"عدد التلاميذ باللجنة : {list.Count}",
+                            seats.Count > 0 ? $"أرقام الجلوس من {seats.Min()} إلى {seats.Max()}" : "أرقام الجلوس من ....... إلى .......",
+                            $"مسلم : {muslim}     مسيحي : {christian}     دمج : {merge}"
+                        }, false));
+                    }
+                }
+
+                for (var i = 0; i < covers.Count; i++)
+                {
+                    if (i % 2 == 1) column.Item().PageBreak();
+                    var cover = covers[i];
                     column.Item().ShowEntire().Border(1.5f).BorderColor(Colors.Black).Padding(18).Column(c =>
                     {
                         RegMiniHeader(c, d.School, d.Period);
-                        c.Item().PaddingTop(22).AlignCenter().Text("لجنة رقم ( ........ )").FontSize(18).Bold();
-                        c.Item().PaddingTop(10).AlignCenter().Text(Grades.Name(g)).FontSize(15).Bold();
-                        RegSignatures(c, d, "رئيس الكنترول", "رئيس اللجان");
-                    });
-                    column.Item().PaddingTop(20);
-                    column.Item().ShowEntire().Border(1.5f).BorderColor(Colors.Black).Padding(18).Column(c =>
-                    {
-                        RegMiniHeader(c, d.School, d.Period);
-                        c.Item().PaddingTop(16).AlignCenter().Text("لجنة رقم ( ........ )").FontSize(16).Bold();
-                        c.Item().PaddingTop(12).AlignCenter().Text("عدد التلاميذ باللجنة : ........").FontSize(13);
-                        c.Item().AlignCenter().Text("أرقام الجلوس من ....... إلى .......").FontSize(13);
-                        c.Item().PaddingTop(6).AlignCenter().Text("مسلم : ........    مسيحي : ........    دمج : ........").FontSize(13);
-                        c.Item().PaddingTop(10).AlignCenter().Text(Grades.Name(g)).FontSize(14).Bold();
+                        if (cover.Blank)
+                        {
+                            c.Item().PaddingTop(16).Border(0.8f).BorderColor(Colors.Black).Height(330f);
+                        }
+                        else
+                        {
+                            c.Item().PaddingTop(18).AlignCenter().Text($"لجنة رقم ( {cover.Number} )").FontSize(20).Bold();
+                            if (cover.Grade != "") c.Item().PaddingTop(8).AlignCenter().Text(cover.Grade).FontSize(15).Bold();
+                            foreach (var line in cover.Lines)
+                                c.Item().PaddingTop(7).AlignCenter().Text(line).FontSize(13);
+                            c.Item().PaddingTop(10).AlignCenter().Text("عدد أوراق الإجابة : ................").FontSize(12);
+                        }
+                        c.Item().PaddingTop(6);
                         RegSignatures(c, d, "رئيس الكنترول", "رئيس اللجان");
                     });
                 }
