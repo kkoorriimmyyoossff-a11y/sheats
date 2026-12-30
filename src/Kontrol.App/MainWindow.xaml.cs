@@ -703,7 +703,7 @@ namespace Kontrol.App
             Text("الرقم القومي", nameof(Student.NationalId), 140);
             Choice("النوع", nameof(Student.Gender), 80, "", "ذكر", "أنثى");
             Choice("الديانة", nameof(Student.Religion), 90, "مسلم", "مسيحي");
-            Choice("حالة القيد", nameof(Student.Status), 100, "منقول", "معيد", "منقطع", "دمج");
+            Choice("حالة القيد", nameof(Student.Status), 110, "مستجد", "منقول", "محول", "معيد", "منقطع", "دمج");
             // رقم سري واحد فقط حسب الفصل المختار — الرقمان معاً يظهران في شيت آخر العام فقط
             Text("الرقم السرى", StudentTermIndex == 2 ? nameof(Student.Code2) : nameof(Student.Code), 110);
             Text("ولي الأمر", nameof(Student.Guardian), 140);
