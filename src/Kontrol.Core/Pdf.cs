@@ -2448,7 +2448,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
 
         /// <summary>ملصق دوسيه واحد: رقم اللجنة وصفَّيها بمدى أرقام الجلوس.</summary>
         private static void DossierLabel(IContainer container, (int Committee, List<(int Grade, int From, int To)> Ranges) entry) =>
-            container.Border(3).BorderColor(Colors.Black).Padding(10).Height(248).Column(c =>
+            container.Border(3).BorderColor(Colors.Black).Padding(10).Height(212).Column(c =>
             {
                 c.Item().AlignCenter().Text($"لجنة رقم ( {entry.Committee} )").FontSize(21).Bold().FontColor(Colors.Black);
                 c.Item().PaddingTop(8);
