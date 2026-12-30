@@ -229,11 +229,11 @@ namespace Kontrol.App
                 var desks = _db.GradeCommittees(grade);
                 var table = new DataTable();
                 var term2 = StudentTermIndex == 2;
-                foreach (var c in new[] { "رقم الجلوس", "الاسم", "الصف", "الفصل", "النوع", "الديانة", "حالة القيد", "الرقم القومي", "الكود", "اللجنة" })
+                foreach (var c in new[] { "رقم الجلوس", "الاسم", "الصف", "الفصل", "النوع", "الديانة", "حالة القيد", "الرقم القومي", "الكود", "اللجنة", "دمج" })
                     table.Columns.Add(c);
                 foreach (var s in _db.Students(grade))
                     table.Rows.Add(s.SeatNumber, s.Name, Grades.Name(grade), s.Class, s.Gender, s.Religion, s.Status, s.NationalId,
-                        term2 ? s.Code2 : s.Code, s.Committee);
+                        term2 ? s.Code2 : s.Code, s.Committee, s.Merge ? "✓" : "");
 
                 // ورقة ثانية: لجان هذا الصف وعدد تلاميذها وأدراجها (تُقرأ في تطبيق الأندرويد)
                 var committeesTable = new DataTable();
@@ -247,6 +247,12 @@ namespace Kontrol.App
                         students.Count(st => st.Committee == committee), committee <= desks.Count ? desks[committee - 1] : 0);
                 ExportExcel(table, "تلاميذ " + Grades.Name(grade), committeesTable);
             });
+            // مربع «دمج» يتفعّل بضغطة واحدة (بدل ضغطتين) ثم يُحفظ تلقائياً
+            StudentsGrid.CurrentCellChanged += (s, e) =>
+            {
+                if (e.NewColumn is DataGridCheckBoxColumn && StudentsGrid.CurrentCell.IsValid)
+                    StudentsGrid.BeginEdit();
+            };
             StudentsGrid.RowEditEnding += (s, e) =>
             {
                 if (e.EditAction != DataGridEditAction.Commit || !(e.Row.Item is Student student)) return;
@@ -703,7 +709,12 @@ namespace Kontrol.App
             Text("الرقم القومي", nameof(Student.NationalId), 140);
             Choice("النوع", nameof(Student.Gender), 80, "", "ذكر", "أنثى");
             Choice("الديانة", nameof(Student.Religion), 90, "مسلم", "مسيحي");
-            Choice("حالة القيد", nameof(Student.Status), 110, "مستجد", "منقول", "محول", "معيد", "منقطع", "دمج");
+            Choice("حالة القيد", nameof(Student.Status), 110, "مستجد", "منقول", "محول", "معيد", "منقطع");
+            // «دمج» صفة مستقلة عن حالة القيد: عمود مربع اختيار
+            StudentsGrid.Columns.Add(new DataGridCheckBoxColumn
+            {
+                Header = "دمج", Width = 55, CanUserSort = false, Binding = new Binding(nameof(Student.Merge))
+            });
             // رقم سري واحد فقط حسب الفصل المختار — الرقمان معاً يظهران في شيت آخر العام فقط
             Text("الرقم السرى", StudentTermIndex == 2 ? nameof(Student.Code2) : nameof(Student.Code), 110);
             Text("ولي الأمر", nameof(Student.Guardian), 140);
