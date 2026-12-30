@@ -13,31 +13,58 @@ namespace Kontrol.Core
         GirlsFirst
     }
 
-    public sealed class Student
+    public sealed class Student : System.ComponentModel.INotifyPropertyChanged
     {
+        public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
+
+        /// <summary>
+        /// الحقول التي يعدّلها المستخدم من الشاشة فقط هي التي تُبلَّغ بالتغيير فوراً،
+        /// فيحفظها البرنامج لحظة تعديلها (اسم/نوع/ديانة/حالة قيد/أرقام سرية/ولي أمر/عنوان/دمج).
+        /// الحقول التي تغيّرها عمليات جماعية (الجلوس واللجان والصف) لا تبلّغ، حتى لا تُثقل الحفظ.
+        /// </summary>
+        private void Set<T>(ref T field, T value, string name)
+        {
+            if (Equals(field, value)) return;
+            field = value;
+            PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(name));
+        }
+
         public long Id { get; set; }
         /// <summary>رقم تسلسلي للعرض في الجداول فقط (لا يُحفظ).</summary>
         public int Seq { get; set; }
         public int Grade { get; set; } = 1;
-        public string Name { get; set; } = "";
-        public string Class { get; set; } = "";
-        public string Gender { get; set; } = "";
-        public string Religion { get; set; } = "مسلم";
-        public string Status { get; set; } = "منقول";
-        public string NationalId { get; set; } = "";
+
+        private string _name = "";
+        private string _class = "";
+        private string _gender = "";
+        private string _religion = "مسلم";
+        private string _status = "منقول";
+        private string _nationalId = "";
+        private string _code = "";
+        private string _code2 = "";
+        private bool _merge;
+        private string _guardian = "";
+        private string _address = "";
+
+        public string Name { get => _name; set => Set(ref _name, value ?? "", nameof(Name)); }
+        public string Class { get => _class; set => Set(ref _class, value ?? "", nameof(Class)); }
+        public string Gender { get => _gender; set => Set(ref _gender, value ?? "", nameof(Gender)); }
+        public string Religion { get => _religion; set => Set(ref _religion, value ?? "", nameof(Religion)); }
+        public string Status { get => _status; set => Set(ref _status, value ?? "", nameof(Status)); }
+        public string NationalId { get => _nationalId; set => Set(ref _nationalId, value ?? "", nameof(NationalId)); }
         /// <summary>الرقم السرى للفصل الأول (نصف العام).</summary>
-        public string Code { get; set; } = "";
+        public string Code { get => _code; set => Set(ref _code, value ?? "", nameof(Code)); }
         /// <summary>الرقم السرى للفصل الثاني (آخر العام) — منفصل تماماً عن الأول.</summary>
-        public string Code2 { get; set; } = "";
+        public string Code2 { get => _code2; set => Set(ref _code2, value ?? "", nameof(Code2)); }
         /// <summary>تلميذ دمج (مدمج) — صفة مستقلة عن حالة القيد، تُعلَّم بمربع اختيار.</summary>
-        public bool Merge { get; set; }
+        public bool Merge { get => _merge; set => Set(ref _merge, value, nameof(Merge)); }
         /// <summary>الاسم كما يُطبع في كشوف النداء: يتبعه «(دمج)» لتلميذ الدمج.</summary>
         public string DisplayName => Merge ? Name + " (دمج)" : Name;
         public int SeatNumber { get; set; }
         public int Committee { get; set; }
         public int Desk { get; set; }
-        public string Guardian { get; set; } = "";
-        public string Address { get; set; } = "";
+        public string Guardian { get => _guardian; set => Set(ref _guardian, value ?? "", nameof(Guardian)); }
+        public string Address { get => _address; set => Set(ref _address, value ?? "", nameof(Address)); }
 
         public static DateTime? BirthDate(string nationalId)
         {

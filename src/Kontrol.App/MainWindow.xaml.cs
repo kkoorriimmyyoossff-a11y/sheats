@@ -504,6 +504,7 @@ namespace Kontrol.App
             void PrintLabels() => ExportPdf("أرقام الجلوس", Pdf.SeatLabels(_db.School, Grade, SeatedStudents()));
             void PrintCallListPdf()
             {
+                CommitStudentEdits();
                 var byGrade = Enumerable.Range(1, 6).ToDictionary(g => g, g => _db.Students(g));
                 var ungraded = Pdf.UngradedSeating(byGrade);
                 if (ungraded.Count > 0)
@@ -701,10 +702,22 @@ namespace Kontrol.App
             catch { /* لا شيء: الحفظ الفعلي يتم في نهاية التحرير */ }
         }
 
+        private bool _savingStudent;
+
+        /// <summary>تغيير أي بيان من بيانات التلميذ في الشاشة → حفظ فوري في قاعدة البيانات.</summary>
+        private void OnStudentEdited(object sender, PropertyChangedEventArgs e)
+        {
+            if (_savingStudent) return;
+            if (!(sender is Student student)) return;
+            PersistStudent(student);
+        }
+
         /// <summary>حفظ تلميذ واحد في قاعدة البيانات بعد أي تعديل في الشاشة.</summary>
         private void PersistStudent(Student student)
         {
             if (student == null || string.IsNullOrWhiteSpace(student.Name)) return;
+            if (_savingStudent) return;
+            _savingStudent = true;
             try
             {
                 student.NationalId = Mark.NormalizeDigits(student.NationalId).Trim();
@@ -714,6 +727,7 @@ namespace Kontrol.App
                 _db.Save(student);
             }
             catch (Exception ex) { Ui.Error(ex.Message); }
+            finally { _savingStudent = false; }
         }
 
         /// <summary>١ = نصف العام، ٢ = آخر العام (يحدد أي رقم سرى يظهر في الشاشة).</summary>
@@ -740,6 +754,9 @@ namespace Kontrol.App
                 });
                 combo.SetValue(ItemsControl.ItemsSourceProperty, items);
                 combo.SetValue(FrameworkElement.MarginProperty, new Thickness(2, 1, 2, 1));
+                // حشو يمين ويسار حتى لا يلمس النص سهم القائمة
+                combo.SetValue(Control.PaddingProperty, new Thickness(8, 2, 6, 2));
+                combo.SetValue(Control.HorizontalContentAlignmentProperty, System.Windows.HorizontalAlignment.Left);
                 combo.SetValue(FrameworkElement.VerticalAlignmentProperty, System.Windows.VerticalAlignment.Center);
                 combo.AddHandler(Selector.SelectionChangedEvent, new SelectionChangedEventHandler((sender, args) =>
                 {
@@ -761,9 +778,10 @@ namespace Kontrol.App
             Text("الاسم", nameof(Student.Name), 260);
             Text("الفصل", nameof(Student.Class), 60);
             Text("الرقم القومي", nameof(Student.NationalId), 140);
-            Choice("النوع", nameof(Student.Gender), 80, "", "ذكر", "أنثى");
-            Choice("الديانة", nameof(Student.Religion), 90, "مسلم", "مسيحي");
-            Choice("حالة القيد", nameof(Student.Status), 110, "مستجد", "منقول", "محول", "معيد", "منقطع");
+            // عرض الأعمدة يكفي النص + سهم القائمة، فلا يتداخل السهم مع النص
+            Choice("النوع", nameof(Student.Gender), 104, "", "ذكر", "أنثى");
+            Choice("الديانة", nameof(Student.Religion), 108, "مسلم", "مسيحي");
+            Choice("حالة القيد", nameof(Student.Status), 150, "مستجد", "منقول", "محول", "معيد", "منقطع");
             // «دمج» صفة مستقلة عن حالة القيد: مربع اختيار يُحفظ لحظة الضغط عليه (لا يعتمد على إنهاء تحرير الصف)
             var mergeBox = new FrameworkElementFactory(typeof(CheckBox));
             mergeBox.SetBinding(ToggleButton.IsCheckedProperty, new Binding(nameof(Student.Merge))
@@ -798,6 +816,8 @@ namespace Kontrol.App
             LoadSeatInfo();
             var list = _db.Students(Grade);
             for (var i = 0; i < list.Count; i++) list[i].Seq = i + 1;
+            // أي تعديل في بيانات تلميذ (اسم/نوع/ديانة/حالة قيد/أرقام/ولي أمر/عنوان/دمج) يُحفظ لحظته
+            foreach (var student in list) student.PropertyChanged += OnStudentEdited;
             StudentsGrid.ItemsSource = list;
             StudentsEmpty.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             FilterStudents();
