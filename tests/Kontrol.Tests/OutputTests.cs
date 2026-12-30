@@ -94,9 +94,7 @@ namespace Kontrol.Tests
                 // ٣ أغلفة عامة + غلاف لكل لجنة، وغلاف واحد في كل صفحة
                 Assert.Equal(committees + 3, images.Count);
 
-                for (var i = 0; i < Math.Min(4, images.Count); i++)
-                    File.WriteAllBytes(Path.Combine(Previews, $"pdf-register-covers-{i + 1}.png"), images[i]);
-                // نسخة PDF للمراجعة: صور المعاينة قد تفقد الخطوط، والـPDF هو ما يُطبع فعلياً
+                // نسخة PDF للمراجعة: صور المعاينة (PNG) قد تفقد الخطوط العربية، والـPDF هو ما يُطبع فعلياً
                 var dir = Path.Combine(Previews, "pdf");
                 Directory.CreateDirectory(dir);
                 File.WriteAllBytes(Path.Combine(dir, "pdf-register-covers.pdf"), document.GeneratePdf());
