@@ -129,30 +129,66 @@ namespace Kontrol.Core
             return (added, skipped);
         }
 
-        public static void WriteTable(DataTable table, string title, string path)
+        /// <summary>ورقة واحدة داخل ملف التصدير: اسم التبويب + العنوان داخل الورقة + الجدول.</summary>
+        public sealed class ExportSheet
+        {
+            public string Name { get; set; } = "البيانات";
+            public string Title { get; set; } = "";
+            public DataTable Table { get; set; }
+        }
+
+        public static void WriteTable(DataTable table, string title, string path) =>
+            WriteTables(new[] { new ExportSheet { Name = "البيانات", Title = title, Table = table } }, path);
+
+        /// <summary>يكتب عدة جداول في ملف واحد، كل جدول في ورقة مستقلة.</summary>
+        public static void WriteTables(IEnumerable<ExportSheet> sheets, string path)
         {
             using (var book = new XLWorkbook())
             {
-                var sheet = book.Worksheets.Add("البيانات");
-                sheet.RightToLeft = true;
-                sheet.Cell(1, 1).Value = title;
-                sheet.Cell(1, 1).Style.Font.SetBold().Font.SetFontSize(16);
-                for (var c = 0; c < table.Columns.Count; c++) sheet.Cell(3, c + 1).Value = table.Columns[c].Caption;
-                for (var r = 0; r < table.Rows.Count; r++)
-                    for (var c = 0; c < table.Columns.Count; c++)
-                        // نصوص دائماً: لا تتحول الأكواد لأرقام ولا تنفذ كمعادلات
-                        sheet.Cell(r + 4, c + 1).Value = Convert.ToString(table.Rows[r][c]);
-                var range = sheet.Range(3, 1, Math.Max(3, table.Rows.Count + 3), table.Columns.Count);
-                range.Style.Border.SetInsideBorder(XLBorderStyleValues.Thin).Border.SetOutsideBorder(XLBorderStyleValues.Thin);
-                range.Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
-                sheet.Range(3, 1, 3, table.Columns.Count).Style.Font.SetBold().Fill.SetBackgroundColor(XLColor.FromHtml("#DCEEF2"));
-                sheet.Range(3, 1, 3, table.Columns.Count).Style.Alignment.SetWrapText(true);
-                sheet.Row(3).Height = 30;
-                sheet.Cell(table.Rows.Count + 5, 1).Value = Branding.Credit;
-                sheet.Columns().AdjustToContents(3, 200);
-                sheet.SheetView.FreezeRows(3);
+                var used = new HashSet<string>();
+                foreach (var sheet in sheets ?? Enumerable.Empty<ExportSheet>())
+                {
+                    if (sheet?.Table == null) continue;
+                    var name = UniqueSheetName(used, sheet.Name);
+                    FillSheet(book.Worksheets.Add(name), sheet.Table, sheet.Title);
+                }
+                if (!book.Worksheets.Any()) book.Worksheets.Add("البيانات").Cell(1, 1).Value = "لا توجد بيانات";
                 book.SaveAs(path);
             }
+        }
+
+        private static string UniqueSheetName(HashSet<string> used, string requested)
+        {
+            var name = string.IsNullOrWhiteSpace(requested) ? "ورقة" : requested.Trim();
+            if (name.Length > 28) name = name.Substring(0, 28);
+            // أسماء لا يقبلها Excel في اسم الورقة
+            foreach (var bad in new[] { ":", "\\", "/", "?", "*", "[", "]" })
+                name = name.Replace(bad, " ");
+            var candidate = name;
+            var index = 2;
+            while (!used.Add(candidate)) candidate = name + " " + index++;
+            return candidate;
+        }
+
+        private static void FillSheet(IXLWorksheet sheet, DataTable table, string title)
+        {
+            sheet.RightToLeft = true;
+            sheet.Cell(1, 1).Value = title;
+            sheet.Cell(1, 1).Style.Font.SetBold().Font.SetFontSize(16);
+            for (var c = 0; c < table.Columns.Count; c++) sheet.Cell(3, c + 1).Value = table.Columns[c].Caption;
+            for (var r = 0; r < table.Rows.Count; r++)
+                for (var c = 0; c < table.Columns.Count; c++)
+                    // نصوص دائماً: لا تتحول الأكواد لأرقام ولا تنفذ كمعادلات
+                    sheet.Cell(r + 4, c + 1).Value = Convert.ToString(table.Rows[r][c]);
+            var range = sheet.Range(3, 1, Math.Max(3, table.Rows.Count + 3), table.Columns.Count);
+            range.Style.Border.SetInsideBorder(XLBorderStyleValues.Thin).Border.SetOutsideBorder(XLBorderStyleValues.Thin);
+            range.Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
+            sheet.Range(3, 1, 3, table.Columns.Count).Style.Font.SetBold().Fill.SetBackgroundColor(XLColor.FromHtml("#DCEEF2"));
+            sheet.Range(3, 1, 3, table.Columns.Count).Style.Alignment.SetWrapText(true);
+            sheet.Row(3).Height = 30;
+            sheet.Cell(table.Rows.Count + 5, 1).Value = Branding.Credit;
+            sheet.Columns().AdjustToContents(3, 200);
+            sheet.SheetView.FreezeRows(3);
         }
 
         /// <summary>قالب تلاميذ جاهز بأقسام حالة القيد (منقول/محول/مستجد)؛ يملأه المستخدم ويستورده فيفهم البرنامج الأقسام تلقائياً.</summary>
@@ -241,8 +277,6 @@ namespace Kontrol.Core
             if (!subject.HasExam) return new[] { (Components.Total, "الدرجة") };
             var columns = Components.Coursework.Select(c => (c.Key, c.Name))
                 .Concat(new[] { (Components.Total, "المجموع"), (Components.Exam, "الامتحان") }).ToList();
-            // عملى العلوم بنصف العام (4–6) من 6 درجات، كما في "شيت نصف"
-            if (subject.Key == "science" && term == 1) columns.Add((Components.Practical, "عملى العلوم"));
             return columns;
         }
 

@@ -54,11 +54,27 @@ namespace Kontrol.Tests
                         }
                         else db.SetMark(s.Id, subject.Key, term, Components.Total, Mark.Of(random.Next(55, 101)));
             }
-            // الصفان الرابع والخامس في الجلسة الأولى معاً: لجان بجدولين جنباً إلى جنب
-            db.AssignCommittees(4001, new[] { 12, 12 }, new[] { 1, 1, 1, 1, 1, 1 });
+            // تلاميذ الصف الثالث (بلا درجات) لاختبار كشوف المناداة بجدولين للصفّين معاً (الثالث + الرابع)
+            for (var i = 0; i < 8; i++)
+                db.Save(new Student { Grade = 3, Gender = i % 2 == 0 ? "ذكر" : "أنثى", Name = $"{first[i % 12]} {first[(i * 5 + 1) % 12]}", Class = "أ" });
+            // درجات دور ثاني لبعض تلاميذ الرابع حتى يظهر شيت الدور الثاني بالبيانات
+            var secondRoundRandom = new Random(11);
+            foreach (var student in db.Students(4).Take(6))
+            {
+                db.SetMark(student.Id, "science", 3, Components.Total, Mark.Of(secondRoundRandom.Next(40, 70)));
+                db.SetMark(student.Id, "religion", 3, Components.Total, Mark.Of(secondRoundRandom.Next(55, 95)));
+            }
+            // كل صف له لجانه المستقلة (تعبئة لجنة لجنة)
+            foreach (var grade in new[] { 3, 4, 5 })
+            {
+                // الدرج لتلميذ واحد من الصف (النصف الثاني للصف المتزاوج): الرابع 24 تلميذ في 4 لجان × 6 أدراج
+                db.SaveGradeCommittees(grade, grade == 4 ? new[] { 6, 6, 6, 6 } : new[] { 6, 6 });
+                db.AssignCommittees(grade, grade * 1000 + 1, db.GradeCommittees(grade));
+            }
             return db;
         }
 
+        // ملاحظة: صور المعاينة (pdf-* و ui-*) تُحفظ في docs/previews وتُحدَّث مع كل بناء يحمل [previews]
         [Fact]
         public void AllPdfsAreGenerated()
         {
@@ -72,11 +88,16 @@ namespace Kontrol.Tests
                 {
                     ("sheet", Pdf.ResultSheet(school, 4, Period.Annual, rows)),
                     ("sheet-mid", Pdf.ResultSheet(school, 4, Period.MidYear, rowsMid)),
+                    // معاينات إضافية: الصف الخامس ببيانات، والصف الثالث بلا درجات أصلاً (كل الخلايا فاضية)
+                    // للتأكد من أن كل أعمدة الشيت تُطبع ولو كانت فاضية
+                    ("sheet-mid-g5", Pdf.ResultSheet(school, 5, Period.MidYear, Results.Build(db, 5, Period.MidYear))),
+                    ("sheet-mid-empty", Pdf.ResultSheet(school, 3, Period.MidYear, Results.Build(db, 3, Period.MidYear))),
                     ("certificate", Pdf.Certificates(school, 4, Period.Annual, rows.Take(2).ToList())),
                     ("seats", Pdf.SeatLabels(school, 4, students)),
-                    ("committees", Pdf.CommitteeCallLists(school, db.GradeSessions().Select((s, i) => (Grade: i + 1, Session: s)).ToDictionary(x => x.Grade, x => x.Session), Enumerable.Range(1, 6).ToDictionary(g => g, g => db.Students(g)))),
+                    ("committees", Pdf.CommitteeCallLists(school, Enumerable.Range(1, 6).ToDictionary(g => g, g => db.Students(g)))),
                     ("top", Pdf.TopTen(school, 4, Period.Annual, rows)),
                     ("second-round", Pdf.SecondRoundList(school, 4, Period.Annual, rows)),
+                    ("second-sheet", Pdf.SecondRoundSheet(school, 4, Results.Build(db, 4, Period.SecondRound))),
                     ("statement", Pdf.SuccessStatement(school, 4, Period.Annual, rows.Take(2).ToList())),
                     ("prep", Pdf.PreparatoryList(school, 4, rows)),
                     ("distribution", Pdf.ExamDistribution(school, 4, Period.Annual, rows)),
@@ -87,14 +108,93 @@ namespace Kontrol.Tests
                 };
                 foreach (var (name, document) in documents)
                 {
-                    var bytes = document.GeneratePdf();
-                    Assert.True(bytes.Length > 1000, name);
-                    var image = document.GenerateImages(new ImageGenerationSettings { RasterDpi = 80 }).First();
-                    File.WriteAllBytes(Path.Combine(Previews, $"pdf-{name}.png"), image);
+                    // اسم الملف في رسالة الفشل حتى يُعرف أي مستند به مشكلة تنسيق فوراً
+                    try
+                    {
+                        var bytes = document.GeneratePdf();
+                        Assert.True(bytes.Length > 1000, name);
+                        // نسخة PDF من شيتات النتائج تُحفظ أيضاً (صغيرة الحجم) لمراجعة النص المطبوع بالحرف
+                        if (name.StartsWith("sheet"))
+                        {
+                            var dir = Path.Combine(Previews, "pdf");
+                            Directory.CreateDirectory(dir);
+                            File.WriteAllBytes(Path.Combine(dir, "pdf-" + name + ".pdf"), bytes);
+                        }
+                        // شيت نصف العام صار بعرض أعمدة الإكسل الحقيقي (٣١٥ و٤٤٢ سم)، فنُنزّل دقة صورته
+                        // حتى تبقى المعاينة بحجم معقول في المستودع
+                        var image = document.GenerateImages(new ImageGenerationSettings { RasterDpi = name.StartsWith("sheet-mid") ? 30 : 80 }).First();
+                        File.WriteAllBytes(Path.Combine(Previews, $"pdf-{name}.png"), image);
+                    }
+                    catch (Exception ex)
+                    {
+                        throw new Xunit.Sdk.XunitException("المستند الفاشل: " + name + " — " + ex.Message);
+                    }
                 }
             }
         }
 
+        /// <summary>ورقة شيت نصف العام ١٢٠ × ٦٠ سم، وكل خانة على قد نصها (لا فراغ زائد ولا نص مقصوص).</summary>
+        [Fact]
+        public void MidSheetFitsOneTwentyBySixty()
+        {
+            using (var db = Demo())
+            {
+                var rows = Results.Build(db, 4, Period.MidYear);
+                var bytes = Pdf.ResultSheet(db.School, 4, Period.MidYear, rows).GeneratePdf();
+                var text = System.Text.Encoding.ASCII.GetString(bytes);
+                var match = System.Text.RegularExpressions.Regex.Match(text, @"MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]");
+                Assert.True(match.Success, "لم أجد مقاس الورقة داخل الملف");
+                var width = float.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) / 28.3465f;
+                var height = float.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture) / 28.3465f;
+                Assert.InRange(width, 119.5f, 120.5f);
+                Assert.InRange(height, 59.5f, 60.5f);
+
+                // الخانات مضبوطة على نصها: مجموع العروض = عرض الورقة، ولا عمود ياخد مساحة ضخمة
+                var cols = SheetLayout.Mid(db.School, 4, null);
+                var available = SheetLayout.MidPageWidthCm * 28.3465f - 40f;
+                var fit = SheetLayout.Fit(cols, rows, available);
+                Assert.InRange(fit.Total, available - 0.5f, available + 0.5f);
+                Assert.InRange(fit.Font, 4.6f, 15f);
+                // أوسع عمود (الاسم) لا ياخد أكتر من ٨٪ من عرض الشيت
+                Assert.True(fit.Widths.Max() < available * 0.08f, "فيه عمود واسع أكتر من اللازم");
+            }
+        }
+
+        /// <summary>شيت نصف العام: ٣٠ اسماً في الصفحة بالضبط (٧٠ تلميذاً = ٣٠ + ٣٠ + ١٠ = ٣ صفحات).</summary>
+        [Fact]
+        public void MidSheetPrintsThirtyStudentsPerPage()
+        {
+            using (var db = new Database(Path.Combine(Temp.Folder(), "k.db")))
+            {
+                db.School = new SchoolInfo { Governorate = "مطروح", Administration = "مطروح", School = "التجريبية", Year = "2026/2027" };
+                for (var i = 0; i < 70; i++)
+                    db.Save(new Student { Grade = 2, Gender = i % 2 == 0 ? "ذكر" : "أنثى", Name = $"تلميذ رقم {i + 1}", Class = "أ" });
+                var rows = Results.Build(db, 2, Period.MidYear);
+                Assert.Equal(70, rows.Count);
+                int Pages(int count) => Pdf.ResultSheet(db.School, 2, Period.MidYear, rows.Take(count).ToList())
+                    .GenerateImages(new ImageGenerationSettings { RasterDpi = 10 }).ToList().Count;
+                // أقصى عدد صفوف يدخل في صفحة واحدة (بحث ثنائي على عدد الصفوف)
+                int lo = 1, hi = 60;
+                while (lo < hi)
+                {
+                    var mid = (lo + hi + 1) / 2;
+                    if (Pages(mid) == 1) lo = mid; else hi = mid - 1;
+                }
+                var capacity = lo;
+                var fitFont = SheetLayout.Fit(
+                    SheetLayout.Mid(db.School, 2, db.SubjectConfigs(2)), rows,
+                    SheetLayout.MidPageWidthCm * 28.3465f - 28f, SheetLayout.MidMaxFont).Font;
+                Assert.True(capacity >= 30, "أقصى عدد صفوف يدخل في الصفحة: " + capacity + " — خط الشيت " + fitFont.ToString("0.0"));
+                Assert.Equal(3, Pages(70));
+                // ٣٠ تلميذاً بالضبط = صفحة واحدة، و٣١ = صفحتان
+                var thirty = Pages(30);
+                var thirtyOne = Pages(31);
+                Assert.Equal(1, thirty);
+                Assert.Equal(2, thirtyOne);
+            }
+        }
+
+        // صور الشاشات (ui-*.png) تُحدَّث أيضاً مع كل بناء يحمل [previews]
         [Fact]
         public void ScreensRender()
         {
@@ -128,6 +228,13 @@ namespace Kontrol.Tests
                             tabs.SelectedIndex = i;
                             Capture(main, content, names[i]);
                         }
+                        // شيت نصف العام في الشاشة: نفس أعمدة الـPDF بالترتيب ونفس العناصر (منها الأعمدة الفاضية)
+                        var periods = (System.Windows.Controls.ListBox)main.FindName("ResultPeriod");
+                        periods.SelectedIndex = 0;
+                        tabs.SelectedIndex = 3;
+                        Capture(main, content, "results-mid");
+                        periods.SelectedIndex = 1;
+                        tabs.SelectedIndex = 3;
                         // كروت سجلات الكنترول الـ27 مع معايناتها التوضيحية المصغّرة
                         tabs.SelectedIndex = 4;
                         var reportsTabs = (System.Windows.Controls.TabControl)main.FindName("ReportsTabs");
@@ -145,6 +252,10 @@ namespace Kontrol.Tests
                         view[0]["behavior"] = "5";
                         view[1]["hw"] = "7";
                         view[2]["exam"] = "غ";
+                        // الرصد التفصيلي بيجمع الأجزاء تلقائياً (زي SUM في الإكسل) بدل ما يفضل فاضي
+                        Assert.Equal("35.5", Convert.ToString(view[0]["total"]));   // 4 + 4 + 9 + 13.5 + 5
+                        // خانة خاطئة عن قصد (7 من 5): المجموع يفضل فاضي لحد ما تتصحح
+                        Assert.Equal("", Convert.ToString(view[1]["total"]));
                         Capture(main, content, "marks-detailed");
                         // وأصغر شاشة مدعومة
                         content.Width = 1008;
@@ -154,24 +265,36 @@ namespace Kontrol.Tests
                         Capture(main, content, "home-small");
                         view.Table.RejectChanges();
 
-                        // القائمة الجانبية مطوية: كبسولة Dynamic Island تطفو فوق المحتوى المتمدد
+                        // الثيم الليلي (تبديل فوري في وقت التشغيل ثم رجوع للمريح)
+                        Kontrol.App.Theme.Apply(Kontrol.App.Theme.Night);
+                        tabs.SelectedIndex = 0;
+                        Capture(main, content, "home-night");
+                        tabs.SelectedIndex = 5;
+                        Capture(main, content, "seats-night");
+                        tabs.SelectedIndex = 1;
+                        Capture(main, content, "students-night");
+                        Kontrol.App.Theme.Apply(Kontrol.App.Theme.Comfort);
+
+                        // الشريط الجانبي: شريط رموز رفيع ثابت بلا زر إظهار/إخفاء، وفيه فقاعة عائمة باسم الصفحة
                         content.Width = 1350;
                         content.Height = 690;
                         tabs.SelectedIndex = 0;
-                        var applySidebar = main.GetType().GetMethod("ApplySidebar",
-                            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                        applySidebar.Invoke(main, new object[] { false, false });
-                        Capture(main, content, "home-collapsed");
-                        applySidebar.Invoke(main, new object[] { true, false });
+                        var sidebar = (System.Windows.Controls.Border)main.FindName("SideBar");
+                        Assert.Equal(62, (int)sidebar.Width);
+                        Assert.Null(main.FindName("IslandButton"));
+                        var bubble = (System.Windows.Controls.Border)main.FindName("NavBubble");
+                        Assert.NotNull(bubble);
+                        bubble.Visibility = System.Windows.Visibility.Visible;
+                        bubble.Opacity = 1;
+                        ((System.Windows.Controls.TextBlock)main.FindName("NavBubbleText")).Text = "الجلوس واللجان";
+                        System.Windows.Controls.Canvas.SetLeft(bubble, 74);
+                        System.Windows.Controls.Canvas.SetTop(bubble, 210);
+                        Capture(main, content, "nav-bubble");
+                        bubble.Visibility = System.Windows.Visibility.Collapsed;
 
-                        // كبسولة القائمة الجانبية: النقر عليها يطوي القائمة فعلاً (توصيل الزر بالدالة)
-                        var island = (System.Windows.Controls.Button)main.FindName("IslandButton");
-                        island.RaiseEvent(new System.Windows.RoutedEventArgs(
-                            System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-                        var openField = main.GetType().GetField("_sidebarOpen",
-                            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                        Assert.False((bool)openField.GetValue(main));
-                        applySidebar.Invoke(main, new object[] { true, false });
+                        // نوافذ الأرقام (أرقام الجلوس والأسرار): لكل صف نافذتها بإعداداتها ومعاينتها
+                        CaptureDialog(new Kontrol.App.SeatPatternWindow(Grades.Name(4), 24, 4001, p => { }), "seat-numbers", 540);
+                        CaptureDialog(new Kontrol.App.SecretCodesWindow(Grades.Name(4), db.Students(4), 4001, 1, (term, mode, start, digits, prefix) => { }), "secret-codes", 560);
 
                         // السلوك: البحث بلا همزة، ثم تعديل درجة وحفظها بزر الحفظ
                         tabs.SelectedIndex = 2;
@@ -236,7 +359,8 @@ namespace Kontrol.Tests
             thread.SetApartmentState(ApartmentState.STA);
             thread.IsBackground = true;
             thread.Start();
-            Assert.True(thread.Join(TimeSpan.FromMinutes(4)), "تعليق أثناء رسم الشاشات");
+            // وكيل البناء السحابي بطيء أحياناً؛ المهلة هنا حماية من التعليق الحقيقي فقط
+            Assert.True(thread.Join(TimeSpan.FromMinutes(8)), "تعليق أثناء رسم الشاشات");
             failure?.Throw();
         }
 
@@ -265,7 +389,24 @@ namespace Kontrol.Tests
             return null;
         }
 
-        private static void Capture(Window window, FrameworkElement root, string name)
+        /// <summary>تصوير نافذة إعدادات (لم تُعرض) بمقاسها الفعلي.</summary>
+        private static void CaptureDialog(Window window, string name, double width)
+        {
+            var root = (FrameworkElement)window.Content;
+            window.Content = null;
+            window.SizeToContent = SizeToContent.Manual;
+            root.Width = width;
+            root.Measure(new Size(width, double.PositiveInfinity));
+            root.Arrange(new Rect(new Size(width, Math.Ceiling(root.DesiredSize.Height))));
+            root.UpdateLayout();
+            window.Width = width;
+            window.Height = root.ActualHeight;
+            window.Background = Kontrol.App.Ui.Res("Back", "#E5EBED");
+            Capture(window, root, name, false);
+            root.Width = double.NaN;
+        }
+
+        private static void Capture(Window window, FrameworkElement root, string name, bool mirror = true)
         {
             window.UpdateLayout();
             Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
@@ -274,8 +415,8 @@ namespace Kontrol.Tests
             using (var dc = visual.RenderOpen())
             {
                 dc.DrawRectangle(window.Background, null, new Rect(size));
-                // المحتوى من اليمين لليسار: الفرشاة تعكسه فنعيده
-                dc.PushTransform(new ScaleTransform(-1, 1, size.Width / 2, 0));
+                // المحتوى من اليمين لليسار: الفرشاة تعكسه فنعيده (نوافذ الإعدادات ترسم مباشرة بلا عكس)
+                if (mirror) dc.PushTransform(new ScaleTransform(-1, 1, size.Width / 2, 0));
                 dc.DrawRectangle(new VisualBrush(root) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(size) }, null, new Rect(size));
             }
             var bitmap = new RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32);

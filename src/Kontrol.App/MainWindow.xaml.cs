@@ -43,7 +43,6 @@ namespace Kontrol.App
         private DataTable _marks;
         private (int Grade, int Term, Subject Subject) _markContext;
         private bool _loading;
-        private bool _sidebarOpen = true;
 
         private int Grade => GradeBar.SelectedIndex + 1;
 
@@ -56,38 +55,18 @@ namespace Kontrol.App
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Title = Branding.AppName + " - " + Branding.Credit;
             CreditText.Text = Branding.Credit;
-
-            // استعادة حالة القائمة الجانبية (مخفية/ظاهرة) من المرة السابقة دون وميض
-            if (_db.Get("sidebarCollapsed") == "1")
-            {
-                _sidebarOpen = false;
-                SideBar.Width = 0;
-                SideContent.Opacity = 0;
-                Canvas.SetLeft(IslandButton, 10);
-                IslandButton.ToolTip = "إظهار القائمة الجانبية";
-                IslandButton.Loaded += (s, e) => ApplySidebar(false, false);
-            }
-            Click(IslandButton, ToggleSidebar);
-            // إحساس لمسي سلس: تكبر قليلاً عند الوقوف عليها وتنكمش لحظة الضغط
-            IslandButton.MouseEnter += (s, e) => AnimateIslandScale(1.07);
-            IslandButton.MouseLeave += (s, e) => AnimateIslandScale(1);
-            IslandButton.MouseDown += (s, e) => AnimateIslandScale(0.95);
-            IslandButton.MouseUp += (s, e) => AnimateIslandScale(1.07);
+            WindowState = WindowState.Maximized;
+            HookNavBubble();
 
             _loading = true;
             Fill(GradeBar, ShortGrades);
             Fill(MarkTerm, new[] { "الترم الأول", "الترم الثاني", "الدور الثاني" });
             Fill(EntryMode, new[] { "المجمع", "تفصيلي" });
             EntryMode.SelectedIndex = _db.Get("detailedEntry") == "1" ? 1 : 0;
+            Fill(StudentTerm, new[] { "الفصل الأول", "الفصل الثاني" });
             Fill(ResultPeriod, new[] { "الفصل الأول", "الفصل الثاني", "الدور الثاني" });
             Fill(ReportsPeriod, new[] { "الفصل الأول", "الفصل الثاني", "الدور الثاني" });
-            Fill(SecretCodeModeBox, new[] { "تصاعدي", "معكوس", "بصفر بادئ" });
-            DistributionGrade.SelectionChanged += (s, e) =>
-            {
-                if (_loadingDistribution || DistributionGrade.SelectedIndex < 0) return;
-                _distributionGrade = _distributionGrades[DistributionGrade.SelectedIndex];
-                RenderDistribution();
-            };
+            CommitteeCombo.SelectionChanged += OnCommitteeSelected;
             FillSubjects();
             _loading = false;
 
@@ -100,51 +79,50 @@ namespace Kontrol.App
             RefreshTab();
         }
 
-        private void AnimateIslandScale(double value)
+        /// <summary>
+        /// الشريط الجانبي شريط رموز رفيع: عند مرور الماوس على أي رمز تظهر فقاعة عائمة (bubble float)
+        /// جنبه فيها اسم الصفحة، بلا زر إظهار/إخفاء.
+        /// </summary>
+        private readonly HashSet<ListBoxItem> _bubblesHooked = new HashSet<ListBoxItem>();
+
+        private void HookNavBubble()
         {
-            var anim = new DoubleAnimation(value, TimeSpan.FromMilliseconds(160))
-                { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
-            IslandScale.BeginAnimation(ScaleTransform.ScaleXProperty, anim);
-            IslandScale.BeginAnimation(ScaleTransform.ScaleYProperty, anim);
+            Nav.ItemContainerGenerator.StatusChanged += (s, e) => AttachAllBubbles();
+            Loaded += (s, e) => Dispatcher.BeginInvoke(new Action(AttachAllBubbles), System.Windows.Threading.DispatcherPriority.Loaded);
         }
 
-        // طيّ/إظهار القائمة الجانبية بحركة انسيابية، مع بقاء كبسولة Dynamic Island عائمة فوق الحافة
-        private void ToggleSidebar()
+        private void AttachAllBubbles()
         {
-            _sidebarOpen = !_sidebarOpen;
-            // الحفظ اختياري: أي عطل فيه لا يجب أن يمنع الطيّ نفسه
-            try { _db.Set("sidebarCollapsed", _sidebarOpen ? "0" : "1"); } catch { }
-            ApplySidebar(_sidebarOpen, true);
-        }
-
-        private void ApplySidebar(bool open, bool animate)
-        {
-            _sidebarOpen = open;
-            IslandButton.ToolTip = open ? "إخفاء القائمة الجانبية" : "إظهار القائمة الجانبية";
-            var spin = IslandButton.Template?.FindName("IslandSpin", IslandButton) as RotateTransform;
-            if (!animate)
+            foreach (var item in Nav.Items)
             {
-                SideBar.Width = open ? 196 : 0;
-                SideContent.Opacity = open ? 1 : 0;
-                Canvas.SetLeft(IslandButton, open ? 164 : 10);
-                if (spin != null) spin.Angle = open ? 0 : -180;
-                return;
+                if (!(Nav.ItemContainerGenerator.ContainerFromItem(item) is ListBoxItem row)) continue;
+                if (_bubblesHooked.Contains(row)) continue;
+                _bubblesHooked.Add(row);
+                AttachBubble(row);
             }
-            var slide = TimeSpan.FromMilliseconds(380);
-            SideBar.BeginAnimation(WidthProperty, new DoubleAnimation(open ? 196 : 0, slide)
-                { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-            // زنبرك خفيف لحركة الكبسولة يعطي إحساس الـDynamic Island
-            IslandButton.BeginAnimation(Canvas.LeftProperty, new DoubleAnimation(open ? 164 : 10, slide)
-                { EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.25 } });
-            SideContent.BeginAnimation(OpacityProperty, new DoubleAnimation(open ? 1 : 0, TimeSpan.FromMilliseconds(180))
+        }
+
+        private void AttachBubble(ListBoxItem row)
+        {
+            row.MouseEnter += (s, e) =>
             {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-                BeginTime = open ? TimeSpan.FromMilliseconds(110) : TimeSpan.Zero
-            });
-            // السهم يلفّ من تحت (زاوية سالبة) لا من فوق، ومدته متزامنة مع الانزلاق لنعومة كاملة
-            spin?.BeginAnimation(RotateTransform.AngleProperty,
-                new DoubleAnimation(open ? 0 : -180, slide)
-                    { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut } });
+                var text = row.Content as string ?? row.ToolTip as string;
+                if (string.IsNullOrWhiteSpace(text)) return;
+                NavBubbleText.Text = text;
+                NavBubble.Visibility = Visibility.Visible;
+                NavBubble.UpdateLayout();
+                var at = row.TranslatePoint(new Point(0, 0), Root);
+                var y = at.Y + row.ActualHeight / 2 - NavBubble.ActualHeight / 2;
+                Canvas.SetLeft(NavBubble, SideBar.ActualWidth + 12);
+                Canvas.SetTop(NavBubble, Math.Max(8, Math.Min(y, Root.ActualHeight - NavBubble.ActualHeight - 8)));
+                NavBubble.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(150))
+                    { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+                var slide = new DoubleAnimation(-8, 0, TimeSpan.FromMilliseconds(170))
+                    { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+                NavBubble.RenderTransform = new TranslateTransform();
+                ((TranslateTransform)NavBubble.RenderTransform).BeginAnimation(TranslateTransform.XProperty, slide);
+            };
+            row.MouseLeave += (s, e) => NavBubble.Visibility = Visibility.Collapsed;
         }
 
         private static void Fill(ListBox box, IEnumerable<string> items)
@@ -197,6 +175,12 @@ namespace Kontrol.App
                 _db.Set("detailedEntry", EntryMode.SelectedIndex.ToString());
                 ChangeMarks(false);
             };
+            StudentTerm.SelectionChanged += (s, e) =>
+            {
+                if (_loading) return;
+                BuildStudentColumns();
+                LoadStudents();
+            };
             StudentSearch.TextChanged += (s, e) => FilterStudents();
             MarkSearch.TextChanged += (s, e) => FilterMarks();
 
@@ -242,12 +226,26 @@ namespace Kontrol.App
             Click(ExportStudents, () =>
             {
                 var grade = Grade;
+                var desks = _db.GradeCommittees(grade);
                 var table = new DataTable();
-                foreach (var c in new[] { "رقم الجلوس", "الاسم", "الفصل", "النوع", "الديانة", "حالة القيد", "الرقم القومي", "الكود", "اللجنة" })
+                var term2 = StudentTermIndex == 2;
+                foreach (var c in new[] { "رقم الجلوس", "الاسم", "الصف", "الفصل", "النوع", "الديانة", "حالة القيد", "الرقم القومي", "الكود", "اللجنة" })
                     table.Columns.Add(c);
                 foreach (var s in _db.Students(grade))
-                    table.Rows.Add(s.SeatNumber, s.Name, s.Class, s.Gender, s.Religion, s.Status, s.NationalId, s.Code, s.Committee);
-                ExportExcel(table, "تلاميذ " + Grades.Name(grade));
+                    table.Rows.Add(s.SeatNumber, s.Name, Grades.Name(grade), s.Class, s.Gender, s.Religion, s.Status, s.NationalId,
+                        term2 ? s.Code2 : s.Code, s.Committee);
+
+                // ورقة ثانية: لجان هذا الصف وعدد تلاميذها وأدراجها (تُقرأ في تطبيق الأندرويد)
+                var committeesTable = new DataTable();
+                foreach (var c in new[] { "الصف", "اللجنة", "عدد التلاميذ", "الأدراج" })
+                    committeesTable.Columns.Add(c);
+                var students = _db.Students(grade);
+                var committees = Enumerable.Range(1, Math.Max(desks.Count, students.Select(st => st.Committee).DefaultIfEmpty(0).Max()))
+                    .Where(c => desks.Count >= c || students.Any(st => st.Committee == c)).ToList();
+                foreach (var committee in committees)
+                    committeesTable.Rows.Add(Grades.Name(grade), committee,
+                        students.Count(st => st.Committee == committee), committee <= desks.Count ? desks[committee - 1] : 0);
+                ExportExcel(table, "تلاميذ " + Grades.Name(grade), committeesTable);
             });
             StudentsGrid.RowEditEnding += (s, e) =>
             {
@@ -353,6 +351,7 @@ namespace Kontrol.App
                 ExportExcel(Results.ToTable(grade, CurrentResults(), _db.School, _db.SubjectConfigs(grade), CurrentPeriod), $"نتيجة {ResultPeriod.SelectedItem} {Grades.Name(grade)}");
             }
             Click(PdfSheet, PrintSheet);
+            Click(OutcomeCategories, ShowOutcomeCategories);
             Click(RepCertificates, PrintCertificates);
             Click(RepStatistics, PrintStatistics);
             Click(RepSubjectLevels, PrintSubjectLevels);
@@ -404,11 +403,12 @@ namespace Kontrol.App
                     return;
                 }
                 var all = Enumerable.Range(1, 6).SelectMany(g => _db.Students(g)).ToList();
-                var ranges = all.Where(st => st.Committee > 0).GroupBy(st => st.Committee)
+                var gradeStudents = _db.Students(Grade);
+                var ranges = gradeStudents.Where(st => st.Committee > 0).GroupBy(st => st.Committee)
                     .Select(g => (Committee: g.Key, From: g.Min(st => st.SeatNumber), To: g.Max(st => st.SeatNumber), Count: g.Count()))
                     .OrderBy(r => r.Committee).ToList();
                 ExportPdf("سجل " + n + " - " + regName + " (بالبيانات)",
-                    Pdf.ControlRegister(_db.School, period, n, true, all, ranges, _db.ObserverAssignment()));
+                    Pdf.ControlRegister(_db.School, period, n, true, all, ranges, new Dictionary<int, string[]>()));
             }
 
             Click(StudentSort, () =>
@@ -423,78 +423,106 @@ namespace Kontrol.App
                 }) { Owner = this };
                 window.ShowDialog();
             });
-            Click(OpenCommitteesSettings, () =>
+            Click(SeatNumbersButton, () =>
             {
-                var window = new CommitteesWindow(_db, () => { LoadSeatsTab(); LoadStudents(); }) { Owner = this };
+                var students = _db.Students(Grade);
+                if (students.Count == 0) { Ui.Error("لا يوجد تلاميذ في هذا الصف بعد"); return; }
+                var window = new SeatPatternWindow(Grades.Name(Grade), students.Count, _db.SeatStart(Grade), pattern =>
+                {
+                    try
+                    {
+                        _db.AssignSeatNumbers(Grade, pattern);
+                        _db.SaveSeatStart(Grade, pattern[0]);
+                        LoadStudents();
+                        LoadSeatsTab();
+                        LoadResults();
+                        Notify($"تم توزيع أرقام الجلوس على {Grades.Name(Grade)} فقط");
+                    }
+                    catch (Exception ex) { Ui.Error(ex.Message); }
+                }) { Owner = this };
                 window.ShowDialog();
             });
-            Click(ClearDistribution, () =>
+            Click(DistributeNow, () =>
             {
-                if (!Ui.Confirm("سيتم مسح توزيع اللجان والأدراج وأرقام الجلوس وعدد أدراج اللجان وجلسات الصفوف نهائياً. متابعة؟")) return;
-                _db.ClearSeatDistribution();
-                LoadSeatsTab();
-                LoadStudents();
-                Notify("تم مسح التوزيع وبيانات اللجان والجلسات");
+                if (!int.TryParse(Mark.NormalizeDigits(CommitteeCountBox.Text), out var count) || count < 1 || count > 60)
+                { Ui.Error("أدخل عدد لجان الصف (1–60)"); return; }
+                if (!int.TryParse(Mark.NormalizeDigits(DesksBox.Text), out var desks) || desks < 1 || desks > 300)
+                { Ui.Error("أدخل عدد الأدراج في كل لجنة (رقم موجب)"); return; }
+                var startSeat = _db.SeatStart(Grade);
+                if (startSeat < 1)
+                { Ui.Error("اكتب أول رقم جلوس لهذا الصف من تاب «التلاميذ» أولاً"); return; }
+                var list = Enumerable.Repeat(desks, count).ToList();
+                var plan = _db.PlanSeating(Grade, startSeat, list);
+                if (!plan.Fits)
+                {
+                    Ui.Error($"توزيع {Grades.Name(Grade)} غير ممكن:" + Environment.NewLine +
+                             string.Join(Environment.NewLine, plan.Problems));
+                    return;
+                }
+                if (!Ui.Confirm($"سيُوزَّع {Grades.Name(Grade)}: {plan.Students} تلميذ على {plan.Committees} لجنة بالترتيب (" +
+                                string.Join("، ", plan.PerCommittee.Select((c, i) => $"لجنة {i + 1}: {c}")) +
+                                $")، وأرقام الجلوس من {plan.SeatFrom} إلى {plan.SeatTo}." + Environment.NewLine +
+                                "لجان باقي الصفوف لن تتأثر. متابعة؟")) return;
+                try
+                {
+                    _db.SaveGradeCommittees(Grade, list);
+                    _db.AssignCommittees(Grade, startSeat, list);
+                    LoadSeatsTab();
+                    LoadStudents();
+                    Notify($"تم توزيع لجان {Grades.Name(Grade)}");
+                }
+                catch (Exception ex) { Ui.Error(ex.Message); }
             });
-            Click(AssignSecretCodes, () =>
+            Click(SecretCodesButton, () =>
             {
-                if (!int.TryParse(Mark.NormalizeDigits(SecretStart.Text), out var start) || start < 0)
-                { Ui.Error("أدخل بداية الرقم السري (رقم موجب)"); return; }
-                var mode = SecretCodeModeBox.SelectedIndex == 1 ? SecretCodeMode.Descending
-                    : SecretCodeModeBox.SelectedIndex == 2 ? SecretCodeMode.ZeroPadded : SecretCodeMode.Ascending;
-                if (!Ui.Confirm($"سيُعاد توزيع الأرقام السرية لتلاميذ {Grades.Name(Grade)} ({SecretCodeModeBox.SelectedItem}) من {start}. متابعة؟")) return;
-                _db.AssignSecretCodes(Grade, start, mode);
-                LoadStudents();
-                Notify("تم توزيع الأرقام السرية");
+                var students = _db.Students(Grade);
+                if (students.Count == 0) { Ui.Error("لا يوجد تلاميذ في هذا الصف بعد"); return; }
+                var window = new SecretCodesWindow(Grades.Name(Grade), students, _db.SeatStart(Grade), StudentTermIndex,
+                    (term, mode, start, digits, prefix) =>
+                    {
+                        try
+                        {
+                            _db.AssignSecretCodes(Grade, mode, start, digits, prefix, term);
+                            LoadStudents();
+                            LoadSeatsTab();
+                            LoadResults();
+                            Notify($"تم توزيع أرقام {(term == 2 ? "الفصل الثاني" : "الفصل الأول")} السرية على {Grades.Name(Grade)} فقط");
+                        }
+                        catch (Exception ex) { Ui.Error(ex.Message); }
+                    }) { Owner = this };
+                window.ShowDialog();
             });
             void PrintLabels() => ExportPdf("أرقام الجلوس", Pdf.SeatLabels(_db.School, Grade, SeatedStudents()));
-            void PrintCommittees()
+            void PrintCallListPdf()
             {
                 var byGrade = Enumerable.Range(1, 6).ToDictionary(g => g, g => _db.Students(g));
-                if (byGrade.Values.All(v => v.All(s => s.Committee == 0))) { Ui.Error("وزّع اللجان أولاً من زر «إعدادات اللجان وتوزيعها»"); return; }
-                var gradeSession = _db.GradeSessions().Select((s, i) => new { Grade = i + 1, Session = s }).ToDictionary(x => x.Grade, x => x.Session);
-                ExportPdf("كشوف المناداة", Pdf.CommitteeCallLists(_db.School, gradeSession, byGrade));
+                var ungraded = Pdf.UngradedSeating(byGrade);
+                if (ungraded.Count > 0)
+                {
+                    Ui.Error("لازم توزّع لجان كل الصفوف الأول قبل طباعة الكشوف. لسه بدون توزيع: " +
+                             string.Join("، ", ungraded.Select(Grades.Name)));
+                    return;
+                }
+                ExportPdf("كشوف المناداة", Pdf.CommitteeCallLists(_db.School, byGrade));
             }
             void PrintSecondPack()
             {
                 var rows = Results.Build(_db, Grade, Period.Annual);
                 if (!rows.Any(r => r.Result.Outcome == Outcome.SecondRound)) { Ui.Info("لا يوجد تلاميذ دور ثان"); return; }
-                var desks = _db.CommitteesDesks();
-                var size = desks.Count > 0 ? desks[0] * 2 : 30;
+                var desks = _db.GradeCommittees(Grade);
+                var size = desks.Count > 0 ? desks[0] : 30;
                 ExportPdf($"الدور الثاني - أرقام وكشوف {Grades.Name(Grade)}", Pdf.SecondRoundPack(_db.School, Grade, rows, _db.School.SecondRoundSeatStart, size));
             }
-            Click(PdfLabels, PrintLabels); Click(RepLabels, PrintLabels);
-            Click(PdfCommittees, PrintCommittees); Click(RepCommittees, PrintCommittees);
-            Click(PdfSecondPack, PrintSecondPack); Click(RepSecondPack, PrintSecondPack);
-
-            Click(DistributeObservers, () =>
+            Click(RepSecondSheet, () =>
             {
-                var committees = Enumerable.Range(1, 6).SelectMany(g => _db.Students(g))
-                    .Where(st => st.Committee > 0).Select(st => st.Committee)
-                    .Distinct().OrderBy(c => c).ToList();
-                if (committees.Count == 0)
-                { Ui.Error("لا يوجد توزيع لجان بعد — نفّذ توزيع اللجان أولاً من زر «إعدادات اللجان وتوزيعها»"); return; }
-                var names = _db.School.ObserverList();
-                if (names.Count == 0)
-                { Ui.Error("لا توجد أسماء ملاحظين — أضف الملاحظين من «الإعدادات» (قائمة الملاحظين، كل اسم في سطر) ثم احفظ بيانات المدرسة"); return; }
-                var planned = ObserverPlanner.Distribute(names, committees.Count);
-                _pendingObservers = committees.Select((c, i) => new { Committee = c, Pair = planned[i + 1] })
-                    .ToDictionary(x => x.Committee, x => x.Pair);
-                RenderObservers(_pendingObservers, false);
-                var shortOnes = ObserverPlanner.ShortCommittees(_pendingObservers);
-                if (shortOnes.Count > 0)
-                    Ui.Info("تنبيه: عدد الملاحظين (" + names.Count + ") لا يكفي لملاحظين اثنين لكل لجنة (" + committees.Count + " لجنة تحتاج " + committees.Count * 2 + " ملاحظاً). "
-                        + "وُزّع بالمتاح، وستبقى اللجان التالية بملاحظ واحد وحده لحين حل الموضوع بين المعلمين: "
-                        + string.Join("، ", shortOnes.Select(c => "لجنة " + c)) + ".");
+                var rows = Results.Build(_db, Grade, Period.SecondRound);
+                if (rows.Count == 0) { Ui.Error("لا يوجد تلاميذ في هذا الصف"); return; }
+                ExportPdf($"شيت الدور الثاني - {Grades.Name(Grade)}",
+                    Pdf.SecondRoundSheet(_db.School, Grade, rows, _db.SubjectConfigs(Grade)));
             });
-            Click(ApplyObservers, () =>
-            {
-                if (_pendingObservers == null)
-                { Ui.Info("اضغط «توزيع الملاحظين» أولاً لتوليد توزيع جديد، ثم «طبق» لحفظه"); return; }
-                _db.SetObserverAssignment(_pendingObservers);
-                RenderObservers(_pendingObservers, true);
-                Notify("تم حفظ توزيع الملاحظين — سيظهر في سجلات «توزيع الملاحظة» و«الغياب اليومي» و«استمارة الغياب» عند «طباعة بالبيانات»");
-            });
+            Click(RepLabels, PrintLabels);
+            Click(RepCommittees, PrintCallListPdf);
+            Click(RepSecondPack, PrintSecondPack);
 
             Click(Backup, () =>
             {
@@ -622,7 +650,7 @@ namespace Kontrol.App
                 var scores = _db.Scores(g);
                 var panel = new StackPanel();
                 var head = new DockPanel();
-                var count = new TextBlock { Text = students.Count + " تلميذ", FontSize = 12, Margin = new Thickness(8, 0, 0, 0), Foreground = Ui.Brush("#687A84"), VerticalAlignment = System.Windows.VerticalAlignment.Center };
+                var count = new TextBlock { Text = students.Count + " تلميذ", FontSize = 12, Margin = new Thickness(8, 0, 0, 0), Foreground = Ui.Res("Muted", "#687A84"), VerticalAlignment = System.Windows.VerticalAlignment.Center };
                 DockPanel.SetDock(count, Dock.Right);
                 head.Children.Add(count);
                 head.Children.Add(new TextBlock { Text = Grades.Name(g), FontSize = 15, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = FontWeights.Bold });
@@ -637,11 +665,11 @@ namespace Kontrol.App
                     var value = new TextBlock { Text = Math.Floor(percent) + "%", FlowDirection = FlowDirection.LeftToRight, FontSize = 12, FontWeight = FontWeights.Bold };
                     DockPanel.SetDock(value, Dock.Right);
                     line.Children.Add(value);
-                    line.Children.Add(new TextBlock { Text = term == 1 ? "رصد الترم الأول" : "رصد الترم الثاني", FontSize = 12, Foreground = Ui.Brush("#687A84") });
+                    line.Children.Add(new TextBlock { Text = term == 1 ? "رصد الترم الأول" : "رصد الترم الثاني", FontSize = 12, Foreground = Ui.Res("Muted", "#687A84") });
                     panel.Children.Add(line);
                     panel.Children.Add(new ProgressBar { Value = percent });
                 }
-                var card = new Button { Content = panel, Margin = new Thickness(6), Padding = new Thickness(16), Foreground = Ui.Brush("#1C2B33"), HorizontalContentAlignment = System.Windows.HorizontalAlignment.Stretch };
+                var card = new Button { Content = panel, Margin = new Thickness(6), Padding = new Thickness(16), Foreground = Ui.Res("Ink", "#1C2B33"), HorizontalContentAlignment = System.Windows.HorizontalAlignment.Stretch };
                 card.Click += (s, e) =>
                 {
                     GradeBar.SelectedIndex = grade - 1;
@@ -651,8 +679,12 @@ namespace Kontrol.App
             }
         }
 
+        /// <summary>١ = نصف العام، ٢ = آخر العام (يحدد أي رقم سرى يظهر في الشاشة).</summary>
+        private int StudentTermIndex => StudentTerm.SelectedIndex == 1 ? 2 : 1;
+
         private void BuildStudentColumns()
         {
+            StudentsGrid.Columns.Clear();
             void Text(string header, string property, double width, bool readOnly = false) => StudentsGrid.Columns.Add(new DataGridTextColumn
             {
                 CanUserSort = false,
@@ -672,13 +704,15 @@ namespace Kontrol.App
             Choice("النوع", nameof(Student.Gender), 80, "", "ذكر", "أنثى");
             Choice("الديانة", nameof(Student.Religion), 90, "مسلم", "مسيحي");
             Choice("حالة القيد", nameof(Student.Status), 100, "منقول", "معيد", "منقطع", "دمج");
-            Text("الكود", nameof(Student.Code), 100);
+            // رقم سري واحد فقط حسب الفصل المختار — الرقمان معاً يظهران في شيت آخر العام فقط
+            Text("الرقم السرى", StudentTermIndex == 2 ? nameof(Student.Code2) : nameof(Student.Code), 110);
             Text("ولي الأمر", nameof(Student.Guardian), 140);
             Text("العنوان", nameof(Student.Address), 180);
         }
 
         private void LoadStudents()
         {
+            LoadSeatInfo();
             var list = _db.Students(Grade);
             for (var i = 0; i < list.Count; i++) list[i].Seq = i + 1;
             StudentsGrid.ItemsSource = list;
@@ -716,11 +750,9 @@ namespace Kontrol.App
         private void SyncTermButtons()
         {
             var mid = ResultPeriod.SelectedIndex == 0;
-            var annual = ResultPeriod.SelectedIndex != 0 && ResultPeriod.SelectedIndex != 2;
-            Term1Button.Background = Ui.Brush(mid ? "#0F4C5C" : "#E3EEF1");
-            Term1Button.Foreground = Ui.Brush(mid ? "#FFFFFF" : "#0F4C5C");
-            Term2Button.Background = Ui.Brush(annual ? "#C56A00" : "#FBEEDC");
-            Term2Button.Foreground = Ui.Brush(annual ? "#FFFFFF" : "#8A4A00");
+            var annual = ResultPeriod.SelectedIndex == 1;
+            Term1Button.Style = (Style)FindResource(mid ? "TermButtonActive" : "TermButton");
+            Term2Button.Style = (Style)FindResource(annual ? "TermButtonActive" : "TermButton");
         }
 
         /// <summary>تأكيد كلمة السر قبل أي عملية مسح أو حذف.</summary>
@@ -738,11 +770,8 @@ namespace Kontrol.App
         }
 
         private List<ResultRow> _lastResults = new List<ResultRow>();
-        private readonly List<int> _distributionGrades = new List<int>();
-        private int _distributionGrade;
-        private Dictionary<int, string[]> _pendingObservers;
-
-        private bool _loadingDistribution;
+        private int _selectedCommittee;
+        private bool _suppressCommitteeSelection;
 
         /// <summary>الصفوف المحددة في جدول النتائج (تُستخدم لاستخراج الشهادات للتلاميذ المحددين فقط).</summary>
         private List<ResultRow> SelectedResultRows()
@@ -765,22 +794,70 @@ namespace Kontrol.App
             var rows = CurrentResults();
             _lastResults = rows;
             SyncTermButtons();
-            // ترويسة الشيت في الشاشة: خلية كبيرة واحدة فيها اسم المادة فوق خلاياها الفرعية مباشرة،
-            // وأعمدة ثابتة العرض تتزامن معها الترويسة الشريطية عند التمرير الأفقي (ColumnHeaderHeight=0 في XAML)
-            var header = Results.SheetScreenHeader(Grade, _db.School, _db.SubjectConfigs(Grade), CurrentPeriod);
-            var flat = header.SelectMany(g => g.Subs).Select(s => s.Text).ToList();
-            var widths = flat.Select(SheetSubWidth).ToArray();
-            Show(ResultsGrid, Results.ToTable(Grade, rows, _db.School, _db.SubjectConfigs(Grade), CurrentPeriod), widths);
-            for (var i = 0; i < ResultsGrid.Columns.Count && i < flat.Count; i++)
-                ResultsGrid.Columns[i].Header = flat[i];
-            ResultsGrid.ColumnHeaderHeight = 0;
-            BuildSheetStrip(header, widths);
+            // ترويسة الشيت في الشاشة: نفس تعريف أعمدة الـPDF بالحرف، وأعمدة ثابتة العرض تتزامن معها
+            // الترويسة الشريطية عند التمرير الأفقي (ColumnHeaderHeight=0 في XAML)
+            if (CurrentPeriod == Period.MidYear)
+            {
+                // شيت نصف العام: تعريف واحد للأعمدة يطبعه الـPDF وتعرضه الشاشة — لا يمكن أن يختلفا
+                var cols = SheetLayout.Mid(_db.School, Grade, _db.SubjectConfigs(Grade));
+                // نفس منطق المطبوع: عرض كل خانة محسوب من نصها (لا فراغ زائد) بمقياس أوضح للشاشة
+                var widths = SheetLayout.ContentEm(cols, rows).Select(SheetColumnWidth).ToArray();
+                Show(ResultsGrid, Results.SheetTable(cols, rows), widths);
+                ResultsGrid.ColumnHeaderHeight = 0;
+                // صفوف الشيت تتمدد مع النص الملتف بدل قصّه عند ارتفاع ثابت
+                ResultsGrid.RowHeight = double.NaN;
+                BuildSheetStrip(Results.SheetHead(cols), widths);
+            }
+            else
+            {
+                var header = Results.SheetScreenHeader(Grade, _db.School, _db.SubjectConfigs(Grade), CurrentPeriod);
+                // عمود «ملاحظات» أُلغي من الشيت ليطابق المطبوع المستخرج
+                if (header.Count > 0 && header[header.Count - 1].Subs.Count == 1 && header[header.Count - 1].Subs[0].Text == "ملاحظات")
+                    header.RemoveAt(header.Count - 1);
+                var flat = header.SelectMany(g => g.Subs).Select(s => s.Text).ToList();
+                var widths = flat.Select(SheetSubWidth).ToArray();
+                var table = Results.ToTable(Grade, rows, _db.School, _db.SubjectConfigs(Grade), CurrentPeriod);
+                Show(ResultsGrid, table, widths);
+                for (var i = 0; i < ResultsGrid.Columns.Count && i < flat.Count; i++)
+                    ResultsGrid.Columns[i].Header = flat[i];
+                ResultsGrid.ColumnHeaderHeight = 0;
+                if (table.Columns.Contains("notes") && ResultsGrid.Columns.Count > flat.Count)
+                    ResultsGrid.Columns[ResultsGrid.Columns.Count - 1].Visibility = Visibility.Collapsed;
+                BuildSheetStrip(header, widths);
+            }
             if (!_sheetStripWired)
             {
                 _sheetStripWired = true;
                 ResultsGrid.Loaded += (snd, e) => HookSheetScroll();
             }
             // بطاقات الأعداد انتقلت إلى تاب «الإحصاءات والنتائج» في شاشة الطباعة (LoadReportsStats)
+        }
+
+        /// <summary>
+        /// زرار «فئات نتيجة التلميذ»: يعرض الفئات الثلاث (ناجح / برنامج علاجي / غير مكتمل) وعدد التلاميذ
+        /// وأسماءهم في كل فئة — والقيمة نفسها هي النص المطبوع في عمود «نتيجة التلميذ» بالشيت.
+        /// </summary>
+        private void ShowOutcomeCategories()
+        {
+            var rows = CurrentResults();
+            var dialog = Ui.Dialog("فئات نتيجة التلميذ — " + Grades.Name(Grade), out var panel, 540);
+            panel.Children.Add(Ui.Text("الفئات الثلاث كما تُطبع في عمود «نتيجة التلميذ»:", 12));
+            foreach (var category in SheetLayout.OutcomeCategories)
+            {
+                var names = rows.Where(r => SheetLayout.OutcomeCategory(r.Result) == category).Select(r => r.Student.Name).ToList();
+                panel.Children.Add(Ui.Text(category + ": " + names.Count + " تلميذ", 14, true));
+                if (names.Count > 0)
+                    panel.Children.Add(new System.Windows.Controls.ScrollViewer
+                    {
+                        MaxHeight = 120,
+                        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                        Content = Ui.Text(string.Join("، ", names), 12)
+                    });
+            }
+            var close = Ui.Button("إغلاق", dialog.Close, "PrimaryButton");
+            close.Margin = new Thickness(4, 12, 4, 4);
+            panel.Children.Add(close);
+            dialog.ShowDialog();
         }
 
         /// <summary>عرض العمود الفرعي في شاشة الشيت حسب نوعه: الأسماء والإجراءات أوسع، والدرجات مضبوطة على قدرها.</summary>
@@ -798,6 +875,13 @@ namespace Kontrol.App
             return 86;
         }
 
+        // ارتفاع ترويسة شاشة الشيت: يكفي لالتفاف العناوين بعد تضييق الخانات على قد نصها
+        private const double SheetStripHeight = 118;
+
+        /// <summary>عرض خانة الشاشة = عرض نصها (نفس SheetLayout.ContentEm) بهامش صغير جداً فقط،
+        /// مضروب في حجم خط الشاشة — لا فراغ يمين وشمال كما كان.</summary>
+        private static double SheetColumnWidth(float em) => Math.Max(56, em * 15.0 + 20);
+
         // حالة الترويسة الشريطية لشاشة الشيت (شبكة: العمودان المجمدان يميناً ومنطقة تمرير بجانبهما تتزامن مع تمرير الجريد)
         private ScrollViewer _sheetStripViewer;
         private bool _sheetStripWired;
@@ -814,7 +898,7 @@ namespace Kontrol.App
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
                 FontSize = band ? 12 : 11.5,
                 FontWeight = band ? FontWeights.Bold : FontWeights.SemiBold,
-                Foreground = band ? Brushes.White : Ui.Brush("#16323F"),
+                Foreground = band ? Brushes.White : Ui.Res("Ink", "#16323F"),
                 LineHeight = 14
             };
             tb.Margin = new Thickness(2, 0, 2, 0);
@@ -822,9 +906,113 @@ namespace Kontrol.App
             {
                 Child = tb,
                 BorderThickness = new Thickness(0.6),
-                BorderBrush = Ui.Brush("#9FB6C4"),
-                Background = band ? (Brush)FindResource("Primary") : Ui.Brush("#E9F1F6")
+                BorderBrush = Ui.Res("Line", "#9FB6C4"),
+                Background = band ? (Brush)FindResource("Primary") : Ui.Res("PrimarySoft", "#E9F1F6")
             };
+        }
+
+        /// <summary>
+        /// ترويسة شاشة الشيت من نفس تعريف أعمدة الـPDF: صف للشريط (مواد مضافة/غير مضافة)، ثم اسم المادة فوق
+        /// أعمدتها، ثم عنوان كل عمود مع نهايته العظمى والصغرى — فالشاشة مطابقة للمطبوع في الشكل والترتيب.
+        /// العمودان الأولان (م / اسم التلميذ) مجمدان، والباقي يتحرك مع التمرير الأفقي.
+        /// </summary>
+        private void BuildSheetStrip(IReadOnlyList<Results.SheetHeadCell> head, double[] widths)
+        {
+            var outer = new Grid();
+            var frozenW = widths.Length > 1 ? widths[0] + widths[1] : 0;
+            outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(frozenW) });
+            outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            // ارتفاع ثابت يكفي لالتفاف العناوين بعد تضييق الخانات على قد نصها
+            outer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(SheetStripHeight) });
+
+            var frozenGrid = new Grid();
+            for (var i = 0; i < 2 && i < widths.Length; i++)
+                frozenGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(widths[i]) });
+            Grid.SetColumn(frozenGrid, 0);
+            outer.Children.Add(frozenGrid);
+
+            var scrollViewer = new ScrollViewer
+            {
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                CanContentScroll = false
+            };
+            Grid.SetColumn(scrollViewer, 1);
+            outer.Children.Add(scrollViewer);
+            _sheetStripViewer = scrollViewer;
+
+            var scrollGrid = new Grid { Height = SheetStripHeight, Width = Math.Max(0, widths.Skip(2).Sum()) };
+            for (var i = 2; i < widths.Length; i++)
+                scrollGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(widths[i]) });
+            scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(22) });
+            scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(26) });
+            scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(SheetStripHeight - 48) });
+            scrollViewer.Content = scrollGrid;
+            SheetHeaderHost.Child = outer;
+
+            // العمودان المجمدان (م / اسم التلميذ)
+            for (var i = 0; i < 2 && i < head.Count; i++)
+            {
+                var cell = StripCell(head[i].Sub, false);
+                cell.Background = Ui.Res("PrimarySoft", "#DCE8F0");
+                Grid.SetColumn(cell, i);
+                frozenGrid.Children.Add(cell);
+            }
+
+            // صف الشريط: «مواد مضافة للمجموع» / «مواد و أنشطة غير مضافة للمجموع» فوق كل مجموعة متجاورة
+            for (var i = 2; i < head.Count;)
+            {
+                var band = head[i].Band;
+                var run = 1;
+                while (i + run < head.Count && head[i + run].Band == band) run++;
+                if (band != "")
+                {
+                    var cell = StripCell(band, true);
+                    Grid.SetRow(cell, 0);
+                    Grid.SetColumn(cell, i - 2);
+                    Grid.SetColumnSpan(cell, run);
+                    scrollGrid.Children.Add(cell);
+                }
+                i += run;
+            }
+
+            // اسم المادة فوق أعمدتها ثم عنوان كل عمود، والأعمدة المفردة (المجموع/نسبة الحضور...) تمتد بالصفوف
+            for (var i = 2; i < head.Count;)
+            {
+                var subject = head[i].Subject;
+                if (subject == "")
+                {
+                    var cell = StripCell(head[i].Sub, false);
+                    Grid.SetRow(cell, 0);
+                    Grid.SetRowSpan(cell, 3);
+                    Grid.SetColumn(cell, i - 2);
+                    scrollGrid.Children.Add(cell);
+                    i++;
+                    continue;
+                }
+                var start = i;
+                var run = 1;
+                while (start + run < head.Count && head[start + run].Subject == subject && head[start + run].Band == head[start].Band) run++;
+                var title = StripCell(subject, false);
+                if (head[start].Band == "")
+                {
+                    Grid.SetRow(title, 0);
+                    Grid.SetRowSpan(title, 2);
+                }
+                else Grid.SetRow(title, 1);
+                Grid.SetColumn(title, start - 2);
+                Grid.SetColumnSpan(title, run);
+                scrollGrid.Children.Add(title);
+                for (var k = 0; k < run; k++)
+                {
+                    var sub = StripCell(head[start + k].Sub, false);
+                    Grid.SetRow(sub, 2);
+                    Grid.SetColumn(sub, start + k - 2);
+                    scrollGrid.Children.Add(sub);
+                }
+                i = start + run;
+            }
+            HookSheetScroll();
         }
 
         /// <summary>بناء الترويسة الشريطية فوق الشيت: المجمدان (م والاسم) ثابتان يميناً، وباقي الأعمدة في شبكة تمرير
@@ -869,7 +1057,7 @@ namespace Kontrol.App
                 if (col < 2)
                 {
                     var cell = StripCell(g.Subs[0].Text, false);
-                    cell.Background = Ui.Brush("#DCE8F0");
+                    cell.Background = Ui.Res("PrimarySoft", "#DCE8F0");
                     Grid.SetColumn(cell, col);
                     frozenGrid.Children.Add(cell);
                     col++;
@@ -953,7 +1141,7 @@ namespace Kontrol.App
             {
                 var panel = new StackPanel { Orientation = Orientation.Horizontal };
                 panel.Children.Add(new TextBlock { Text = value.ToString(), FontSize = 26, FontWeight = FontWeights.Bold, Foreground = Ui.Brush(color), Margin = new Thickness(0, 0, 10, 0) });
-                panel.Children.Add(new TextBlock { Text = title, VerticalAlignment = System.Windows.VerticalAlignment.Center, Foreground = Ui.Brush("#687A84") });
+                panel.Children.Add(new TextBlock { Text = title, VerticalAlignment = System.Windows.VerticalAlignment.Center, Foreground = Ui.Res("Muted", "#687A84") });
                 ReportsStats.Children.Add(new Border { Style = (Style)FindResource("Card"), Padding = new Thickness(16, 6, 16, 6), Margin = new Thickness(6, 0, 6, 0), Child = panel });
             }
             Stat("المقيدون", rows.Count, "#0F4C5C");
@@ -1004,19 +1192,73 @@ namespace Kontrol.App
             ExportPdf($"{kind} {ResultPeriod.SelectedItem} {Grades.Name(grade)}", create(_db.School, grade, CurrentPeriod, rows));
         }
 
+        /// <summary>
+        /// تصدير PDF آمن: يُولَّد الملف في مجلد مؤقت أولاً، ولو فشل تنسيق الصفحة يُعاد التوليد
+        /// بمقاس أصغر (بدل أن يتوقف البرنامج). لا يُنشئ الملف النهائي إلا بعد نجاح التوليد،
+        /// وأي خطأ يظهر برسالة عربية مفهومة مع تسجيله في السجل.
+        /// </summary>
         private static void ExportPdf(string name, IDocument document)
         {
             var path = Ui.SavePath(name + ".pdf", "PDF|*.pdf");
             if (path == null) return;
-            document.GeneratePdf(path);
-            Ui.Open(path);
+            var temp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kontrol-" + Guid.NewGuid().ToString("N") + ".pdf");
+            Exception failure = null;
+            try
+            {
+                foreach (var scale in new[] { 1f, 0.85f, 0.7f, 0.55f })
+                {
+                    try
+                    {
+                        Pdf.SafetyScale = scale;
+                        document.GeneratePdf(temp);
+                        failure = null;
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        failure = ex;
+                        try { if (System.IO.File.Exists(temp)) System.IO.File.Delete(temp); } catch { }
+                    }
+                }
+            }
+            finally
+            {
+                Pdf.SafetyScale = 1f;
+            }
+            if (failure != null)
+            {
+                Ui.WriteCrashLog("فشل توليد PDF: " + name, failure);
+                Ui.Error("مقدرتش أطلع ملف («" + name + "»)." + Environment.NewLine + Environment.NewLine +
+                         "كل البيانات سليمة ولم يتأثر أي شيء. جرّب تقليل عدد الأدراج في اللجنة أو أعد المحاولة، " +
+                         "ولو استمرت المشكلة ابعتلي التفاصيل من ملف السجل." + Environment.NewLine + Environment.NewLine +
+                         "التفاصيل: " + failure.Message);
+                return;
+            }
+            try
+            {
+                System.IO.File.Copy(temp, path, true);
+                Ui.Open(path);
+            }
+            catch (Exception ex)
+            {
+                Ui.WriteCrashLog("فشل حفظ ملف PDF: " + path, ex);
+                Ui.Error("اتولد الملف لكن مقدرتش أحفظه في المكان المختار: " + ex.Message);
+            }
+            finally
+            {
+                try { if (System.IO.File.Exists(temp)) System.IO.File.Delete(temp); } catch { }
+            }
         }
 
-        private static void ExportExcel(DataTable table, string title)
+
+        private static void ExportExcel(DataTable table, string title, DataTable extraSheet = null)
         {
             var path = Ui.SavePath(title + ".xlsx", ExcelFilter);
             if (path == null) return;
-            ExcelIO.WriteTable(table, title, path);
+            var sheets = new List<ExcelIO.ExportSheet> { new ExcelIO.ExportSheet { Name = "البيانات", Title = title, Table = table } };
+            if (extraSheet != null)
+                sheets.Add(new ExcelIO.ExportSheet { Name = "اللجان", Title = "لجان الصف — " + title, Table = extraSheet });
+            ExcelIO.WriteTables(sheets, path);
             Ui.Open(path);
         }
 
@@ -1028,111 +1270,151 @@ namespace Kontrol.App
             return list;
         }
 
+        // ---------- اللجان: لجان الصف المفتوح فقط، قائمة على اليمين + تفاصيل اللجنة على الشمال ----------
+
+        /// <summary>أرقام لجان الصف المفتوح (كل صف له لجانه المستقلة).</summary>
+        private List<int> CommitteeNumbers()
+        {
+            var desks = _db.GradeCommittees(Grade);
+            if (desks.Count > 0) return Enumerable.Range(1, desks.Count).ToList();
+            return _db.Students(Grade).Where(st => st.Committee > 0)
+                .Select(st => st.Committee).Distinct().OrderBy(c => c).ToList();
+        }
+
         private void LoadSeatsTab()
         {
-            LoadDistributionDisplay();
-            if (_pendingObservers != null) RenderObservers(_pendingObservers, false);
-            else
-            {
-                var saved = _db.ObserverAssignment();
-                if (saved.Count > 0) RenderObservers(saved, true);
-            }
+            var gradeDesks = _db.GradeCommittees(Grade);
+            _loading = true;
+            CommitteeCountBox.Text = (gradeDesks.Count > 0 ? gradeDesks.Count : 9).ToString();
+            DesksBox.Text = (gradeDesks.Count > 0 ? gradeDesks[0] : 20).ToString();
+            _loading = false;
+            RenderCommitteeList();
+            RenderCommitteeDetails();
         }
 
-        /// <summary>عرض من توزّع فين: كل لجنة وملاحظاها (المقترح قبل الحفظ أو المحفوظ).</summary>
-        private void RenderObservers(IReadOnlyDictionary<int, string[]> assignment, bool saved)
+        private void OnCommitteeSelected(object sender, SelectionChangedEventArgs e)
         {
-            if (assignment == null || assignment.Count == 0) { ObserversSummary.Text = ""; return; }
-            var lines = assignment.OrderBy(kv => kv.Key).Select(kv =>
-                "لجنة " + kv.Key + ": " + (kv.Value == null || kv.Value.Length == 0 ? "— بلا ملاحظ —" : string.Join(" - ", kv.Value)));
-            ObserversSummary.Text = (saved ? "توزيع الملاحظين المحفوظ (يظهر في سجلات الطباعة بالبيانات):\n"
-                : "توزيع مقترح جديد (لم يُحفظ بعد — اضغط «طبق» لحفظه):\n") + string.Join("\n", lines);
+            if (_suppressCommitteeSelection) return;
+            var index = CommitteeCombo.SelectedIndex;
+            if (index < 0 || index >= _committeeNumbers.Count) return;
+            var committee = _committeeNumbers[index];
+            if (committee == _selectedCommittee) return;
+            _selectedCommittee = committee;
+            RenderCommitteeDetails();
         }
 
-        private static string SessionWord(int session) =>
-            new[] { "", "الجلسة الأولى", "الجلسة الثانية", "الجلسة الثالثة", "الجلسة الرابعة", "الجلسة الخامسة", "الجلسة السادسة" }[(session < 1 ? 1 : session > 6 ? 6 : session)];
+        private readonly List<int> _committeeNumbers = new List<int>();
 
-        private void LoadDistributionDisplay()
+        private void RenderCommitteeList()
         {
-            var byGrade = Enumerable.Range(1, 6).ToDictionary(g => g, g => _db.Students(g));
-            _distributionGrades.Clear();
-            _distributionGrades.AddRange(byGrade.Keys.Where(g => byGrade[g].Any(s => s.Committee > 0)).OrderBy(g => g));
-            _loadingDistribution = true;
-            DistributionGrade.ItemsSource = _distributionGrades.Select(Grades.Name).ToList();
-            DistributionGrade.SelectedIndex = _distributionGrades.Contains(_distributionGrade) ? _distributionGrades.IndexOf(_distributionGrade)
-                : _distributionGrades.Contains(Grade) ? _distributionGrades.IndexOf(Grade)
-                : _distributionGrades.Count > 0 ? 0 : -1;
-            if (DistributionGrade.SelectedIndex >= 0) _distributionGrade = _distributionGrades[DistributionGrade.SelectedIndex];
-            _loadingDistribution = false;
-            RenderDistribution();
-        }
-
-        private void RenderDistribution()
-        {
-            DistributionPanel.Children.Clear();
-            var byGrade = Enumerable.Range(1, 6).ToDictionary(g => g, g => _db.Students(g));
-            var committees = _distributionGrade == 0 ? new List<int>()
-                : byGrade[_distributionGrade].Where(s => s.Committee > 0).Select(s => s.Committee).Distinct().OrderBy(c => c).ToList();
+            var committees = CommitteeNumbers();
+            var counts = _db.Students(Grade).Where(st => st.Committee > 0)
+                .GroupBy(st => st.Committee).ToDictionary(grp => grp.Key, grp => grp.Count());
+            _suppressCommitteeSelection = true;
+            _committeeNumbers.Clear();
+            CommitteeCombo.Items.Clear();
             if (committees.Count == 0)
             {
-                DistributionPanel.Children.Add(new TextBlock
+                CommitteeCombo.IsEnabled = false;
+                _suppressCommitteeSelection = false;
+                return;
+            }
+            CommitteeCombo.IsEnabled = true;
+            foreach (var committee in committees)
+            {
+                _committeeNumbers.Add(committee);
+                CommitteeCombo.Items.Add(CommitteeItemText(committee, counts.ContainsKey(committee) ? counts[committee] : 0));
+            }
+            var index = Math.Max(0, _committeeNumbers.IndexOf(_selectedCommittee));
+            _selectedCommittee = _committeeNumbers[index];
+            CommitteeCombo.SelectedIndex = index;
+            _suppressCommitteeSelection = false;
+        }
+
+        private string CommitteeItemText(int committee, int studentsCount) => $"لجنة {committee} — {studentsCount} تلميذ";
+
+        private void UpdateCommitteeListItem(int committee)
+        {
+            var index = _committeeNumbers.IndexOf(committee);
+            if (index < 0 || index >= CommitteeCombo.Items.Count) return;
+            var count = _db.Students(Grade).Count(st => st.Committee == committee);
+            CommitteeCombo.Items[index] = CommitteeItemText(committee, count);
+        }
+
+        /// <summary>خانة أول رقم جلوس للصف المفتوح: تُقرأ من الإعدادات، ولو مش محددة تُملأ ببداية افتراضية وتُحفظ.</summary>
+        /// <summary>ملخص أرقام الجلوس والأرقام السرية للصف المفتوح تحت أزرار التوزيع.</summary>
+        private void LoadSeatInfo()
+        {
+            if (SeatInfoText == null) return;
+            var start = _db.SeatStart(Grade);
+            if (start < 1)
+            {
+                start = Grade * 1000 + 1;
+                _db.SaveSeatStart(Grade, start);
+            }
+            var students = _db.Students(Grade);
+            var seats = students.Where(s => s.SeatNumber > 0).Select(s => s.SeatNumber).ToList();
+            var codes = students.Count(s => !string.IsNullOrWhiteSpace(s.Code));
+            var range = seats.Count == 0 ? "لم تُوزَّع بعد" : $"من {seats.Min()} إلى {seats.Max()} ({seats.Count} تلميذ)";
+            SeatInfoText.Text = $"{Grades.Name(Grade)}: أرقام الجلوس {range} — أرقام سرية: {codes} من {students.Count}";
+        }
+
+        /// <summary>تفاصيل اللجنة المختارة من لجان الصف المفتوح: المعلومات + الملاحظان + جدول الطلاب.</summary>
+        private void RenderCommitteeDetails()
+        {
+            CommitteeDetails.Children.Clear();
+            var committees = CommitteeNumbers();
+            if (committees.Count == 0)
+            {
+                CommitteeDetails.Children.Add(new TextBlock
                 {
-                    Text = _distributionGrades.Count == 0
-                        ? "لا يوجد توزيع لجان بعد — افتح زر «إعدادات اللجان وتوزيعها» لضبط الجلسات وعدد اللجان والأدراج ثم نفّذ التوزيع."
-                        : "لا توجد لجان لهذا الصف بعد — نفّذ التوزيع من زر «إعدادات اللجان وتوزيعها».",
-                    Margin = new Thickness(6),
-                    Foreground = (Brush)FindResource("Muted"),
-                    TextWrapping = TextWrapping.Wrap
+                    Text = $"وزّع لجان {Grades.Name(Grade)} أولاً من زر «توزيع» فوق، بعدها تظهر كل لجنة هنا بطلابها.",
+                    Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(6)
                 });
                 return;
             }
-            var sessions = _db.GradeSessions();
-            var severalSessions = byGrade.Keys.Where(g => byGrade[g].Any(s => s.Committee > 0)).Select(g => sessions[g - 1]).Distinct().Count() > 1;
-            foreach (var committee in committees)
+            if (!committees.Contains(_selectedCommittee)) _selectedCommittee = committees[0];
+            var committee = _selectedCommittee;
+
+            var desks = _db.GradeCommittees(Grade);
+            var members = _db.Students(Grade).Where(st => st.Committee == committee)
+                .OrderBy(st => st.SeatNumber).ThenBy(st => st.Name).ToList();
+            var desksCount = committee - 1 < desks.Count ? desks[committee - 1] : 0;
+
+            CommitteeDetails.Children.Add(new TextBlock { Text = $"لجنة {committee} — {Grades.Name(Grade)}", FontSize = 17, FontWeight = FontWeights.Bold });
+            CommitteeDetails.Children.Add(new TextBlock
             {
-                var gradesHere = byGrade.Keys.Where(g => byGrade[g].Any(s => s.Committee == committee)).OrderBy(g => g).ToList();
-                // الصف المختار من القائمة المنسدلة أولاً (يميناً) ثم باقي صفوف اللجنة مرتبة
-                gradesHere = gradesHere.OrderBy(g => g == _distributionGrade ? 0 : 1).ThenBy(g => g).ToList();
-                var card = new Border { Style = (Style)FindResource("Card"), Padding = new Thickness(12), Margin = new Thickness(0, 0, 0, 12) };
-                var stack = new StackPanel();
-                card.Child = stack;
-                stack.Children.Add(new TextBlock
-                {
-                    Text = $"لجنة رقم {committee}" + (severalSessions ? $" — {SessionWord(sessions[gradesHere[0] - 1])}" : "") +
-                           $"   ({gradesHere.Sum(g => byGrade[g].Count(s => s.Committee == committee))} تلميذ)",
-                    FontSize = 15, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 0, 10)
-                });
-                for (var gi = 0; gi < gradesHere.Count; gi += 2)
-                {
-                    var rowGrades = gradesHere.Skip(gi).Take(2).ToList();
-                    var grid = new Grid { Margin = new Thickness(0, 0, 0, gi + 2 < gradesHere.Count ? 14 : 0) };
-                    for (var i = 0; i < rowGrades.Count; i++)
-                        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                    if (rowGrades.Count == 1) grid.ColumnDefinitions[0].Width = new GridLength(580);
-                    stack.Children.Add(grid);
-                    for (var i = 0; i < rowGrades.Count; i++)
-                    {
-                        var g = rowGrades[i];
-                        var side = new StackPanel { Margin = new Thickness(i == 0 ? 0 : 14, 0, 0, 0) };
-                        Grid.SetColumn(side, i);
-                        var members = byGrade[g].Where(s => s.Committee == committee).ToList(); // بترتيب الفرز المحفوظ
-                        side.Children.Add(new TextBlock { Text = $"{Grades.Name(g)} ({members.Count} تلميذ)", FontWeight = FontWeights.Bold, FontSize = 13, Margin = new Thickness(0, 0, 0, 5) });
-                        var table = new DataTable();
-                        table.Columns.Add("seq").Caption = "م";
-                        table.Columns.Add("name").Caption = "الاسم";
-                        table.Columns.Add("seat").Caption = "رقم الجلوس";
-                        table.Columns.Add("religion").Caption = "الديانة";
-                        for (var r = 0; r < members.Count; r++)
-                            table.Rows.Add((r + 1).ToString(), members[r].Name, members[r].SeatNumber.ToString(), members[r].Religion);
-                        var dataGrid = new DataGrid { IsReadOnly = true, MaxHeight = 420, BorderThickness = new Thickness(0) };
-                        Show(dataGrid, table);
-                        side.Children.Add(dataGrid);
-                        grid.Children.Add(side);
-                    }
-                }
-                DistributionPanel.Children.Add(card);
-            }
+                Text = $"الأدراج: {desksCount} (درج لتلميذ من هذا الصف + تلميذ من الصف المتزاوج)    •    التلاميذ: {members.Count}" +
+                       (members.Count > 0 ? $"    •    أرقام الجلوس: {members.Min(st => st.SeatNumber)} – {members.Max(st => st.SeatNumber)}" : ""),
+                Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 10)
+            });
+
+            CommitteeDetails.Children.Add(InlineTitle($"طلاب اللجنة ({members.Count})"));
+            var table = new DataTable();
+            table.Columns.Add("seq").Caption = "م";
+            table.Columns.Add("name").Caption = "الاسم";
+            table.Columns.Add("seat").Caption = "رقم الجلوس";
+            table.Columns.Add("desk").Caption = "الدرج";
+            table.Columns.Add("class").Caption = "الفصل";
+            table.Columns.Add("religion").Caption = "الديانة";
+            for (var i = 0; i < members.Count; i++)
+                table.Rows.Add((i + 1).ToString(), members[i].Name, members[i].SeatNumber.ToString(),
+                    members[i].Desk.ToString(), members[i].Class, members[i].Religion);
+            var headerStyle = new Style(typeof(DataGridColumnHeader), (Style)FindResource(typeof(DataGridColumnHeader)));
+            headerStyle.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 0.0));
+            headerStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(6, 5, 6, 5)));
+            headerStyle.Setters.Add(new Setter(Control.VerticalContentAlignmentProperty, System.Windows.VerticalAlignment.Center));
+            var grid = new DataGrid
+            {
+                IsReadOnly = true, MaxHeight = 460, BorderThickness = new Thickness(0),
+                ColumnHeaderHeight = 34, ColumnHeaderStyle = headerStyle
+            };
+            Show(grid, table);
+            CommitteeDetails.Children.Add(grid);
         }
+
+        private static TextBlock InlineTitle(string text) =>
+            new TextBlock { Text = text, FontSize = 13, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 6, 0, 4) };
 
         private void LoadAudit()
         {
@@ -1181,7 +1463,7 @@ namespace Kontrol.App
                 return box;
             }
             var controlMembers = ListField("أعضاء لجنة الكنترول (كل اسم في سطر)", school.ControlMembers);
-            var observers = ListField("الملاحظون (كل اسم في سطر) — يُوزَّعون من تاب «الجلوس واللجان»", school.Observers);
+            var observers = ListField("أسماء المعلمين (كل اسم في سطر) — تُستخدم في سجلات الكنترول", school.Observers);
             var floorSupervisors = ListField("مراقبو الأدوار (كل اسم في سطر)", school.FloorSupervisors);
             var days1 = Field("عدد أيام الدراسة - الترم الأول", school.SchoolDaysTerm1.ToString());
             var days2 = Field("عدد أيام الدراسة - الترم الثاني", school.SchoolDaysTerm2.ToString());
@@ -1253,6 +1535,12 @@ namespace Kontrol.App
                 Notify("تم حفظ بيانات المدرسة");
                 SchoolName.Text = "مدرسة " + name.Text + " • " + year.Text;
             }, "PrimaryButton"));
+            buttons.Children.Add(Ui.Button(Theme.Current == Theme.Night ? "☀ الثيم المريح (نهاري)" : "🌙 الثيم الليلي", () =>
+            {
+                Theme.Apply(Theme.Current == Theme.Night ? Theme.Comfort : Theme.Night);
+                BuildSettings();
+                Notify(Theme.Current == Theme.Night ? "تم تفعيل الثيم الليلي" : "تم تفعيل الثيم المريح");
+            }));
             buttons.Children.Add(Ui.Button("تغيير كلمة السر", () =>
             {
                 var old = Ui.AskPassword("كلمة السر الحالية");

@@ -60,7 +60,8 @@ namespace Kontrol.App
                 Name = name, Progress = total == 0 ? "" : $"{done}/{total}", Percent = total == 0 ? 0 : done * 100.0 / total
             };
 
-            var subjects = Grades.ApplyConfig(Grades.SubjectsFor(grade, _db.School, null), _db.SubjectConfigs(grade));
+            // ترتيب المواد واحد في كل البرنامج: الأساسية ثم مجموعها ثم الدينية ثم باقي المواد
+            var subjects = Grades.DisplaySubjects(grade, _db.School, _db.SubjectConfigs(grade));
             var items = subjects.Select(subject =>
             {
                 var required = term == 3 ? students.Where(s => second[subject.Key].Contains(s.Id)).ToList() : students;
@@ -169,6 +170,9 @@ namespace Kontrol.App
             if (split)
             {
                 table.Columns.Add(SumColumn).Caption = "الإجمالي";
+                // الرصد التفصيلي: «المجموع» = مجموع الأجزاء المرصودة تلقائياً (زي SUM في الإكسل)
+                if (detailed)
+                    foreach (DataRow row in table.Rows) row[Components.Total] = PartsSum(row, subject, term);
                 foreach (DataRow row in table.Rows) row[SumColumn] = Sum(row, subject, term);
             }
             table.ColumnChanged += (s, e) =>
@@ -176,22 +180,16 @@ namespace Kontrol.App
                 if (e.Column.ColumnName == SumColumn || _syncing) return;
                 if (split)
                 {
-                    // تفصيلي أو مجمّع فقط: تعبئة الأجزاء تمسح المجموع المباشر والعكس فوراً
+                    // الرصد التفصيلي: أي جزء مرصود يتجمع تلقائياً في «المجموع»، والإجمالي = المجموع + الامتحان
                     _syncing = true;
                     try
                     {
                         var partKeys = Components.Coursework.Select(c => c.Key).ToArray();
-                        if (partKeys.Contains(e.Column.ColumnName))
-                        {
-                            if (partKeys.Any(k => Convert.ToString(e.Row[k]).Trim() != "")
-                                && Convert.ToString(e.Row[Components.Total]) != "")
-                                e.Row[Components.Total] = "";
-                        }
-                        else if (e.Column.ColumnName == Components.Total
+                        if (detailed && partKeys.Contains(e.Column.ColumnName))
+                            e.Row[Components.Total] = PartsSum(e.Row, subject, term);
+                        else if (!detailed && e.Column.ColumnName == Components.Total
                             && Convert.ToString(e.Row[Components.Total]).Trim() != "")
-                        {
                             foreach (var k in partKeys) e.Row[k] = "";
-                        }
                     }
                     finally { _syncing = false; }
                     e.Row[SumColumn] = Sum(e.Row, subject, term);
@@ -231,7 +229,7 @@ namespace Kontrol.App
                         new Binding("[" + key + "]") { Converter = new MarkColor(max.Value) }));
                 if (key == SumColumn)
                 {
-                    style.Setters.Add(new Setter(Control.BackgroundProperty, Ui.Brush("#EDF3F5")));
+                    style.Setters.Add(new Setter(Control.BackgroundProperty, Ui.Res("HeadBg", "#EDF3F5")));
                     style.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.Bold));
                 }
                 column.CellStyle = style;
@@ -262,22 +260,47 @@ namespace Kontrol.App
                 }
                 var header = !split ? (term == 3 ? "درجة الدور الثاني" : "الدرجة")
                     : key == Components.Practical ? "عملى" : key == Components.Exam ? "الامتحان" : detailed ? "المجموع" : "أعمال السنة";
-                Add(key, $"{header}\n{max:0}", Share(), false, max);
+                // في الرصد التفصيلي «المجموع» يُحسب تلقائياً من الأجزاء فلا يُكتب يدوياً
+                Add(key, $"{header}\n{max:0}", Share(), detailed && key == Components.Total, max);
             }
             if (split) Add(SumColumn, $"الإجمالي\n{subject.MaxTotal.ToString("0.##", CultureInfo.InvariantCulture)}", Share(), true, null);
         }
 
-        /// <summary>الإجمالي بنفس قواعد محرك النتائج؛ يبقى فارغاً ما دام الرصد ناقصاً أو فيه خطأ.</summary>
+        /// <summary>مجموع أجزاء أعمال السنة المرصودة فعلاً كما في SUM بالإكسل (فاضي لو مفيش أي جزء).</summary>
+        private static string PartsSum(DataRow row, Subject subject, int term)
+        {
+            var numbers = 0;
+            var absent = 0;
+            var running = 0m;
+            foreach (var (key, _, _) in Components.Coursework)
+            {
+                if (!row.Table.Columns.Contains(key)) continue;
+                if (!Mark.TryParseEntry(Convert.ToString(row[key]), Components.Max(subject, term, key), out var mark, out _)) return "";
+                if (mark.IsNumber) { running += mark.Value; numbers++; }
+                else if (mark.IsAbsent) absent++;
+            }
+            if (numbers > 0) return Mark.Of(running).ToString();
+            return absent > 0 ? Levels.Absent : "";
+        }
+
+        /// <summary>
+        /// الإجمالي الحيّ = المجموع (أو أعمال السنة في الإدخال المجمّع) + الامتحان، يُجمع مع كل كتابة
+        /// زي SUM في الإكسل بدل ما يفضل فاضي لحد ما الرصد يكتمل. أي خانة غير صحيحة تُبقي الإجمالي فاضي.
+        /// </summary>
         private static string Sum(DataRow row, Subject subject, int term)
         {
-            var set = new ScoreSet();
-            foreach (var (key, _) in ExcelIO.MarkColumns(subject, term))
+            var numbers = 0;
+            var absent = 0;
+            var running = 0m;
+            foreach (var key in new[] { Components.Total, Components.Exam })
             {
+                if (!row.Table.Columns.Contains(key)) continue;
                 if (!Mark.TryParseEntry(Convert.ToString(row[key]), Components.Max(subject, term, key), out var mark, out _)) return "";
-                set[subject.Key, term, key] = mark;
+                if (mark.IsNumber) { running += mark.Value; numbers++; }
+                else if (mark.IsAbsent) absent++;
             }
-            var result = GradeEngine.Term(subject, set, term);
-            return result.Complete ? result.Total.ToString() : "";
+            if (numbers > 0) return Mark.Of(running).ToString();
+            return absent > 0 ? Levels.Absent : "";
         }
 
         private void FilterMarks()

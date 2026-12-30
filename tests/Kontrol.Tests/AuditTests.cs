@@ -123,17 +123,18 @@ namespace Kontrol.Tests
         }
 
         [Fact]
-        public void SciencePracticalCountsInMidYearOnly()
+        public void ScienceHasNoPracticalColumn()
         {
-            // عملى العلوم (6) داخل في مجموع العلوم بنصف العام (SUM(AD:AF)) ولا يدخل في متوسط آخر العام
+            // خانة «عملى» أُلغيت من البرنامج: درجة العلوم = أعمال السنة + الامتحان فقط
             var set = new ScoreSet();
             FillAll(set, 4, 30, 45);
             var science = Grades.Find(4, "science");
             Assert.Equal(75m, GradeEngine.Term(science, set, 1).Total.Value);
             set["science", 1, Components.Practical] = Mark.Of(6);
-            Assert.Equal(81m, GradeEngine.Term(science, set, 1).Total.Value);
+            Assert.Equal(75m, GradeEngine.Term(science, set, 1).Total.Value); // العملى لا يزيد المجموع
             var annual = GradeEngine.Annual(4, set, null, "مسلم", null);
-            Assert.Equal(75m, Of(annual, "science").Score.Value); // المتوسط (75+75)/2 يتجاهل العملى
+            Assert.Equal(75m, Of(annual, "science").Score.Value);
+            Assert.DoesNotContain(ExcelIO.MarkColumns(science, 1), c => c.Key == Components.Practical);
         }
 
         [Fact]
@@ -272,7 +273,7 @@ namespace Kontrol.Tests
                         }
                     if (i == 1) db.SetMark(s.Id, "science", 3, Components.Total, Mark.Of(65));
                 }
-                db.AssignCommittees(6001, new[] { 2, 2, 2 }, new[] { 1, 1, 1, 1, 1, 1 });
+                db.AssignCommittees(6, 6001, new[] { 30, 30, 30 });
                 var annual = Results.Build(db, 6, Period.Annual);
                 var second = Results.Build(db, 6, Period.SecondRound);
                 Assert.Equal(Outcome.Passed, second.Single(r => r.Student.Name == names[1]).Result.Outcome);

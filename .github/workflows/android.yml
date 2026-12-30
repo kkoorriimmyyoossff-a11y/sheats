@@ -1,0 +1,136 @@
+name: android
+on:
+  push:
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Unit tests (قراءة الإكسل والإحصاءات)
+        id: tests
+        continue-on-error: true
+        working-directory: android
+        run: |
+          set -o pipefail
+          gradle :app:testDebugUnitTest --no-daemon --console=plain --stacktrace 2>&1 | tee /tmp/gradle-tests.log
+
+      - name: Build APK
+        if: steps.tests.outcome == 'success'
+        working-directory: android
+        run: |
+          set -o pipefail
+          gradle :app:assembleDebug --no-daemon --console=plain 2>&1 | tee /tmp/gradle-build.log
+
+      - name: Publish download (release)
+        if: steps.tests.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: android
+        run: |
+          set -o pipefail
+          cp app/build/outputs/apk/debug/app-debug.apk ../KontrolAttendance.apk
+          {
+            gh release view android-apk || gh release create android-apk --prerelease --target "$GITHUB_SHA" --title "تطبيق الغياب (أندرويد)" --notes "ثبّت KontrolAttendance.apk على الموبايل."
+            for attempt in 1 2 3; do
+              if gh release upload android-apk ../KontrolAttendance.apk --clobber; then break; fi
+              echo "محاولة الرفع $attempt فشلت — إعادة المحاولة…"
+              sleep 10
+            done
+            gh release edit android-apk --notes "آخر نسخة ناجحة: $GITHUB_SHA — نزّل KontrolAttendance.apk وثبّته على الموبايل."
+          } 2>&1 | tee /tmp/release.log
+
+      - name: Verify APK
+        if: steps.tests.outcome == 'success'
+        shell: bash
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          mkdir -p .ci
+          {
+            echo "APK size: $(du -h "$APK" | cut -f1)"
+            echo "sha256: $(sha256sum "$APK" | cut -d' ' -f1)"
+            echo "--- الملفات الأساسية داخل الـ APK:"
+            unzip -l "$APK" | grep -E "AndroidManifest.xml|classes.*\\.dex|resources.arsc" || true
+            echo "--- badging:"
+            AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | tail -1)
+            if [ -n "$AAPT" ]; then "$AAPT" dump badging "$APK" | head -6; else echo "aapt2 غير متوفر"; fi
+          } | tee .ci/apk-info.txt
+
+      # عند الفشل نحفظ السجل في الريبو حتى يمكن قراءته من خارج Actions
+      - name: Save failure log
+        if: failure() || steps.tests.outcome != 'success'
+        shell: bash
+        run: |
+          mkdir -p .ci
+          {
+            echo "=== tests: ${{ steps.tests.outcome }}"
+            echo "=== gradle-tests.log (آخر 400 سطر) ==="
+            tail -n 400 /tmp/gradle-tests.log 2>/dev/null || true
+            echo "=== gradle-build.log (آخر 200 سطر) ==="
+            tail -n 200 /tmp/gradle-build.log 2>/dev/null || true
+            echo "=== release.log (آخر 100 سطر) ==="
+            tail -n 100 /tmp/release.log 2>/dev/null || true
+            echo "=== test results ==="
+            for f in android/app/build/test-results/testDebugUnitTest/*.xml; do
+              [ -f "$f" ] || continue
+              echo "--- $f"
+              python3 - "$f" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          tree = ET.parse(sys.argv[1])
+          for case in tree.iter('testcase'):
+              failures = list(case.findall('failure')) + list(case.findall('error'))
+              for failure in failures:
+                  print(f"[FAIL] {case.get('classname')}.{case.get('name')}")
+                  print((failure.get('message') or '')[:600])
+                  print((failure.text or '')[:1500])
+          PY
+            done
+          } > .ci/last-run.log
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          push_retry() {
+            for i in 1 2 3 4 5; do
+              git push && return 0
+              git pull --rebase --autostash -X theirs || git rebase --abort || true
+              sleep 4
+            done
+            return 1
+          }
+          git add -f .ci/last-run.log
+          git diff --cached --quiet || (git commit -m "سجل فشل بناء الأندرويد [skip ci]" && push_retry)
+
+      - name: Save APK report
+        if: steps.tests.outcome == 'success'
+        shell: bash
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          push_retry() {
+            for i in 1 2 3 4 5; do
+              git push && return 0
+              git pull --rebase --autostash -X theirs || git rebase --abort || true
+              sleep 4
+            done
+            return 1
+          }
+          git rm -q --ignore-unmatch .ci/last-run.log || true
+          git add -A .ci
+          git diff --cached --quiet || (git commit -m "تقرير فحص APK [skip ci]" && push_retry) || echo "تعذر تحديث التقرير — الـAPK اتنشر بالفعل"
+
+      - name: Fail job if tests failed
+        if: steps.tests.outcome != 'success'
+        run: exit 1

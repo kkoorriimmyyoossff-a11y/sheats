@@ -17,8 +17,15 @@ namespace Kontrol.App
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
+            try { Theme.Apply(Theme.Load()); } catch { }
             if (ResourcesOnly) return;
-            DispatcherUnhandledException += (s, a) => { Ui.Error(a.Exception.Message); a.Handled = true; };
+            DispatcherUnhandledException += (s, a) =>
+            {
+                Ui.WriteCrashLog("خطأ غير متوقع", a.Exception);
+                Ui.Error("حصل خطأ غير متوقع لكن البرنامج كمّل شغل والبيانات سليمة." + Environment.NewLine + Environment.NewLine +
+                         "التفاصيل: " + a.Exception.Message);
+                a.Handled = true;
+            };
             _single = new Mutex(true, "MahmoudYoussef.Kontrol", out var isNew);
             if (!isNew) { Ui.Info("البرنامج مفتوح بالفعل"); Shutdown(); return; }
 

@@ -1,0 +1,30 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- ثيم «مريح للعين»: رمادي مزرق هادي بدل الأبيض الناصع -->
+    <SolidColorBrush x:Key="Back" Color="#E5EBED"/>
+    <SolidColorBrush x:Key="Surface" Color="#F4F7F8"/>
+    <SolidColorBrush x:Key="SurfaceAlt" Color="#EAEFF1"/>
+    <SolidColorBrush x:Key="Line" Color="#CFDADE"/>
+    <SolidColorBrush x:Key="Ink" Color="#18272F"/>
+    <SolidColorBrush x:Key="Muted" Color="#5C707A"/>
+    <SolidColorBrush x:Key="Primary" Color="#0E4757"/>
+    <SolidColorBrush x:Key="PrimaryDark" Color="#0A2A34"/>
+    <SolidColorBrush x:Key="PrimarySoft" Color="#D9E7EA"/>
+    <SolidColorBrush x:Key="Accent" Color="#D9631A"/>
+    <SolidColorBrush x:Key="Danger" Color="#A93444"/>
+    <SolidColorBrush x:Key="HeadBg" Color="#D7E3E7"/>
+    <SolidColorBrush x:Key="HeadInk" Color="#0E4757"/>
+    <SolidColorBrush x:Key="Selection" Color="#F6E2D3"/>
+    <SolidColorBrush x:Key="TermActive" Color="#1668A0"/>
+    <SolidColorBrush x:Key="TermIdle" Color="#FBFDFD"/>
+    <SolidColorBrush x:Key="TermIdleInk" Color="#3D525C"/>
+    <SolidColorBrush x:Key="RailBg" Color="#0A2A34"/>
+    <SolidColorBrush x:Key="RailIcon" Color="#93B3BD"/>
+    <SolidColorBrush x:Key="RailIconActive" Color="#FFA05A"/>
+    <SolidColorBrush x:Key="BubbleBg" Color="#123844"/>
+    <SolidColorBrush x:Key="BubbleInk" Color="#ECF6F8"/>
+    <SolidColorBrush x:Key="Green" Color="#1F7A57"/>
+    <SolidColorBrush x:Key="OnPrimary" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="SelectBg" Color="#0E4757"/>
+    <SolidColorBrush x:Key="SelectInk" Color="#FFFFFF"/>
+</ResourceDictionary>

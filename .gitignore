@@ -3,3 +3,24 @@ obj/
 dist/
 .vs/
 *.user
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
+*.apk
+*.aab
+*.keystore
+
+# سجل مؤقت يُكتب عند فشل البناء فقط (يُرفع يدوياً من الـ workflow)
+.ci/last-run.log
+
+# ملفات بيانات المدرسة الحقيقية ومفتاح الترخيص — تبقى على القرص ولا تُرفع
+/*.xlsb
+/*.xlsm
+/*.xlsx
+/*.docx
+*.kgkey
