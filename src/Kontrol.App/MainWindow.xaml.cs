@@ -258,22 +258,20 @@ namespace Kontrol.App
                         students.Count(st => st.Committee == committee), committee <= desks.Count ? desks[committee - 1] : 0);
                 ExportExcel(table, "تلاميذ " + Grades.Name(grade), committeesTable);
             });
+            // كل تعديل في شاشة التلاميذ يُحفظ لحظته: عند نهاية تحرير الخانة، وعند تغيير الصف، وعند مغادرة الشاشة
             StudentsGrid.RowEditEnding += (s, e) =>
             {
                 if (e.EditAction != DataGridEditAction.Commit || !(e.Row.Item is Student student)) return;
-                Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    try
-                    {
-                        student.NationalId = Mark.NormalizeDigits(student.NationalId).Trim();
-                        if (student.NationalId != "" && Student.BirthDate(student.NationalId) == null)
-                            Ui.Error($"الرقم القومي غير صحيح: {student.Name}");
-                        if (student.Gender == "") student.Gender = Student.GenderFromNationalId(student.NationalId);
-                        _db.Save(student);
-                    }
-                    catch (Exception ex) { Ui.Error(ex.Message); LoadStudents(); }
-                }));
+                Dispatcher.BeginInvoke(new Action(() => PersistStudent(student)));
             };
+            StudentsGrid.CellEditEnding += (s, e) =>
+            {
+                if (e.EditAction != DataGridEditAction.Commit || !(e.Row.Item is Student student)) return;
+                // بعد أن يضخّم الجدول القيمة في الكائن، نحفظ فوراً (قبل الانتقال من الصف)
+                Dispatcher.BeginInvoke(new Action(() => PersistStudent(student)));
+            };
+            StudentsGrid.CurrentCellChanged += (s, e) => Dispatcher.BeginInvoke(new Action(CommitStudentEdits));
+            StudentsGrid.LostKeyboardFocus += (s, e) => CommitStudentEdits();
 
             SetupMarksGrid();
             Click(Term1Button, () => { ResultPeriod.SelectedIndex = 0; MarkTerm.SelectedIndex = 0; });
@@ -581,7 +579,7 @@ namespace Kontrol.App
 
         private void ChangeGrade()
         {
-            StudentsGrid.CommitEdit(DataGridEditingUnit.Row, true);
+            CommitStudentEdits();
             if (_marks != null && _markContext.Grade != Grade && !SaveIfDirty())
             {
                 _loading = true;
@@ -690,6 +688,34 @@ namespace Kontrol.App
             }
         }
 
+        /// <summary>تثبيت أي تحرير معلّق في جدول التلاميذ ثم حفظه (يُنادى قبل أي إعادة تحميل أو انتقال).</summary>
+        private void CommitStudentEdits()
+        {
+            try
+            {
+                var row = StudentsGrid.CurrentCell.Item as Student ?? StudentsGrid.SelectedItem as Student;
+                StudentsGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+                StudentsGrid.CommitEdit(DataGridEditingUnit.Row, true);
+                if (row != null) PersistStudent(row);
+            }
+            catch { /* لا شيء: الحفظ الفعلي يتم في نهاية التحرير */ }
+        }
+
+        /// <summary>حفظ تلميذ واحد في قاعدة البيانات بعد أي تعديل في الشاشة.</summary>
+        private void PersistStudent(Student student)
+        {
+            if (student == null || string.IsNullOrWhiteSpace(student.Name)) return;
+            try
+            {
+                student.NationalId = Mark.NormalizeDigits(student.NationalId).Trim();
+                if (student.NationalId != "" && Student.BirthDate(student.NationalId) == null)
+                    Ui.Error($"الرقم القومي غير صحيح: {student.Name}");
+                if (student.Gender == "") student.Gender = Student.GenderFromNationalId(student.NationalId);
+                _db.Save(student);
+            }
+            catch (Exception ex) { Ui.Error(ex.Message); }
+        }
+
         /// <summary>١ = نصف العام، ٢ = آخر العام (يحدد أي رقم سرى يظهر في الشاشة).</summary>
         private int StudentTermIndex => StudentTerm.SelectedIndex == 1 ? 2 : 1;
 
@@ -702,11 +728,34 @@ namespace Kontrol.App
                 Header = header, Width = width, IsReadOnly = readOnly,
                 Binding = new Binding(property) { Mode = readOnly ? BindingMode.OneWay : BindingMode.TwoWay }
             });
-            void Choice(string header, string property, double width, params string[] items) => StudentsGrid.Columns.Add(new DataGridComboBoxColumn
+            // القوائم المنسدلة عنصر حقيقي داخل الخانة (لا عمود DataGridComboBoxColumn)
+            // حتى يُطبَّق الاختيار ويُحفظ لحظة اختياره، مثل عمود «دمج»
+            void Choice(string header, string property, double width, params string[] items)
             {
-                CanUserSort = false,
-                Header = header, Width = width, ItemsSource = items, SelectedItemBinding = new Binding(property)
-            });
+                var prop = typeof(Student).GetProperty(property);
+                var combo = new FrameworkElementFactory(typeof(ComboBox));
+                combo.SetBinding(Selector.SelectedItemProperty, new Binding(property)
+                {
+                    Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged
+                });
+                combo.SetValue(ItemsControl.ItemsSourceProperty, items);
+                combo.SetValue(FrameworkElement.MarginProperty, new Thickness(2, 1, 2, 1));
+                combo.SetValue(FrameworkElement.VerticalAlignmentProperty, System.Windows.VerticalAlignment.Center);
+                combo.AddHandler(Selector.SelectionChangedEvent, new SelectionChangedEventHandler((sender, args) =>
+                {
+                    // التهيئة/التمرير لا تُحفظ؛ الحفظ عند اختيار فعلي من المستخدم (العنصر في حالة تركيز)
+                    if (!(sender is FrameworkElement fe) || !fe.IsKeyboardFocusWithin) return;
+                    if (!(fe.DataContext is Student student) || prop == null) return;
+                    var chosen = args.AddedItems.Count > 0 ? args.AddedItems[0] as string ?? "" : "";
+                    prop.SetValue(student, chosen);
+                    PersistStudent(student);
+                }));
+                StudentsGrid.Columns.Add(new DataGridTemplateColumn
+                {
+                    Header = header, Width = width, CanUserSort = false,
+                    CellTemplate = new DataTemplate { VisualTree = combo }
+                });
+            }
             Text("م", nameof(Student.Seq), 40, true);
             Text("الجلوس", nameof(Student.SeatNumber), 70, true);
             Text("الاسم", nameof(Student.Name), 260);
@@ -745,6 +794,7 @@ namespace Kontrol.App
 
         private void LoadStudents()
         {
+            CommitStudentEdits();
             LoadSeatInfo();
             var list = _db.Students(Grade);
             for (var i = 0; i < list.Count; i++) list[i].Seq = i + 1;
@@ -767,6 +817,7 @@ namespace Kontrol.App
 
         protected override void OnClosing(CancelEventArgs e)
         {
+            CommitStudentEdits();
             if (!SaveIfDirty()) e.Cancel = true;
             base.OnClosing(e);
         }
