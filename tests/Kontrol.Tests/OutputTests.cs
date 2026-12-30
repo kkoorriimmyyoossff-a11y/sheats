@@ -91,9 +91,8 @@ namespace Kontrol.Tests
                 var document = Pdf.ControlRegister(db.School, Period.Annual, 27, true, all);
                 var images = document.GenerateImages(new ImageGenerationSettings { RasterDpi = 70 }).ToList();
 
-                // ٣ أغلفة عامة + غلاف لكل لجنة، كل صفحة تحمل غلافين
-                var expectedPages = (int)Math.Ceiling((committees + 3) / 2.0);
-                Assert.Equal(expectedPages, images.Count);
+                // ٣ أغلفة عامة + غلاف لكل لجنة، وغلاف واحد في كل صفحة
+                Assert.Equal(committees + 3, images.Count);
 
                 for (var i = 0; i < Math.Min(4, images.Count); i++)
                     File.WriteAllBytes(Path.Combine(Previews, $"pdf-register-covers-{i + 1}.png"), images[i]);

@@ -2417,22 +2417,22 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
 
                 for (var i = 0; i < covers.Count; i++)
                 {
-                    if (i > 0 && i % 2 == 0) column.Item().PageBreak();   // غلافان في كل صفحة
+                    if (i > 0) column.Item().PageBreak();   // غلاف واحد في كل صفحة
                     var cover = covers[i];
                     column.Item().ShowEntire().Border(1.5f).BorderColor(Colors.Black).Padding(18).Column(c =>
                     {
                         RegMiniHeader(c, d.School, d.Period);
                         if (cover.Blank)
                         {
-                            c.Item().PaddingTop(14).Border(0.8f).BorderColor(Colors.Black).Height(250f);
+                            c.Item().PaddingTop(16).Border(0.8f).BorderColor(Colors.Black).Height(430f);
                         }
                         else
                         {
-                            c.Item().PaddingTop(14).AlignCenter().Text($"لجنة رقم ( {cover.Number} )").FontSize(18).Bold();
-                            if (cover.Grade != "") c.Item().PaddingTop(6).AlignCenter().Text(cover.Grade).FontSize(14).Bold();
+                            c.Item().PaddingTop(40).AlignCenter().Text($"لجنة رقم ( {cover.Number} )").FontSize(24).Bold();
+                            if (cover.Grade != "") c.Item().PaddingTop(10).AlignCenter().Text(cover.Grade).FontSize(17).Bold();
                             foreach (var line in cover.Lines)
-                                c.Item().PaddingTop(6).AlignCenter().Text(line).FontSize(12);
-                            c.Item().PaddingTop(8).AlignCenter().Text("عدد أوراق الإجابة : ................").FontSize(11);
+                                c.Item().PaddingTop(10).AlignCenter().Text(line).FontSize(14);
+                            c.Item().PaddingTop(14).AlignCenter().Text("عدد أوراق الإجابة : ................").FontSize(13);
                         }
                         c.Item().PaddingTop(4);
                         RegSignatures(c, d, "رئيس الكنترول", "رئيس اللجان");
