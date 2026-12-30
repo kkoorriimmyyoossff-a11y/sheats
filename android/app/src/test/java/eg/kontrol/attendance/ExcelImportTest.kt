@@ -15,7 +15,7 @@ class ExcelImportTest {
         assertEquals(listOf(1), outcome.grades)
 
         val first = outcome.students.first()
-        assertEquals(ArabicText.normalize("احمد عبدالسلام ميكائيل غنيوه"), ArabicText.normalize(first.name))
+        assertEquals(ArabicText.normalize("تلميذ تجريبى أول"), ArabicText.normalize(first.name))
         assertEquals(1001, first.seat)
         assertEquals(1, first.committee)
         assertEquals(1, first.grade)
@@ -61,21 +61,18 @@ class ExcelImportTest {
     @Test
     fun `الملف العريض متعدد الصفوف يُقرأ لكل صف على حدة`() {
         val outcome = ExcelImport.parseFile(TestFiles.xlsx("kontrol_wide.xlsx"))
-        assertTrue("عدد التلاميذ ${outcome.students.size}", outcome.students.size in 1050..1120)
+        assertEquals(180, outcome.students.size) // 6 صفوف × 30 تلميذاً (بيانات صناعية)
         assertEquals(listOf(1, 2, 3, 4, 5, 6), outcome.grades)
 
-        // عدد التلاميذ في كل صف منطقي (أكثر من 140)
+        // عدد التلاميذ متساوٍ في الصفوف الستة
         for (grade in 1..6) {
-            assertTrue(
-                "الصف $grade فيه ${outcome.students.count { it.grade == grade }} تلميذاً",
-                outcome.students.count { it.grade == grade } > 140
-            )
+            assertEquals("الصف $grade", 30, outcome.students.count { it.grade == grade })
         }
 
-        val known = outcome.students.first { ArabicText.searchKey(it.name) == ArabicText.searchKey("احمد عبدالسلام ميكائيل غنيوه") }
+        val known = outcome.students.first { ArabicText.searchKey(it.name) == ArabicText.searchKey("تلميذ تجريبى أول") }
         assertEquals(1, known.grade)
-        assertEquals("31911053300171", known.nationalId)
-        assertEquals("510861457", known.code)
+        assertEquals("31911053000001", known.nationalId)
+        assertEquals("5100001", known.code)
 
         // الملف لا يحتوي على رقم جلوس أو لجنة
         assertTrue(outcome.students.all { it.seat == 0 })
@@ -85,7 +82,7 @@ class ExcelImportTest {
     @Test
     fun `اسم يبدأ بكلمة اسم لا يُحسب عنواناً`() {
         val outcome = ExcelImport.parseFile(TestFiles.xlsx("kontrol_wide.xlsx"))
-        // «اسماعيل ابراهيم عيسي يادم» من الصف الأول: اسم عادي وليس عنوان عمود
+        // «اسماعيل تجريبى رقم 3» من الصف الأول: اسم عادي وليس عنوان عمود
         assertTrue(outcome.students.any { ArabicText.searchKey(it.name).startsWith("اسماعيل") })
     }
 
