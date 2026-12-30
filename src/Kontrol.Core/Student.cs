@@ -31,8 +31,8 @@ namespace Kontrol.Core
         public string Code2 { get; set; } = "";
         /// <summary>تلميذ دمج (مدمج) — صفة مستقلة عن حالة القيد، تُعلَّم بمربع اختيار.</summary>
         public bool Merge { get; set; }
-        /// <summary>الاسم كما يُطبع في كشوف النداء: بين قوسين لتلميذ الدمج.</summary>
-        public string DisplayName => Merge ? "(" + Name + ")" : Name;
+        /// <summary>الاسم كما يُطبع في كشوف النداء: يتبعه «(دمج)» لتلميذ الدمج.</summary>
+        public string DisplayName => Merge ? Name + " (دمج)" : Name;
         public int SeatNumber { get; set; }
         public int Committee { get; set; }
         public int Desk { get; set; }
