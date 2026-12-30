@@ -53,8 +53,9 @@ namespace Kontrol.App
             InitializeComponent();
             Style = (Style)Application.Current.FindResource("AppWindow");
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            Title = Branding.AppName + " - " + Branding.Credit;
+            Title = Branding.FullName + " - " + Branding.Credit;
             CreditText.Text = Branding.Credit;
+            AppLogo.Source = Ui.Logo();
             WindowState = WindowState.Maximized;
             HookNavBubble();
 
@@ -74,6 +75,16 @@ namespace Kontrol.App
             BuildSettings();
             WireEvents();
             _toastTimer.Tick += (s, e) => { _toastTimer.Stop(); Toast.Visibility = Visibility.Collapsed; };
+            // ظهور ناعم للبرنامج بعد تسجيل الدخول
+            Loaded += (s, e) =>
+            {
+                var fade = new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(380))
+                {
+                    EasingFunction = new System.Windows.Media.Animation.CubicEase
+                    { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut }
+                };
+                BeginAnimation(OpacityProperty, fade);
+            };
             Tabs.SelectedIndex = 0;
             Nav.SelectedIndex = 0;
             RefreshTab();

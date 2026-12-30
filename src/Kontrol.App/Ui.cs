@@ -12,6 +12,22 @@ namespace Kontrol.App
     {
         private const MessageBoxOptions Rtl = MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign;
 
+        /// <summary>لوجو البرنامج (مورد داخل المشروع). يرجع null إن لم يوجد حتى لا تتعطل أي شاشة.</summary>
+        public static ImageSource Logo()
+        {
+            try
+            {
+                var image = new System.Windows.Media.Imaging.BitmapImage();
+                image.BeginInit();
+                image.UriSource = new Uri("pack://application:,,,/Assets/logo.png", UriKind.Absolute);
+                image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                image.EndInit();
+                image.Freeze();
+                return image;
+            }
+            catch { return null; }
+        }
+
         public static void Info(string text) =>
             MessageBox.Show(text, Branding.AppName, MessageBoxButton.OK, MessageBoxImage.Information, MessageBoxResult.OK, Rtl);
 
@@ -122,51 +138,204 @@ namespace Kontrol.App
 
     public sealed class LoginWindow : Window
     {
+        private readonly Border _card;
+        private readonly StackPanel _panel;
+        private readonly Button _enter;
+        private readonly PasswordBox _password = new PasswordBox();
+        private readonly PasswordBox _confirm = new PasswordBox();
+        private readonly Border _busy;
+        private bool _busyNow;
+
         public LoginWindow(Database db)
         {
             var firstRun = db.Get("password") == "";
             Style = (Style)Application.Current.FindResource("AppWindow");
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            Title = Branding.AppName;
-            Width = 440;
+            Title = Branding.FullName;
+            Width = 470;
             SizeToContent = SizeToContent.Height;
             ResizeMode = ResizeMode.NoResize;
 
-            var panel = new StackPanel { Margin = new Thickness(28) };
-            var password = new PasswordBox();
-            var confirm = new PasswordBox();
-            var title = Ui.Text(Branding.AppName, 26, true);
-            title.Foreground = Ui.Res("Primary", "#0F4C5C");
-            title.TextAlignment = TextAlignment.Center;
-            panel.Children.Add(title);
-            panel.Children.Add(Ui.Text(firstRun ? "أول تشغيل: اختر كلمة سر (4 حروف على الأقل). احفظها جيداً." : "أدخل كلمة السر"));
-            panel.Children.Add(password);
+            _panel = new StackPanel { Margin = new Thickness(30, 26, 30, 20) };
+
+            // اللوجو + اسم البرنامج
+            var logo = new Image
+            {
+                Source = Ui.Logo(), Width = 104, Height = 104, Stretch = Stretch.Uniform,
+                HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 8),
+                RenderTransformOrigin = new Point(0.5, 0.5),
+                RenderTransform = new ScaleTransform(0.75, 0.75), Opacity = 0
+            };
+            _panel.Children.Add(logo);
+            var brand = Ui.Text(Branding.AppName, 34, true);
+            brand.HorizontalAlignment = HorizontalAlignment.Center;
+            brand.TextAlignment = TextAlignment.Center;
+            brand.Foreground = Ui.Res("Primary", "#0F4C5C");
+            brand.Opacity = 0;
+            _panel.Children.Add(brand);
+            var sub = Ui.Text(Branding.AppArabic, 14);
+            sub.HorizontalAlignment = HorizontalAlignment.Center;
+            sub.TextAlignment = TextAlignment.Center;
+            sub.Opacity = 0;
+            _panel.Children.Add(sub);
+            _panel.Children.Add(new Border
+            {
+                Height = 1, Margin = new Thickness(6, 14, 6, 12), Background = Ui.Res("PrimarySoft", "#DCEAEE"), Opacity = 0
+            });
+
+            _panel.Children.Add(Ui.Text(firstRun ? "أول تشغيل: اختر كلمة سر (4 حروف على الأقل). احفظها جيداً." : "أدخل كلمة السر"));
+            _password.FontSize = 18;
+            _panel.Children.Add(_password);
             if (firstRun)
             {
-                panel.Children.Add(Ui.Text("أعد كتابة كلمة السر"));
-                panel.Children.Add(confirm);
+                _panel.Children.Add(Ui.Text("أعد كتابة كلمة السر"));
+                _confirm.FontSize = 18;
+                _panel.Children.Add(_confirm);
             }
-            var enter = Ui.Button("دخول", () =>
+
+            // شريط تقدّم يظهر أثناء الدخول
+            _busy = new Border
             {
-                if (firstRun)
-                {
-                    if (password.Password.Length < 4) { Ui.Error("كلمة السر قصيرة"); return; }
-                    if (password.Password != confirm.Password) { Ui.Error("الكلمتان غير متطابقتين"); return; }
-                    db.Set("password", Core.Password.Hash(password.Password));
-                }
-                else if (!Core.Password.Verify(password.Password, db.Get("password")))
-                {
-                    db.Log("محاولة دخول بكلمة سر خاطئة");
-                    Ui.Error("كلمة السر خاطئة");
-                    return;
-                }
-                DialogResult = true;
-            }, "PrimaryButton");
-            enter.IsDefault = true;
-            panel.Children.Add(enter);
-            panel.Children.Add(Ui.Text(Branding.Credit, 11));
-            Content = new Border { Style = (Style)Application.Current.FindResource("Card"), Margin = new Thickness(18), Padding = new Thickness(0), Child = panel };
-            Loaded += (s, e) => password.Focus();
+                Visibility = Visibility.Collapsed, Opacity = 0, Height = 4, CornerRadius = new CornerRadius(2),
+                Margin = new Thickness(2, 10, 2, 2), Background = Ui.Res("PrimarySoft", "#DCEAEE"),
+                Child = new Border { Background = Ui.Res("Primary", "#0F4C5C"), Width = 120, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(2) }
+            };
+            _panel.Children.Add(_busy);
+
+            _enter = Ui.Button("تسجيل الدخول", () => Submit(db, firstRun), "PrimaryButton");
+            _enter.IsDefault = true;
+            _enter.FontSize = 17;
+            _enter.Height = 46;
+            _panel.Children.Add(_enter);
+            var credit = Ui.Text(Branding.Credit, 11);
+            credit.HorizontalAlignment = HorizontalAlignment.Center;
+            credit.TextAlignment = TextAlignment.Center;
+            credit.Opacity = 0;
+            _panel.Children.Add(credit);
+
+            _card = new Border
+            {
+                Style = (Style)Application.Current.FindResource("Card"), Margin = new Thickness(18),
+                Padding = new Thickness(0), Child = _panel, Opacity = 0,
+                RenderTransformOrigin = new Point(0.5, 0.5),
+                RenderTransform = new TranslateTransform(0, 22)
+            };
+            Content = _card;
+
+            // حركة دخول ناعمة: البطاقة تنزلق وتظهر، واللوجو ينبض، ثم بقية العناصر
+            Loaded += (s, e) =>
+            {
+                Animate(_card, Window.OpacityProperty, null, 0, 1, 420, 0);
+                Slide(_card, 22, 0, 480, 0);
+                Pop(logo, 0.75, 1, 700, 60);
+                Animate(logo, UIElement.OpacityProperty, null, 0, 1, 380, 60);
+                FadeIn(brand, 140);
+                FadeIn(sub, 220);
+                FadeIn(credit, 320);
+                _password.Focus();
+            };
+        }
+
+        private static void Animate(UIElement el, System.Windows.DependencyProperty prop, System.Windows.Media.Animation.IEasingFunction ease,
+            double from, double to, int ms, int delay)
+        {
+            var anim = new System.Windows.Media.Animation.DoubleAnimation(from, to, TimeSpan.FromMilliseconds(ms))
+            {
+                BeginTime = TimeSpan.FromMilliseconds(delay),
+                EasingFunction = ease ?? new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut }
+            };
+            el.BeginAnimation(prop, anim);
+        }
+
+        private static void Slide(UIElement el, double from, double to, int ms, int delay)
+        {
+            if (!(el.RenderTransform is TranslateTransform tr))
+            {
+                tr = new TranslateTransform();
+                el.RenderTransform = tr;
+            }
+            tr.BeginAnimation(TranslateTransform.YProperty, new System.Windows.Media.Animation.DoubleAnimation(from, to, TimeSpan.FromMilliseconds(ms))
+            {
+                BeginTime = TimeSpan.FromMilliseconds(delay),
+                EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut }
+            });
+        }
+
+        private static void Pop(UIElement el, double from, double to, int ms, int delay)
+        {
+            if (!(el.RenderTransform is ScaleTransform sc))
+            {
+                sc = new ScaleTransform(from, from);
+                el.RenderTransform = sc;
+            }
+            var ease = new System.Windows.Media.Animation.BackEase
+            {
+                Amplitude = 0.35, EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut
+            };
+            var duration = TimeSpan.FromMilliseconds(ms);
+            var begin = TimeSpan.FromMilliseconds(delay);
+            sc.BeginAnimation(ScaleTransform.ScaleXProperty, new System.Windows.Media.Animation.DoubleAnimation(from, to, duration) { BeginTime = begin, EasingFunction = ease });
+            sc.BeginAnimation(ScaleTransform.ScaleYProperty, new System.Windows.Media.Animation.DoubleAnimation(from, to, duration) { BeginTime = begin, EasingFunction = ease });
+        }
+
+        private static void FadeIn(UIElement el, int delay) =>
+            Animate(el, UIElement.OpacityProperty, null, 0, 1, 420, delay);
+
+        /// <summary>اهتزاز خفيف عند كلمة السر الخطأ.</summary>
+        private void Shake()
+        {
+            var tr = _card.RenderTransform as TranslateTransform ?? new TranslateTransform();
+            _card.RenderTransform = tr;
+            var shake = new System.Windows.Media.Animation.DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(380) };
+            foreach (var (value, ms) in new[] { (-9.0, 0), (9.0, 70), (-6.0, 140), (6.0, 210), (-3.0, 280), (0.0, 350) })
+                shake.KeyFrames.Add(new System.Windows.Media.Animation.EasingDoubleKeyFrame(value,
+                    System.Windows.Media.Animation.KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(ms))));
+            tr.BeginAnimation(TranslateTransform.XProperty, shake);
+        }
+
+        /// <summary>خروج ناعم من الشاشة بعد نجاح الدخول.</summary>
+        private async System.Threading.Tasks.Task LeaveAsync()
+        {
+            _busy.Visibility = Visibility.Visible;
+            Animate(_busy, UIElement.OpacityProperty, null, 0, 1, 220, 0);
+            var bar = (Border)_busy.Child;
+            bar.BeginAnimation(WidthProperty, new System.Windows.Media.Animation.DoubleAnimation(120, 372, TimeSpan.FromMilliseconds(560))
+            {
+                EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseInOut }
+            });
+            await System.Threading.Tasks.Task.Delay(600);
+            var sc = new ScaleTransform(1, 1);
+            _card.RenderTransformOrigin = new Point(0.5, 0.5);
+            _card.RenderTransform = sc;
+            var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseIn };
+            _card.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(280)) { EasingFunction = ease });
+            var scale = new System.Windows.Media.Animation.DoubleAnimation(1, 1.04, TimeSpan.FromMilliseconds(280)) { EasingFunction = ease };
+            sc.BeginAnimation(ScaleTransform.ScaleXProperty, scale);
+            sc.BeginAnimation(ScaleTransform.ScaleYProperty, scale);
+            await System.Threading.Tasks.Task.Delay(290);
+            DialogResult = true;
+        }
+
+        private async void Submit(Database db, bool firstRun)
+        {
+            if (_busyNow) return;
+            if (firstRun)
+            {
+                if (_password.Password.Length < 4) { Ui.Error("كلمة السر قصيرة"); Shake(); return; }
+                if (_password.Password != _confirm.Password) { Ui.Error("الكلمتان غير متطابقتين"); Shake(); return; }
+                db.Set("password", Core.Password.Hash(_password.Password));
+            }
+            else if (!Core.Password.Verify(_password.Password, db.Get("password")))
+            {
+                db.Log("محاولة دخول بكلمة سر خاطئة");
+                Ui.Error("كلمة السر خاطئة");
+                Shake();
+                return;
+            }
+            _busyNow = true;
+            _enter.IsEnabled = false;
+            _enter.Content = "جارٍ الدخول…";
+            await LeaveAsync();
         }
     }
 

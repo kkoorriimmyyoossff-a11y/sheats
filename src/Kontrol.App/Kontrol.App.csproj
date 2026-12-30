@@ -3,10 +3,11 @@
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
     <AssemblyName>Kontrol</AssemblyName>
-    <Product>كنترول الامتحانات</Product>
+    <Product>MYControl — كنترول الامتحانات</Product>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Kontrol.Core\Kontrol.Core.csproj" />
     <Resource Include="..\Kontrol.Core\Fonts\*.ttf" Link="Fonts\%(Filename)%(Extension)" />
+    <Resource Include="Assets\logo.png" />
   </ItemGroup>
 </Project>

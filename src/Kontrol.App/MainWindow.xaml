@@ -67,10 +67,9 @@
         <!-- الشريط الجانبي: رموز فقط، عرض رفيع، وليس فيه زر إظهار/إخفاء -->
         <Border x:Name="SideBar" Width="62" Background="{DynamicResource RailBg}" ClipToBounds="True">
             <DockPanel>
-                <Border DockPanel.Dock="Top" Width="34" Height="34" CornerRadius="17" Margin="0,14,0,12"
-                        Background="{DynamicResource PrimarySoft}">
-                    <TextBlock Text="ك" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Primary}"
-                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <Border DockPanel.Dock="Top" Width="40" Height="40" CornerRadius="20" Margin="0,14,0,12"
+                        Background="{DynamicResource PrimarySoft}" ToolTip="MYControl — كنترول الامتحانات">
+                    <Image x:Name="AppLogo" Stretch="Uniform" Margin="4"/>
                 </Border>
                 <TextBlock x:Name="CreditText" Visibility="Collapsed"/>
                 <TextBlock x:Name="LicenseText" Visibility="Collapsed"/>
