@@ -92,8 +92,12 @@ namespace Kontrol.Tests
                 var document = Pdf.ControlRegister(db.School, Period.Annual, 27, true, all);
                 var images = document.GenerateImages(new ImageGenerationSettings { RasterDpi = 70 }).ToList();
 
-                // صفحة كاملة لكل لجنة (ملصق باب) + ملصقان في كل صفحة (ملصقات الدوسيهات)
-                Assert.Equal(committees + (int)Math.Ceiling(committees / 2.0), images.Count);
+                // صفحة كاملة لكل لجنة (ملصق باب) + أربعة ملصقات دوسيهات في كل صفحة
+                var pairs = new[] { new[] { 1, 2 }, new[] { 3, 4 }, new[] { 5, 6 } };
+                var dossiers = pairs.Sum(pair => pair
+                    .SelectMany(g => all.Where(s => s.Grade == g && s.Committee > 0).Select(s => s.Committee))
+                    .Distinct().Count());
+                Assert.Equal(committees + (int)Math.Ceiling(dossiers / 4.0), images.Count);
 
                 // نسخة PDF للمراجعة: صور المعاينة (PNG) قد تفقد الخطوط العربية، والـPDF هو ما يُطبع فعلياً
                 var dir = Path.Combine(Previews, "pdf");
