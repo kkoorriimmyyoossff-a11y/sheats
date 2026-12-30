@@ -74,6 +74,7 @@ namespace Kontrol.Core
                         var religionCol = Find("ديانة", from, to);
                         if (religionCol == 0) religionCol = Find("الديانة", from, to);
                         var statusCol = Find("القيد", from, to);
+                        var mergeCol = Find("دمج", from, to);   // صفة الدمج (مربع اختيار) إن وُجد عمود لها
 
                         var last = sheet.Column(col).LastCellUsed()?.Address.RowNumber ?? row;
                         var sectionStatus = "";
@@ -98,6 +99,12 @@ namespace Kontrol.Core
                             var statusText = Text(statusCol).Trim();
                             if (statusText != "") student.Status = statusText.TrimEnd('*');
                             else if (sectionStatus != "") student.Status = sectionStatus;
+                            if (mergeCol != 0)
+                            {
+                                var mark = Text(mergeCol).Trim();
+                                student.Merge = mark == "✓" || mark == "✔" || mark == "نعم" || mark == "صح" || mark == "1"
+                                    || mark.Equals("true", StringComparison.OrdinalIgnoreCase) || mark.Equals("yes", StringComparison.OrdinalIgnoreCase);
+                            }
                             result.Add(student);
                         }
                     }
@@ -200,7 +207,7 @@ namespace Kontrol.Core
                 sheet.RightToLeft = true;
                 sheet.Cell(1, 1).Value = $"بيانات تلاميذ {Grades.Name(grade)}";
                 sheet.Cell(1, 1).Style.Font.SetBold().Font.SetFontSize(14);
-                var headers = new[] { "الاسم", "الرقم القومي", "الفصل", "الديانة", "حالة القيد" };
+                var headers = new[] { "الاسم", "الرقم القومي", "الفصل", "الديانة", "حالة القيد", "دمج" };
                 for (var c = 0; c < headers.Length; c++)
                 {
                     var cell = sheet.Cell(2, c + 1);
@@ -221,7 +228,8 @@ namespace Kontrol.Core
                 guide.RightToLeft = true;
                 guide.Cell(1, 1).Value = "اكتب كل تلميذ في صف مستقل داخل قسم حالته (منقول / محول / مستجد).";
                 guide.Cell(2, 1).Value = "عناوين الأقسام لا تُعد تلاميذ. ويمكنك كتابة حالة القيد صراحة في عمودها فتتقدّم على القسم.";
-                guide.Cell(3, 1).Value = "ثم استورد الملف من زر (استيراد من Excel) في صفحة التلاميذ.";
+                guide.Cell(3, 1).Value = "اكتب ✓ في عمود «دمج» أمام تلميذ الدمج (صفة مستقلة عن حالة القيد).";
+                guide.Cell(4, 1).Value = "ثم استورد الملف من زر (استيراد من Excel) في صفحة التلاميذ.";
                 book.SaveAs(path);
             }
         }

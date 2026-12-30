@@ -39,7 +39,7 @@ namespace Kontrol.Core
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS students(
   id INTEGER PRIMARY KEY AUTOINCREMENT, grade INTEGER NOT NULL, name TEXT NOT NULL, class TEXT NOT NULL,
-  gender TEXT NOT NULL, religion TEXT NOT NULL, status TEXT NOT NULL, national_id TEXT NOT NULL, code TEXT NOT NULL, code2 TEXT NOT NULL DEFAULT '',
+  gender TEXT NOT NULL, religion TEXT NOT NULL, status TEXT NOT NULL, national_id TEXT NOT NULL, code TEXT NOT NULL, code2 TEXT NOT NULL DEFAULT '', merge INTEGER NOT NULL DEFAULT 0,
   seat INTEGER NOT NULL, committee INTEGER NOT NULL, guardian TEXT NOT NULL, address TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS scores(
   student INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
@@ -55,6 +55,9 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
             // ترحيل: الرقم السرى صار رقمين (الفصل الأول والثاني) — القواعد القديمة تأخذ العمود الجديد فاضياً
             if (!Query("SELECT name FROM pragma_table_info('students')", r => r.GetString(0)).Contains("code2"))
                 Exec("ALTER TABLE students ADD COLUMN code2 TEXT NOT NULL DEFAULT ''");
+            // ترحيل: صفة «دمج» صارت عموداً مستقلاً عن حالة القيد
+            if (!Query("SELECT name FROM pragma_table_info('students')", r => r.GetString(0)).Contains("merge"))
+                Exec("ALTER TABLE students ADD COLUMN merge INTEGER NOT NULL DEFAULT 0");
         }
 
         private SqliteCommand Command(string sql, params object[] args)
@@ -179,13 +182,13 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
         public List<Student> Students(int grade)
         {
             var list = Query(
-            "SELECT id,grade,name,class,gender,religion,status,national_id,code,seat,committee,guardian,address,desk,code2 FROM students WHERE grade=$0 ORDER BY name, id",
+            "SELECT id,grade,name,class,gender,religion,status,national_id,code,seat,committee,guardian,address,desk,code2,merge FROM students WHERE grade=$0 ORDER BY name, id",
             r => new Student
             {
                 Id = r.GetInt64(0), Grade = r.GetInt32(1), Name = r.GetString(2), Class = r.GetString(3), Gender = r.GetString(4),
                 Religion = r.GetString(5), Status = r.GetString(6), NationalId = r.GetString(7), Code = r.GetString(8),
                 SeatNumber = r.GetInt32(9), Committee = r.GetInt32(10), Guardian = r.GetString(11), Address = r.GetString(12), Desk = r.GetInt32(13),
-                Code2 = r.GetString(14)
+                Code2 = r.GetString(14), Merge = r.GetInt32(15) != 0
             }, grade);
             SortStudents(list);
             return list;
@@ -245,14 +248,14 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
             var args = new object[]
             {
                 s.Grade, s.Name.Trim(), s.Class ?? "", s.Gender ?? "", s.Religion ?? "", s.Status ?? "", s.NationalId ?? "",
-                s.Code ?? "", s.SeatNumber, s.Committee, s.Guardian ?? "", s.Address ?? "", s.Desk, s.Code2 ?? "", s.Id
+                s.Code ?? "", s.SeatNumber, s.Committee, s.Guardian ?? "", s.Address ?? "", s.Desk, s.Code2 ?? "", s.Merge ? 1 : 0, s.Id
             };
             if (s.Id == 0)
             {
-                Exec("INSERT INTO students(grade,name,class,gender,religion,status,national_id,code,seat,committee,guardian,address,desk,code2) VALUES($0,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)", args);
+                Exec("INSERT INTO students(grade,name,class,gender,religion,status,national_id,code,seat,committee,guardian,address,desk,code2,merge) VALUES($0,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)", args);
                 s.Id = Query("SELECT last_insert_rowid()", r => r.GetInt64(0))[0];
             }
-            else Exec("UPDATE students SET grade=$0,name=$1,class=$2,gender=$3,religion=$4,status=$5,national_id=$6,code=$7,seat=$8,committee=$9,guardian=$10,address=$11,desk=$12,code2=$13 WHERE id=$14", args);
+            else Exec("UPDATE students SET grade=$0,name=$1,class=$2,gender=$3,religion=$4,status=$5,national_id=$6,code=$7,seat=$8,committee=$9,guardian=$10,address=$11,desk=$12,code2=$13,merge=$14 WHERE id=$15", args);
         }
 
         public void Delete(Student s)

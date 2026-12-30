@@ -943,7 +943,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
 
                         var desks = present.Max(p => p.Desks.Keys.Where(k => k != int.MaxValue).DefaultIfEmpty(0).Max());
                         var longest = present.SelectMany(p => p.Desks.Values)
-                            .Select(x => (x.Name ?? "").Length).DefaultIfEmpty(0).Max();
+                            .Select(x => (x.DisplayName ?? "").Length).DefaultIfEmpty(0).Max();
                         var metrics = CallListMetrics(desks, longest, present.Count);
 
                         column.Item().ShowEntire().Column(page =>
@@ -1057,8 +1057,9 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                     foreach (var (_, members) in present)
                     {
                         members.TryGetValue(desk, out var student);
+                        // تلميذ الدمج يظهر اسمه بين قوسين
                         table.Cell().Element(c => CallListBodyCell(c, shade, metrics.RowHeight)).AlignRight().PaddingHorizontal(2)
-                            .Text(student?.Name ?? "").FontSize(metrics.Font);
+                            .Text(student == null ? "" : student.DisplayName).FontSize(metrics.Font);
                         table.Cell().Element(c => CallListBodyCell(c, shade, metrics.RowHeight)).AlignCenter()
                             .Text(student == null || student.SeatNumber == 0 ? "" : student.SeatNumber.ToString()).FontSize(metrics.Font);
                         if (!paired)
