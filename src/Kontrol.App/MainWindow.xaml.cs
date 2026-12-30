@@ -710,10 +710,11 @@ namespace Kontrol.App
             {
                 Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged
             });
-            mergeBox.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-            mergeBox.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            // ملاحظة: أسماء الأنواع مؤهَّلة بالكامل لأن النافذة نفسها لها خصائص بنفس الأسماء
+            mergeBox.SetValue(FrameworkElement.HorizontalAlignmentProperty, System.Windows.HorizontalAlignment.Center);
+            mergeBox.SetValue(FrameworkElement.VerticalAlignmentProperty, System.Windows.VerticalAlignment.Center);
             // علامة الصح كانت تظهر معكوسة لأن الواجهة عربية (RTL)
-            mergeBox.SetValue(FrameworkElement.FlowDirectionProperty, FlowDirection.LeftToRight);
+            mergeBox.SetValue(FrameworkElement.FlowDirectionProperty, System.Windows.FlowDirection.LeftToRight);
             mergeBox.AddHandler(CheckBox.ClickEvent, new RoutedEventHandler((sender, args) =>
             {
                 if (!(((FrameworkElement)sender)?.DataContext is Student student)) return;
