@@ -139,6 +139,7 @@
                                         <TextBox x:Name="StudentSearch"/>
                                         <TextBlock x:Name="StudentSearchHint" Text="ابحث بالاسم أو رقم الجلوس…" Foreground="{DynamicResource Muted}" Margin="14,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
                                     </Grid>
+                                    <ListBox x:Name="StudentTerm" Style="{StaticResource Segmented}" Margin="10,0"/>
                                     <TextBlock x:Name="StudentCount" VerticalAlignment="Center" Margin="10,0" Foreground="{DynamicResource Muted}"/>
                                     <Button x:Name="DeleteStudent" Content="حذف المحدد" Style="{StaticResource DangerButton}"/>
                                 </StackPanel>

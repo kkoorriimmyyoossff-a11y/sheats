@@ -148,12 +148,12 @@ namespace Kontrol.App
         private readonly StackPanel _digitsRow;
         private readonly StackPanel _prefixRow;
 
-        public SecretCodesWindow(string gradeName, List<Student> students, int seatStart, Action<int, SecretCodeMode, int, int, string> apply)
+        public SecretCodesWindow(string gradeName, List<Student> students, int seatStart, int term, Action<int, SecretCodeMode, int, int, string> apply)
         {
             // الفصل الأول والثاني رقمان سريان منفصلان، ولكل واحد إعداداته وتوزيعه المستقل
             _term.Items.Add("الفصل الأول (نصف العام)");
             _term.Items.Add("الفصل الثاني (آخر العام)");
-            _term.SelectedIndex = 0;
+            _term.SelectedIndex = term == 2 ? 1 : 0;
             _students = students;
             _apply = apply;
             Title = "الأرقام السرية — " + gradeName;

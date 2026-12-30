@@ -63,6 +63,7 @@ namespace Kontrol.App
             Fill(MarkTerm, new[] { "الترم الأول", "الترم الثاني", "الدور الثاني" });
             Fill(EntryMode, new[] { "المجمع", "تفصيلي" });
             EntryMode.SelectedIndex = _db.Get("detailedEntry") == "1" ? 1 : 0;
+            Fill(StudentTerm, new[] { "الفصل الأول", "الفصل الثاني" });
             Fill(ResultPeriod, new[] { "الفصل الأول", "الفصل الثاني", "الدور الثاني" });
             Fill(ReportsPeriod, new[] { "الفصل الأول", "الفصل الثاني", "الدور الثاني" });
             CommitteeCombo.SelectionChanged += OnCommitteeSelected;
@@ -174,6 +175,12 @@ namespace Kontrol.App
                 _db.Set("detailedEntry", EntryMode.SelectedIndex.ToString());
                 ChangeMarks(false);
             };
+            StudentTerm.SelectionChanged += (s, e) =>
+            {
+                if (_loading) return;
+                BuildStudentColumns();
+                LoadStudents();
+            };
             StudentSearch.TextChanged += (s, e) => FilterStudents();
             MarkSearch.TextChanged += (s, e) => FilterMarks();
 
@@ -221,10 +228,12 @@ namespace Kontrol.App
                 var grade = Grade;
                 var desks = _db.GradeCommittees(grade);
                 var table = new DataTable();
+                var term2 = StudentTermIndex == 2;
                 foreach (var c in new[] { "رقم الجلوس", "الاسم", "الصف", "الفصل", "النوع", "الديانة", "حالة القيد", "الرقم القومي", "الكود", "اللجنة" })
                     table.Columns.Add(c);
                 foreach (var s in _db.Students(grade))
-                    table.Rows.Add(s.SeatNumber, s.Name, Grades.Name(grade), s.Class, s.Gender, s.Religion, s.Status, s.NationalId, s.Code, s.Committee);
+                    table.Rows.Add(s.SeatNumber, s.Name, Grades.Name(grade), s.Class, s.Gender, s.Religion, s.Status, s.NationalId,
+                        term2 ? s.Code2 : s.Code, s.Committee);
 
                 // ورقة ثانية: لجان هذا الصف وعدد تلاميذها وأدراجها (تُقرأ في تطبيق الأندرويد)
                 var committeesTable = new DataTable();
@@ -468,7 +477,7 @@ namespace Kontrol.App
             {
                 var students = _db.Students(Grade);
                 if (students.Count == 0) { Ui.Error("لا يوجد تلاميذ في هذا الصف بعد"); return; }
-                var window = new SecretCodesWindow(Grades.Name(Grade), students, _db.SeatStart(Grade),
+                var window = new SecretCodesWindow(Grades.Name(Grade), students, _db.SeatStart(Grade), StudentTermIndex,
                     (term, mode, start, digits, prefix) =>
                     {
                         try
@@ -670,8 +679,12 @@ namespace Kontrol.App
             }
         }
 
+        /// <summary>١ = نصف العام، ٢ = آخر العام (يحدد أي رقم سرى يظهر في الشاشة).</summary>
+        private int StudentTermIndex => StudentTerm.SelectedIndex == 1 ? 2 : 1;
+
         private void BuildStudentColumns()
         {
+            StudentsGrid.Columns.Clear();
             void Text(string header, string property, double width, bool readOnly = false) => StudentsGrid.Columns.Add(new DataGridTextColumn
             {
                 CanUserSort = false,
@@ -691,8 +704,8 @@ namespace Kontrol.App
             Choice("النوع", nameof(Student.Gender), 80, "", "ذكر", "أنثى");
             Choice("الديانة", nameof(Student.Religion), 90, "مسلم", "مسيحي");
             Choice("حالة القيد", nameof(Student.Status), 100, "منقول", "معيد", "منقطع", "دمج");
-            Text("سرى نصف العام", nameof(Student.Code), 110);
-            Text("سرى آخر العام", nameof(Student.Code2), 110);
+            // رقم سري واحد فقط حسب الفصل المختار — الرقمان معاً يظهران في شيت آخر العام فقط
+            Text("الرقم السرى", StudentTermIndex == 2 ? nameof(Student.Code2) : nameof(Student.Code), 110);
             Text("ولي الأمر", nameof(Student.Guardian), 140);
             Text("العنوان", nameof(Student.Address), 180);
         }

@@ -294,7 +294,7 @@ namespace Kontrol.Tests
 
                         // نوافذ الأرقام (أرقام الجلوس والأسرار): لكل صف نافذتها بإعداداتها ومعاينتها
                         CaptureDialog(new Kontrol.App.SeatPatternWindow(Grades.Name(4), 24, 4001, p => { }), "seat-numbers", 540);
-                        CaptureDialog(new Kontrol.App.SecretCodesWindow(Grades.Name(4), db.Students(4), 4001, (term, mode, start, digits, prefix) => { }), "secret-codes", 560);
+                        CaptureDialog(new Kontrol.App.SecretCodesWindow(Grades.Name(4), db.Students(4), 4001, 1, (term, mode, start, digits, prefix) => { }), "secret-codes", 560);
 
                         // السلوك: البحث بلا همزة، ثم تعديل درجة وحفظها بزر الحفظ
                         tabs.SelectedIndex = 2;
