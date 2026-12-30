@@ -250,7 +250,8 @@ namespace Kontrol.App
             // مربع «دمج» يتفعّل بضغطة واحدة (بدل ضغطتين) ثم يُحفظ تلقائياً
             StudentsGrid.CurrentCellChanged += (s, e) =>
             {
-                if (e.NewColumn is DataGridCheckBoxColumn && StudentsGrid.CurrentCell.IsValid)
+                // CurrentCellChanged لا يعطي العمود الجديد في EventArgs — نقرأه من CurrentCell
+                if (StudentsGrid.CurrentCell.Column is DataGridCheckBoxColumn && StudentsGrid.CurrentCell.IsValid)
                     StudentsGrid.BeginEdit();
             };
             StudentsGrid.RowEditEnding += (s, e) =>
