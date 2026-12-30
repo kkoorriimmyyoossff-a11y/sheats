@@ -247,13 +247,6 @@ namespace Kontrol.App
                         students.Count(st => st.Committee == committee), committee <= desks.Count ? desks[committee - 1] : 0);
                 ExportExcel(table, "تلاميذ " + Grades.Name(grade), committeesTable);
             });
-            // مربع «دمج» يتفعّل بضغطة واحدة (بدل ضغطتين) ثم يُحفظ تلقائياً
-            StudentsGrid.CurrentCellChanged += (s, e) =>
-            {
-                // CurrentCellChanged لا يعطي العمود الجديد في EventArgs — نقرأه من CurrentCell
-                if (StudentsGrid.CurrentCell.Column is DataGridCheckBoxColumn && StudentsGrid.CurrentCell.IsValid)
-                    StudentsGrid.BeginEdit();
-            };
             StudentsGrid.RowEditEnding += (s, e) =>
             {
                 if (e.EditAction != DataGridEditAction.Commit || !(e.Row.Item is Student student)) return;
@@ -711,10 +704,26 @@ namespace Kontrol.App
             Choice("النوع", nameof(Student.Gender), 80, "", "ذكر", "أنثى");
             Choice("الديانة", nameof(Student.Religion), 90, "مسلم", "مسيحي");
             Choice("حالة القيد", nameof(Student.Status), 110, "مستجد", "منقول", "محول", "معيد", "منقطع");
-            // «دمج» صفة مستقلة عن حالة القيد: عمود مربع اختيار
-            StudentsGrid.Columns.Add(new DataGridCheckBoxColumn
+            // «دمج» صفة مستقلة عن حالة القيد: مربع اختيار يُحفظ لحظة الضغط عليه (لا يعتمد على إنهاء تحرير الصف)
+            var mergeBox = new FrameworkElementFactory(typeof(CheckBox));
+            mergeBox.SetBinding(ToggleButton.IsCheckedProperty, new Binding(nameof(Student.Merge))
             {
-                Header = "دمج", Width = 55, CanUserSort = false, Binding = new Binding(nameof(Student.Merge))
+                Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged
+            });
+            mergeBox.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            mergeBox.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            // علامة الصح كانت تظهر معكوسة لأن الواجهة عربية (RTL)
+            mergeBox.SetValue(FrameworkElement.FlowDirectionProperty, FlowDirection.LeftToRight);
+            mergeBox.AddHandler(CheckBox.ClickEvent, new RoutedEventHandler((sender, args) =>
+            {
+                if (!(((FrameworkElement)sender)?.DataContext is Student student)) return;
+                student.Merge = ((CheckBox)sender).IsChecked == true;
+                _db.Save(student);
+            }));
+            StudentsGrid.Columns.Add(new DataGridTemplateColumn
+            {
+                Header = "دمج", Width = 55, CanUserSort = false,
+                CellTemplate = new DataTemplate { VisualTree = mergeBox }
             });
             // رقم سري واحد فقط حسب الفصل المختار — الرقمان معاً يظهران في شيت آخر العام فقط
             Text("الرقم السرى", StudentTermIndex == 2 ? nameof(Student.Code2) : nameof(Student.Code), 110);
