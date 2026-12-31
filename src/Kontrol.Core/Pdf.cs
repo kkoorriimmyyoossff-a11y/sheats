@@ -146,19 +146,26 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             // نفس أعمدة الشيت المطبوعة لكن بتعريف SheetLayout حتى نحسب عرض كل خانة من نصها
             var fitCols = cols.Select(c => new SheetColumn
             {
-                Key = c.Key, Title = c.Title, Max = c.Max, Min = c.Min, Subject = c.Group, Band = c.Band, Value = c.Value
+                Key = c.Key, Title = c.Title, Max = c.Max, Min = c.Min,
+                Subject = c.Group, Term = c.Subject, Band = c.Band, Slant = c.Slant, Value = c.Value
             }).ToList();
             var fit = mid ? SheetLayout.Fit(fitCols, rows, contentW * scale, SheetLayout.MidMaxFont) : null;
-            // ارتفاع الصف يُحسب من المساحة المتبقية بعد الديباجة والترويسة والتذييل
+            // ارتفاع الترويسة الحقيقي كما سيُرسم: المسميات الرأسية تحتاج ارتفاعاً بقدر طولها،
+            // فيُخصم من المساحة المتاحة لصفوف التلاميذ حتى لا تخرج الورقة عن مقاسها ولا تُضاف صفحات زائدة.
+            var sizeCells = SheetHeader.Build(fitCols);
+            var headerHeight = SheetHeader.TotalHeight(sizeCells, SheetHeader.LabelSize(fit != null ? fit.Font : font));
             var rowMinHeight = 0f;
             if (mid)
             {
                 var contentH = pageH * 28.3465f - 28f;
-                // نطرح الديباجة + الترويسة (٦ صفوف) + التذييل + هامش أمان، ونوزّع الباقي على
+                // نطرح الديباجة + الترويسة + التذييل + هامش أمان، ونوزّع الباقي على
                 // عدد صفوف الصفحة الفعلي (٣٠ أو أقل) فيمتلئ طول الورقة بالتلاميذ الموجودين فعلاً
                 var rowsOnPage = Math.Min(SheetLayout.MidRowsPerPage, Math.Max(rows.Count, 1));
-                rowMinHeight = Math.Max(14f, (contentH - 365f) / rowsOnPage * scale);
+                rowMinHeight = Math.Max(14f, (contentH - 280f - headerHeight * 1.05f) / rowsOnPage * scale);
             }
+            // حشو صفوف شيت آخر العام يُضبط على المساحة المتبقية بعد الترويسة حتى تدخل الصفحة كاملة
+            var annualPad = Math.Max(1.5f, Math.Min(8.5f,
+                ((pageH * 28.3465f - 40f - 190f - headerHeight * 1.05f) / perPage - font * 1.35f) / 2f));
             return QuestPDF.Fluent.Document.Create(doc => doc.Page(page =>
             {
                 page.Size(new PageSize(pageW, pageH, Unit.Centimetre));
@@ -195,7 +202,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                         // شيت نصف العام وشيت آخر العام: كل الأعمدة تُطبع دائماً ولو كانت بياناتها فاضية
                         // (الأرقام السرية، نتيجة التلميذ، الترتيب، نسبة الحضور…) كما في ملف الإكسل الأصلي
                         var keepEmpty = mid || period == Period.Annual;
-                        column.Item().Element(c => SheetTable(c, cols, chunk, fit != null ? fit.Font : 10.5f, mid ? 2f : 8.5f, offset, keepEmpty,
+                        column.Item().Element(c => SheetTable(c, cols, chunk, fit != null ? fit.Font : font, mid ? 2f : annualPad, offset, keepEmpty,
                             fit != null ? fit.Widths : null, rowMinHeight));
                     }
                 });
@@ -251,9 +258,25 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             return bordered.BorderColor(Primary).Background(bg).Padding(1.2f).AlignCenter().AlignMiddle();
         }
 
-        /// <summary>نص رأسي: حرف فوق حرف — يوفّر عرض العمود بلا دوران يستهلك ارتفاع الصفحة.</summary>
-        private static string VerticalText(string text) =>
-            string.IsNullOrEmpty(text) ? "" : string.Join("\n", text.Where(ch => ch != ' ').Select(ch => ch.ToString()));
+        /// <summary>
+        /// رسم مسمّى العمود رأسياً ٩٠° من أعلى لأسفل كنص واحد متصل (لا تفكيك حروف):
+        /// يُرسم النص أفقياً بطوله الطبيعي ثم يُدار في مرحلة الرسم فقط (Rotate) بلا أي تأثير في القياس،
+        /// فلا يتضخم ارتفاع الترويسة ولا تتأثر صفحات الشيت — والارتفاع اللازم يُحجز خارجياً (MinHeight).
+        /// </summary>
+        private static void VerticalLabel(IContainer cell, string text, float size, float need)
+        {
+            var run = SheetLayout.EmWidth(text) * size * 1.04f + 4f;   // طول النص أفقي = ارتفاعه بعد الدوران
+            var thick = size * 1.34f;                                   // سمك سطر النص = عرضه بعد الدوران
+            // عمود رفيع (١ نقطة) بارتفاع الخانة كاملاً: هو الذي يمنح الخانة ارتفاعها المطلوب،
+            // وداخله صندوق بطول النص كاملاً (بلا التفاف) يُدار ٩٠° ويُزاح حتى يستقر في منتصف الخانة تماماً.
+            cell.AlignCenter().AlignMiddle()
+                .Width(1).Height(need)
+                .Width(run).Height(thick)
+                .TranslateX((run - thick) / 2f)                         // توسيط الشريط الرأسي أفقياً
+                .TranslateY((need + run) / 2f)                          // توسيطه رأسياً داخل الخانة
+                .Rotate(-90f)                                           // ٩٠° عكس عقارب الساعة: أول حرف في الأعلى
+                .Text(text).FontSize(size).Bold().LineHeight(1f);
+        }
 
         private static void SheetTable(IContainer container, List<SheetCol> cols, IReadOnlyList<ResultRow> rows, float font, float padY = 8.5f, int firstSeq = 1, bool keepEmptyColumns = false, float[] widthsPt = null, float rowMinHeight = 0f)
         {
@@ -297,83 +320,40 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                         else d.RelativeColumn(c.Width < 6f ? c.Width * 2.3f : c.Width * 1.05f);
                     }
                 });
-                // ترويسة الشيت: دمج رأسي (الخلية الفاضية تلتحم بالمليانة المجاورة لها في نفس العمود)
-                // وأفقي للمجموعات المتجاورة، وألوان هادئة مميزة لكل مادة وتميّز صفوف الدرجات.
-                var rowTexts = shown.Select(c => new[] { c.Band ?? "", c.Group ?? "", c.Subject ?? "", c.Title ?? "", c.Max ?? "", c.Min ?? "" }).ToList();
-                var palette = new[] { "#DCEEF2", "#FAF0DC", "#E3F0E3", "#F3E7F5", "#FBE9E9", "#E4EAF7", "#FFF3E0", "#E6F2F0" };
-                var subjectIdx = new int[shown.Count];
-                var curSubject = "";
-                var curIdx = -1;
-                for (var i = 0; i < shown.Count; i++)
+                // ترويسة الشيت: تُبنى في الكور (SheetHeader) من نفس تعريف الأعمدة الذي تقرأه الشاشة،
+                // فالمطبوع والشاشة لهما ترويسة واحدة: نفس الدمج ونفس الألوان ونفس المسميات.
+                // المسميات الرأسية تُكتب نصاً متصلاً مدوَّراً ٩٠° (لا تُفكَّك إلى حروف متفرقة).
+                var headerCols = shown.Select(c => new SheetColumn
                 {
-                    var st = rowTexts[i][1];
-                    if (st != "" && st != curSubject) { curSubject = st; curIdx++; }
-                    subjectIdx[i] = Math.Max(curIdx, 0);
-                }
-                // مقاطع كل عمود: (صف البداية شاملاً الفارغات الملتحمة، صف الخلية المليانة، الطول، النص)
-                var segs = new List<List<(int Start, int Filled, int Len, string Text)>>();
-                foreach (var cellsArr in rowTexts)
-                {
-                    var filled = Enumerable.Range(0, 6).Where(r => cellsArr[r] != "").ToList();
-                    var list = new List<(int Start, int Filled, int Len, string Text)>();
-                    if (filled.Count == 0) list.Add((0, 0, 6, ""));
-                    else
-                        for (var k = 0; k < filled.Count; k++)
-                        {
-                            // المقاطع تقسّم صفوف الترويسة الستة دون تداخل: كل مقطع يبدأ عند خليته المليانة
-                            // (أو من الصفر للمقطع الأول) ويمتد لأسفل فوق الصفوف الفاضية التالية حتى الخلية المليانة التالية
-                            var startR = k == 0 ? 0 : filled[k];
-                            var endR = k + 1 < filled.Count ? filled[k + 1] - 1 : 5;
-                            list.Add((startR, filled[k], endR - startR + 1, cellsArr[filled[k]]));
-                        }
-                    segs.Add(list);
-                }
-                string SegColor(int col, (int Start, int Filled, int Len, string Text) s, int span) => s.Filled switch
-                {
-                    0 when s.Len == 1 => Primary,
-                    0 => palette[subjectIdx[col] % palette.Length],
-                    1 => palette[subjectIdx[col] % palette.Length],
-                    2 => "#DDECF2",
-                    3 => "#DDECF2",
-                    _ => "#FFFFFF"
-                };
+                    Key = c.Key,
+                    Band = c.Band,
+                    Subject = c.Group,
+                    Term = c.Subject,
+                    Title = c.Title,
+                    Max = c.Max,
+                    Min = c.Min,
+                    Slant = c.Slant,
+                    Width = c.Width
+                }).ToList();
+                var headCells = SheetHeader.Build(headerCols);
+                var labelSize = SheetHeader.LabelSize(font);
                 table.Header(h =>
                 {
-                    for (var r = 0; r < 6; r++)
+                    foreach (var cell in headCells)
                     {
-                        var i = 0;
-                        while (i < shown.Count)
+                        // بعد الدوران يصبح طول النص ارتفاعاً، فيُحجز له ارتفاعه كاملاً من أول مرة
+                        // (بلا هذا الحجز تُقص المسميات أو تخرج عن خانتها). الحجز داخل الخلفية فتمتلئ الخانة كلها.
+                        var head = h.Cell().ColumnSpan((uint)cell.ColSpan).RowSpan((uint)cell.RowSpan)
+                            .Element(x => SheetHead(x, cell.Background, cell.Strong));
+                        if (cell.Slant)
                         {
-                            var seg = segs[i].FirstOrDefault(s => s.Start == r);
-                            if (seg.Len == 0) { i++; continue; } // عمود مشغول بخلية ممتدة من أعلى
-                            var span = 1;
-                            if (seg.Text != "")
-                                while (i + span < shown.Count)
-                                {
-                                    var ns = segs[i + span].FirstOrDefault(s => s.Start == r);
-                                    if (ns.Text == seg.Text && ns.Len == seg.Len && ns.Filled == seg.Filled) span++; else break;
-                                }
-                            var bg = SegColor(i, seg, span);
-                            var strong = groupStartShown[i];
-                            var size = seg.Filled >= 3 ? font * 0.88f : font * 0.95f;
-                            // العمود «المائل» (مسميات الدرجات) يُطبع رأسي ٩٠° بتدوير التخطيط نفسه،
-                            // فتُحجز له مساحة العرض بعد الدوران ولا يتجاوز خانته ولا يرسم شرطات.
-                            if (shown[i].Slant && seg.Filled >= 2 && seg.Text != "")
-                            {
-                                h.Cell().ColumnSpan((uint)span).RowSpan((uint)seg.Len)
-                                    .Element(c => SheetHead(c, bg, strong)).AlignCenter().AlignMiddle()
-                                    .Text(VerticalText(seg.Text)).FontSize(size * 0.62f).Bold().LineHeight(0.92f);
-                                i += span;
-                                continue;
-                            }
-                            // العناوين تُكتب أفقية دائماً وتلتف داخل عمودها.
-                            // (كانت تُدار 90° فكان النص المُدار يتجاوز خليته ويرسم شرطة رأسية | طول العمود
-                            //  في صف الترويسة وفي كل خلايا البيانات تحتها — وهذا سبب الخط الزائد الذي ظهر في الشيت.)
-                            var cell = h.Cell().ColumnSpan((uint)span).RowSpan((uint)seg.Len).Element(c => SheetHead(c, bg, strong));
-                            var t = cell.Text(seg.Text).FontSize(size).Bold().LineHeight(1.05f);
-                            if (seg.Filled == 0 && seg.Len == 1) t.FontColor(Colors.White);
-                            i += span;
+                            // بعد الدوران يصبح طول النص ارتفاعاً، والعمود الرفيع داخل الخانة يحجز هذا الارتفاع
+                            VerticalLabel(head, cell.Text, labelSize, SheetHeader.Needed(cell, labelSize));
+                            continue;
                         }
+                        var size = cell.FillRow >= SheetHeader.MaxRow ? Math.Max(6.5f, labelSize * 0.92f) : labelSize;
+                        var label = head.AlignCenter().AlignMiddle().Text(cell.Text).FontSize(size).Bold().LineHeight(1.05f);
+                        if (cell.WhiteText) label.FontColor(Colors.White);
                     }
                 });
                 for (var ri = 0; ri < rows.Count; ri++)
@@ -537,16 +517,14 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             var index = 0;
             foreach (var c in YearSheetColumns(school, grade, configs))
             {
-                // في تعريف المطبوع: Group = اسم المادة، Subject = اسم الفصل/السطر («الفصل الأول»، «مجموع الفصلين»)
-                // وفي تعريف الشاشة: Subject = اسم المادة مع الفصل، Title = عنوان العمود (ملف التقييم/امتحان/…)
-                var subject = string.IsNullOrEmpty(c.Group) ? c.Subject
-                    : string.IsNullOrEmpty(c.Subject) ? c.Group
-                    : c.Group + " — " + c.Subject;
+                // نفس تعريف المطبوع بالحرف: Subject = اسم المادة، Term = اسم الفصل/السطر
+                // («الفصل الأول»، «الفصل الثاني»، «مجموع الفصلين»…)، Title = عنوان العمود (ملف التقييم/امتحان/…)
                 list.Add(new SheetColumn
                 {
                     Key = "y" + (index++),
                     Band = c.Band,
-                    Subject = subject,
+                    Subject = c.Group,
+                    Term = c.Subject,
                     Title = c.Title,
                     Max = c.Max,
                     Min = c.Min,

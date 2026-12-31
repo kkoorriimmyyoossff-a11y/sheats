@@ -18,13 +18,15 @@ namespace Kontrol.Core
         public string Band = "";
         /// <summary>اسم المادة (فاضي في الأعمدة المفردة: البيانات، المجموع، نسبة الحضور).</summary>
         public string Subject = "";
+        /// <summary>اسم الفصل/السطر في شيت آخر العام: «الفصل الأول»، «الفصل الثاني»، «مجموع الفصلين»… (فاضي في شيت نصف العام).</summary>
+        public string Term = "";
         /// <summary>العنوان الفرعي: ملف التقييم / امتحان / المجموع / التقدير / الإجراء / الدرجة.</summary>
         public string Title = "";
         /// <summary>النهاية العظمى كما تُطبع في رأس العمود.</summary>
         public string Max = "";
         /// <summary>النهاية الصغرى كما تُطبع في رأس العمود.</summary>
         public string Min = "";
-        /// <summary>نص رأسي في الـPDF (الأعمدة الضيقة) — الشاشة لا تدعمه.</summary>
+        /// <summary>مسمّى العمود يُكتب رأسياً (دوران ٩٠° من أعلى لأسفل) في المطبوع والشاشة — يوفّر عرض الشيت.</summary>
         public bool Slant;
         /// <summary>عرض العمود بالسنتيمتر كما في ملف الإكسل.</summary>
         public float Width;

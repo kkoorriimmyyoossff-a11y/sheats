@@ -118,12 +118,12 @@ namespace Kontrol.Tests
                 var cols = Pdf.AnnualColumns(db.School, 1, db.SubjectConfigs(1));
                 Assert.Contains(cols, c => c.Title == "الرقم السرى نصف العام");
                 Assert.Contains(cols, c => c.Title == "الرقم السرى آخر العام");
-                // كل مادة تظهر بفصليها معاً
-                Assert.Contains(cols, c => c.Subject == "اللغة العربية — الفصل الأول" && c.Title == "ملف التقييم");
-                Assert.Contains(cols, c => c.Subject == "اللغة العربية — الفصل الثاني" && c.Title == "ملف التقييم");
+                // كل مادة تظهر بفصليها معاً: اسم المادة في Subject والفصل في Term (تعريف واحد للمطبوع والشاشة)
+                Assert.Contains(cols, c => c.Subject == "اللغة العربية" && c.Term == "الفصل الأول" && c.Title == "ملف التقييم");
+                Assert.Contains(cols, c => c.Subject == "اللغة العربية" && c.Term == "الفصل الثاني" && c.Title == "ملف التقييم");
                 // الأنشطة: مجموع الفصلين ٢٠٠ والنجاح ١٠٠ (تصحيح المستخدم)
-                Assert.Contains(cols, c => c.Subject.EndsWith("مجموع الفصلين") && c.Max == "200" && c.Min == "100");
-                Assert.Contains(cols, c => c.Subject.EndsWith("متوسط الفصلين"));
+                Assert.Contains(cols, c => c.Term == "مجموع الفصلين" && c.Max == "200" && c.Min == "100");
+                Assert.Contains(cols, c => c.Term == "متوسط الفصلين");
                 // مفاتيح الأعمدة فريدة: جدول الشاشة يُبنى منها مباشرة
                 Assert.Equal(cols.Count, cols.Select(c => c.Key).Distinct().Count());
             }

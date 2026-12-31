@@ -52,6 +52,67 @@ namespace Kontrol.Tests
             Assert.Equal("250", cols[39].Min);
         }
 
+        /// <summary>
+        /// ترويسة الشيت (نصف العام وآخر العام): مصدر واحد يقرأه المطبوع والشاشة.
+        /// المسميات تُكتب كاملة في خانة واحدة ولا تُفكَّك إلى حروف، ومسميات الدرجات رأسية،
+        /// وأسماء المواد أفقية، وكل خانة داخل حدود الترويسة، وكل (عمود، صف) مغطى مرة واحدة بلا تداخل.
+        /// </summary>
+        [Theory]
+        [InlineData(2)]
+        [InlineData(4)]
+        public void SheetHeaderCoversEveryCellOnceWithWholeLabels(int grade)
+        {
+            foreach (var cols in new[] { SheetLayout.Mid(School(), grade, null), Pdf.AnnualColumns(School(), grade, null) })
+            {
+                var cells = SheetHeader.Build(cols);
+                Assert.NotEmpty(cells);
+
+                // كل خانة داخل حدود الترويسة
+                Assert.All(cells, c =>
+                {
+                    Assert.InRange(c.Row, 0, SheetHeader.Rows - 1);
+                    Assert.InRange(c.RowEnd, 0, SheetHeader.Rows - 1);
+                    Assert.InRange(c.Col, 0, cols.Count - 1);
+                    Assert.InRange(c.ColEnd, 0, cols.Count - 1);
+                });
+
+                // تغطية كاملة بلا تداخل: كل (عمود، صف) ينتمي لخانة واحدة فقط
+                var covered = new int[cols.Count, SheetHeader.Rows];
+                foreach (var c in cells)
+                    for (var col = c.Col; col <= c.ColEnd; col++)
+                        for (var row = c.Row; row <= c.RowEnd; row++)
+                            covered[col, row]++;
+                for (var col = 0; col < cols.Count; col++)
+                    for (var row = 0; row < SheetHeader.Rows; row++)
+                        Assert.Equal(1, covered[col, row]);
+
+                // المسميات كاملة في خانة واحدة: لا خانة نصها حرف واحد من كلمة أطول
+                Assert.DoesNotContain(cells, c => c.Text.Length == 1 && c.Text != "م");
+
+                // مسميات الدرجات رأسية، وأسماء المواد أفقية
+                Assert.Contains(cells, c => c.Slant && c.Text == "ملف التقييم");
+                Assert.Contains(cells, c => !c.Slant && c.Text == "اللغة العربية");
+            }
+        }
+
+        [Fact]
+        public void AnnualHeaderShowsTermsAndPairTotalsAsWholeLabels()
+        {
+            var cols = Pdf.AnnualColumns(School(), 1, null);
+            var cells = SheetHeader.Build(cols);
+            Assert.Contains(cells, c => c.Slant && c.Text == "الفصل الأول");
+            Assert.Contains(cells, c => c.Slant && c.Text == "الفصل الثاني");
+            Assert.Contains(cells, c => c.Slant && c.Text == "مجموع الفصلين");
+            Assert.Contains(cells, c => c.Slant && c.Text == "متوسط الفصلين");
+            // الارتفاع اللازم للترويسة يكفي أطول مسمّى رأسي (لا قص للمسميات)
+            var heights = SheetHeader.Heights(cells, 9f);
+            Assert.Equal(SheetHeader.Rows, heights.Length);
+            var longest = cells.Where(c => c.Slant).OrderByDescending(c => SheetHeader.Needed(c, 9f)).First();
+            var span = 0f;
+            for (var r = longest.Row; r <= longest.RowEnd; r++) span += heights[r];
+            Assert.True(span + 0.5f >= SheetHeader.Needed(longest, 9f), "الترويسة أقصر من أطول مسمّى رأسي");
+        }
+
         [Fact]
         public void ScreenTableUsesTheSameColumnsAsThePdf()
         {

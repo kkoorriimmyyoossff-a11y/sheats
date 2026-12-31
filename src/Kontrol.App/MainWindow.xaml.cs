@@ -905,7 +905,8 @@ namespace Kontrol.App
                 ResultsGrid.ColumnHeaderHeight = 0;
                 // صفوف الشيت تتمدد مع النص الملتف بدل قصّه عند ارتفاع ثابت
                 ResultsGrid.RowHeight = double.NaN;
-                BuildSheetStrip(Results.SheetHead(cols), widths);
+                // ترويسة الشاشة = ترويسة الـPDF نفسها: نفس البناء ونفس الدمج والألوان والمسميات المدوّرة
+                BuildSheetStrip(SheetHeader.Build(cols), widths);
             }
             else
             {
@@ -1011,25 +1012,32 @@ namespace Kontrol.App
         }
 
         /// <summary>
-        /// ترويسة شاشة الشيت من نفس تعريف أعمدة الـPDF: صف للشريط (مواد مضافة/غير مضافة)، ثم اسم المادة فوق
-        /// أعمدتها، ثم عنوان كل عمود مع نهايته العظمى والصغرى — فالشاشة مطابقة للمطبوع في الشكل والترتيب.
+        /// ترويسة شاشة الشيت — نفس ترويسة الـPDF حرفاً بحرف لأن الاثنين يقرآن نفس البناء
+        /// (<see cref="SheetHeader.Build"/>): ٦ صفوف (الشريط ← المادة ← الفصل ← نوع الدرجة ← النهاية العظمى ← الصغرى)،
+        /// بنفس الدمج ونفس الألوان ونفس المسميات، والمسميات الرأسية مدوَّرة ٩٠° من أعلى لأسفل كنص متصل.
         /// العمودان الأولان (م / اسم التلميذ) مجمدان، والباقي يتحرك مع التمرير الأفقي.
         /// </summary>
-        private void BuildSheetStrip(IReadOnlyList<Results.SheetHeadCell> head, double[] widths)
+        private void BuildSheetStrip(IReadOnlyList<SheetHeaderCell> cells, double[] widths)
         {
+            var labelSize = (float)SheetLabelFontSize;
+            var heights = SheetHeader.Heights(cells, labelSize);
+            var stripHeight = heights.Sum() + 1;
+
             var outer = new Grid();
             var frozenW = widths.Length > 1 ? widths[0] + widths[1] : 0;
             outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(frozenW) });
             outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            // ارتفاع ثابت يكفي لالتفاف العناوين بعد تضييق الخانات على قد نصها
-            outer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(SheetStripHeight) });
+            outer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(stripHeight) });
 
+            // العمودان المجمدان (م / اسم التلميذ) — نفس صفوف الترويسة وارتفاعاتها
             var frozenGrid = new Grid();
             for (var i = 0; i < 2 && i < widths.Length; i++)
                 frozenGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(widths[i]) });
+            foreach (var h in heights) frozenGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(h) });
             Grid.SetColumn(frozenGrid, 0);
             outer.Children.Add(frozenGrid);
 
+            // منطقة تمرير تتحرك أفقياً مع الجريد بنفس الإزاحة
             var scrollViewer = new ScrollViewer
             {
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
@@ -1040,78 +1048,80 @@ namespace Kontrol.App
             outer.Children.Add(scrollViewer);
             _sheetStripViewer = scrollViewer;
 
-            var scrollGrid = new Grid { Height = SheetStripHeight, Width = Math.Max(0, widths.Skip(2).Sum()) };
+            var scrollGrid = new Grid { Height = stripHeight, Width = Math.Max(0, widths.Skip(2).Sum()) };
             for (var i = 2; i < widths.Length; i++)
                 scrollGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(widths[i]) });
-            scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(22) });
-            scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(26) });
-            scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(SheetStripHeight - 48) });
+            foreach (var h in heights) scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(h) });
             scrollViewer.Content = scrollGrid;
+
             SheetHeaderHost.Child = outer;
+            SheetHeaderHost.Height = stripHeight;
 
-            // العمودان المجمدان (م / اسم التلميذ)
-            for (var i = 0; i < 2 && i < head.Count; i++)
+            // كل خانة تُرسم في الشبكة التي تقع فيها، وتُقسم على الشبكتين إن امتدت عبر الحد الفاصل
+            foreach (var cell in cells)
             {
-                var cell = StripCell(head[i].Sub, false);
-                cell.Background = Ui.Res("PrimarySoft", "#DCE8F0");
-                Grid.SetColumn(cell, i);
-                frozenGrid.Children.Add(cell);
-            }
-
-            // صف الشريط: «مواد مضافة للمجموع» / «مواد و أنشطة غير مضافة للمجموع» فوق كل مجموعة متجاورة
-            for (var i = 2; i < head.Count;)
-            {
-                var band = head[i].Band;
-                var run = 1;
-                while (i + run < head.Count && head[i + run].Band == band) run++;
-                if (band != "")
-                {
-                    var cell = StripCell(band, true);
-                    Grid.SetRow(cell, 0);
-                    Grid.SetColumn(cell, i - 2);
-                    Grid.SetColumnSpan(cell, run);
-                    scrollGrid.Children.Add(cell);
-                }
-                i += run;
-            }
-
-            // اسم المادة فوق أعمدتها ثم عنوان كل عمود، والأعمدة المفردة (المجموع/نسبة الحضور...) تمتد بالصفوف
-            for (var i = 2; i < head.Count;)
-            {
-                var subject = head[i].Subject;
-                if (subject == "")
-                {
-                    var cell = StripCell(head[i].Sub, false);
-                    Grid.SetRow(cell, 0);
-                    Grid.SetRowSpan(cell, 3);
-                    Grid.SetColumn(cell, i - 2);
-                    scrollGrid.Children.Add(cell);
-                    i++;
-                    continue;
-                }
-                var start = i;
-                var run = 1;
-                while (start + run < head.Count && head[start + run].Subject == subject && head[start + run].Band == head[start].Band) run++;
-                var title = StripCell(subject, false);
-                if (head[start].Band == "")
-                {
-                    Grid.SetRow(title, 0);
-                    Grid.SetRowSpan(title, 2);
-                }
-                else Grid.SetRow(title, 1);
-                Grid.SetColumn(title, start - 2);
-                Grid.SetColumnSpan(title, run);
-                scrollGrid.Children.Add(title);
-                for (var k = 0; k < run; k++)
-                {
-                    var sub = StripCell(head[start + k].Sub, false);
-                    Grid.SetRow(sub, 2);
-                    Grid.SetColumn(sub, start + k - 2);
-                    scrollGrid.Children.Add(sub);
-                }
-                i = start + run;
+                PlaceStripCell(frozenGrid, cell, 0, 1, labelSize);
+                PlaceStripCell(scrollGrid, cell, 2, widths.Length - 1, labelSize);
             }
             HookSheetScroll();
+        }
+
+        /// <summary>حجم خط مسميات الترويسة في الشاشة (أصغر من خط البيانات كما في المطبوع).</summary>
+        private const double SheetLabelFontSize = 11.5;
+
+        private static readonly Dictionary<string, Brush> _headBrushes = new Dictionary<string, Brush>();
+
+        /// <summary>لون خلفية الترويسة من نصه (‎#RRGGBB) — نفس ألوان المطبوع.</summary>
+        private static Brush HeadBrush(string hex)
+        {
+            if (string.IsNullOrEmpty(hex)) return Brushes.White;
+            if (_headBrushes.TryGetValue(hex, out var brush)) return brush;
+            brush = (Brush)new BrushConverter().ConvertFromString(hex);
+            if (brush.CanFreeze) brush.Freeze();
+            _headBrushes[hex] = brush;
+            return brush;
+        }
+
+        /// <summary>
+        /// رسم خانة ترويسة واحدة داخل شبكة: الدمج الأفقي والرأسي كما في المطبوع، والنص الرأسي مدوَّر ٩٠°
+        /// من أعلى لأسفل عبر LayoutTransform (نص واحد متصل — لا تفكيك حروف).
+        /// </summary>
+        private static void PlaceStripCell(Grid grid, SheetHeaderCell cell, int fromCol, int toCol, float labelSize)
+        {
+            if (toCol < fromCol) return;
+            var left = Math.Max(cell.Col, fromCol);
+            var right = Math.Min(cell.ColEnd, toCol);
+            if (right < left) return;
+
+            var text = new TextBlock
+            {
+                Text = cell.Text,
+                TextWrapping = TextWrapping.NoWrap,
+                TextAlignment = TextAlignment.Center,
+                VerticalAlignment = System.Windows.VerticalAlignment.Center,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                FontSize = cell.FillRow >= SheetHeader.MaxRow ? labelSize * 0.92 : labelSize,
+                FontWeight = cell.FillRow <= SheetHeader.SubjectRow ? FontWeights.Bold : FontWeights.SemiBold,
+                Foreground = cell.WhiteText ? Brushes.White : Ui.Res("Ink", "#16323F")
+            };
+            if (cell.Slant)
+            {
+                // الدوران يحدث في التخطيط (LayoutTransform): أول حرف في الأعلى والنص يبقى متصلاً
+                text.LayoutTransform = new System.Windows.Media.RotateTransform(-90);
+            }
+
+            var border = new Border
+            {
+                Child = text,
+                Background = HeadBrush(cell.Background),
+                BorderBrush = Ui.Res("Line", "#9FB6C4"),
+                BorderThickness = new Thickness(0.6, 0.6, cell.Strong ? 2.4 : 0.6, 0.6)
+            };
+            Grid.SetColumn(border, left - fromCol);
+            Grid.SetColumnSpan(border, right - left + 1);
+            Grid.SetRow(border, cell.Row);
+            Grid.SetRowSpan(border, Math.Min(cell.RowSpan, SheetHeader.Rows - cell.Row));
+            grid.Children.Add(border);
         }
 
         /// <summary>بناء الترويسة الشريطية فوق الشيت: المجمدان (م والاسم) ثابتان يميناً، وباقي الأعمدة في شبكة تمرير
