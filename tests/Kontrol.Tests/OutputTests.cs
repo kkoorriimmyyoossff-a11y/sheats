@@ -506,7 +506,11 @@ namespace Kontrol.Tests
                     sb.AppendLine($"[{tb.Text}] w={tb.ActualWidth:0} h={tb.ActualHeight:0} x={at.X:0} y={at.Y:0} fg={fg}");
                 }
                 if (node is System.Windows.Controls.Border b && b.Background is SolidColorBrush bb)
-                    sb.AppendLine($"  BORDER w={b.ActualWidth:0} h={b.ActualHeight:0} bg={bb.Color}");
+                {
+                    var bat = new Point(0, 0);
+                    try { bat = b.TransformToAncestor(root).Transform(new Point(0, 0)); } catch { }
+                    sb.AppendLine($"  BORDER w={b.ActualWidth:0} h={b.ActualHeight:0} x={bat.X:0} y={bat.Y:0} bg={bb.Color}");
+                }
                 for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
                     Walk(VisualTreeHelper.GetChild(node, i));
             }

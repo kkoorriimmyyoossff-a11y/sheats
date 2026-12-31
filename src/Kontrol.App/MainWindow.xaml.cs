@@ -1185,16 +1185,33 @@ namespace Kontrol.App
 
             if (cell.WhiteText && text.Text != "")
             {
-                // اسم شريط النوع: يُرسم مرة واحدة في بداية الشريط (لا يتكرر فوق كل مادة)
+                // اسم شريط النوع: خانة واحدة عريضة لا تتكرر فوق كل مادة، ونصها يُرسم مرتين داخل نفس
+                // الخانة (عند طرفها الأيمن وطرفها الأيسر) فتبقى مقروءة أياً كان موضع التمرير الأفقي
                 text.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
                 text.TextAlignment = TextAlignment.Right;
                 text.Margin = new Thickness(2, 1, 10, 1);
                 text.IsHitTestVisible = false;
-                Grid.SetColumn(text, left - fromCol);
-                Grid.SetColumnSpan(text, Math.Min(10, right - left + 1));
-                Grid.SetRow(text, cell.Row);
-                Grid.SetRowSpan(text, Math.Min(cell.RowSpan, SheetHeader.Rows - cell.Row));
-                grid.Children.Add(text);
+                var twin = new TextBlock
+                {
+                    Text = cell.Text,
+                    TextWrapping = TextWrapping.NoWrap,
+                    TextAlignment = TextAlignment.Left,
+                    VerticalAlignment = System.Windows.VerticalAlignment.Center,
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+                    Margin = new Thickness(10, 1, 2, 1),
+                    FontSize = labelSize,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = Brushes.White,
+                    IsHitTestVisible = false
+                };
+                foreach (var label in new[] { text, twin })
+                {
+                    Grid.SetColumn(label, left - fromCol);
+                    Grid.SetColumnSpan(label, Math.Min(10, right - left + 1));
+                    Grid.SetRow(label, cell.Row);
+                    Grid.SetRowSpan(label, Math.Min(cell.RowSpan, SheetHeader.Rows - cell.Row));
+                    grid.Children.Add(label);
+                }
             }
         }
 
