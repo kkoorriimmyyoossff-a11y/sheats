@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using Kontrol.Core;
 using Xunit;
