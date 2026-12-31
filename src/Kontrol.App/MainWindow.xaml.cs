@@ -1355,7 +1355,7 @@ namespace Kontrol.App
                     var flat = new Style(typeof(TextBlock));
                     flat.Setters.Add(new Setter(TextBlock.TextWrappingProperty, TextWrapping.NoWrap));
                     flat.Setters.Add(new Setter(TextBlock.TextAlignmentProperty, TextAlignment.Right));
-                    flat.Setters.Add(new Setter(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center));
+                    flat.Setters.Add(new Setter(TextBlock.VerticalAlignmentProperty, System.Windows.VerticalAlignment.Center));
                     flat.Setters.Add(new Setter(TextBlock.MarginProperty, new Thickness(4, 2, 4, 2)));
                     column.ElementStyle = flat;
                 }
@@ -1366,8 +1366,8 @@ namespace Kontrol.App
                     tiny.Setters.Add(new Setter(TextBlock.FontSizeProperty, 9.5));
                     tiny.Setters.Add(new Setter(TextBlock.FontWeightProperty, FontWeights.Bold));
                     tiny.Setters.Add(new Setter(TextBlock.TextWrappingProperty, TextWrapping.NoWrap));
-                    tiny.Setters.Add(new Setter(TextBlock.TextAlignmentProperty, TextAlignment.Center));
-                    tiny.Setters.Add(new Setter(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center));
+                    tiny.Setters.Add(new Setter(TextBlock.TextAlignmentProperty, System.Windows.TextAlignment.Center));
+                    tiny.Setters.Add(new Setter(TextBlock.VerticalAlignmentProperty, System.Windows.VerticalAlignment.Center));
                     column.ElementStyle = tiny;
                 }
                 if (table.Columns.Contains(c.ColumnName + Results.AlarmSuffix))
