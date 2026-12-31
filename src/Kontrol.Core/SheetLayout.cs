@@ -297,11 +297,14 @@ namespace Kontrol.Core
                 var totMax = FmtMax(meta.MaxTotal);
                 var totMin = FmtMax(meta.PassMark);
                 var band = counted ? BandCounted : BandOther;
+                // اسم المادة كاملاً كما في البرنامج («اللغة العربية»، «الرياضيات»…) لا مختصراً
+                var subject = string.IsNullOrEmpty(meta.Name) ? name : meta.Name;
                 void S(string suffix, string title, string max, string min, Func<SubjectResult, string> get)
                 {
                     var col = c1++;
+                    // مسميات الدرجات تُطبع رأسية (٩٠°) لتوفير مساحة عرض الشيت — الأسماء العادية تبقى أفقية
                     Add(key + suffix, title, col, (r, i) => { var s = Find(r, key, null); return s == null ? "" : get(s); },
-                        band, name, max, min);
+                        band, subject, max, min, slant: true);
                 }
                 S("_file", "ملف التقييم", cwMax, "", s => Fmt(s.First.CourseworkShown));
                 S("_exam", "امتحان", exMax, "", s => Fmt(s.First.Exam));
@@ -319,7 +322,7 @@ namespace Kontrol.Core
                 {
                     var col = c1++;
                     Add(key + suffix, title, col, (r, i) => { var s = Find(r, key, null); return s == null ? "" : get(s); },
-                        BandOther, SheetName(key), max, min);
+                        BandOther, SheetName(key), max, min, slant: true);
                 }
                 S("_total", "الدرجة", FmtMax(meta.MaxTotal), FmtMax(meta.PassMark), s => Fmt(s.First.Total));
                 S("_level", "التقدير", "", "", s => HasMarks(s) ? MidLevel(s, false) : "");
@@ -415,14 +418,14 @@ namespace Kontrol.Core
         {
             switch (key)
             {
-                case "arabic": return "عربى";
-                case "math": return "رياضيات";
-                case "english": return "لغة انجليزية";
-                case "science": return "علوم";
-                case "social": return "دراسات اجتماعية";
+                case "arabic": return "اللغة العربية";
+                case "math": return "الرياضيات";
+                case "english": return "اللغة الإنجليزية";
+                case "science": return "العلوم";
+                case "social": return "الدراسات الاجتماعية";
                 case "ict": return "ICT";
-                case "religion": return "تربية دينية";
-                case "pe": return "تربية بدنية";
+                case "religion": return "التربية الدينية";
+                case "pe": return "التربية البدنية";
                 case "art": return "تربية فنية";
                 case "fields": return "مجالات";
                 case "music": return "تربية موسيقية";

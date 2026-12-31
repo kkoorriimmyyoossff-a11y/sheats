@@ -352,6 +352,18 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                             var bg = SegColor(i, seg, span);
                             var strong = groupStartShown[i];
                             var size = seg.Filled >= 3 ? font * 0.88f : font * 0.95f;
+                            // العمود «المائل» (مسميات الدرجات) يُطبع رأسي ٩٠° بتدوير التخطيط نفسه،
+                            // فتُحجز له مساحة العرض بعد الدوران ولا يتجاوز خانته ولا يرسم شرطات.
+                            if (shown[i].Slant && seg.Text != "")
+                            {
+                                var rot = h.Cell().ColumnSpan((uint)span).RowSpan((uint)seg.Len)
+                                    .Element(c => SheetHead(c, bg, strong))
+                                    .RotateLayoutClockwise().AlignCenter().AlignMiddle()
+                                    .Text(seg.Text).FontSize(size * 0.95f).Bold();
+                                if (seg.Filled == 0 && seg.Len == 1) rot.FontColor(Colors.White);
+                                i += span;
+                                continue;
+                            }
                             // العناوين تُكتب أفقية دائماً وتلتف داخل عمودها.
                             // (كانت تُدار 90° فكان النص المُدار يتجاوز خليته ويرسم شرطة رأسية | طول العمود
                             //  في صف الترويسة وفي كل خلايا البيانات تحتها — وهذا سبب الخط الزائد الذي ظهر في الشيت.)
@@ -386,11 +398,11 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
 
         private static string SheetName(string key) => key switch
         {
-            "arabic" => "عربى", "math" => "رياضيات", "english" => "لغة انجليزية",
-            "science" => "علوم", "social" => "دراسات اجتماعية", "ict" => "ICT",
+            "arabic" => "اللغة العربية", "math" => "الرياضيات", "english" => "اللغة الإنجليزية",
+            "science" => "العلوم", "social" => "الدراسات الاجتماعية", "ict" => "ICT",
             "religion" => "التربية الدينية",
-            "pe" => "تربية بدنية", "art" => "تربية فنية", "fields" => "مجالات",
-            "music" => "تربية موسيقية", "tokkatsu" => "توكاتسو",
+            "pe" => "التربية البدنية", "art" => "التربية الفنية", "fields" => "المجالات",
+            "music" => "التربية الموسيقية", "tokkatsu" => "توكاتسو",
             _ => null
         };
 
@@ -588,10 +600,12 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 var totMin = FmtMax(meta.PassMark);
                 var sumMax = FmtMax(meta.MaxTotal * 2m);
                 var p = 0;
+                // اسم المادة كاملاً كما في البرنامج، ومسميات الدرجات رأسية (٩٠°) لتوفير المساحة
+                var subject = string.IsNullOrEmpty(meta.Name) ? name : meta.Name;
                 void S(string subjectRow, string title, string max, string min, Func<SubjectResult, string> get)
                 {
                     var col = idx[p++];
-                    Add(title, col, (r, i) => get(pick(r)), band, name, subjectRow, max, min);
+                    Add(title, col, (r, i) => get(pick(r)), band, subject, subjectRow, max, min, slant: true);
                 }
                 S("الفصل الأول", "ملف التقييم", cwMax, "", s => Fmt(s.First.CourseworkShown));
                 S("الفصل الأول", "امتحان", exMax, "", s => Fmt(s.First.Exam));
@@ -613,7 +627,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 void S(string subjectRow, string title, string max, string min, Func<SubjectResult, string> get)
                 {
                     var col = idx[p++];
-                    Add(title, col, (r, i) => get(ByKey(r, key)), "مواد و أنشطة غير مضافة للمجموع", SheetName(key), subjectRow, max, min);
+                    Add(title, col, (r, i) => get(ByKey(r, key)), "مواد و أنشطة غير مضافة للمجموع", SheetName(key), subjectRow, max, min, slant: true);
                 }
                 S("الفصل الأول", "", FmtMax(meta.MaxTotal), FmtMax(meta.PassMark), s => Fmt(s.First.Total));
                 S("الفصل الثاني", "", FmtMax(meta.MaxTotal), FmtMax(meta.PassMark), s => Fmt(s.Second.Total));
