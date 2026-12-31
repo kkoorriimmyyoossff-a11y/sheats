@@ -1058,13 +1058,58 @@ namespace Kontrol.App
             SheetHeaderHost.Height = stripHeight;
 
             // كل خانة تُرسم في الشبكة التي تقع فيها، وتُقسم على الشبكتين إن امتدت عبر الحد الفاصل
-            foreach (var cell in cells)
+            foreach (var cell in SplitBandCells(cells))
             {
                 PlaceStripCell(frozenGrid, cell, 0, 1, labelSize);
                 PlaceStripCell(scrollGrid, cell, 2, widths.Length - 1, labelSize);
             }
             HookSheetScroll();
         }
+
+
+        /// <summary>
+        /// شريط «مواد مضافة للمجموع» يمتد في المطبوع فوق ١٥ عموداً فيكون نصه في المنتصف بعيداً عن الشاشة عند
+        /// التمرير. في الشاشة يُقسم الشريط عند حدود كل مادة فيظهر اسمه فوق مادته دائماً — نفس اللون ونفس النص
+        /// ونفس المكان، وبنفس ترتيب المطبوع.
+        /// </summary>
+        private static List<SheetHeaderCell> SplitBandCells(IReadOnlyList<SheetHeaderCell> cells)
+        {
+            var bands = cells.Where(c => c.FillRow == SheetHeader.BandRow && c.Text != "" && c.ColSpan > 1).ToList();
+            if (bands.Count == 0) return cells.ToList();
+            var materials = cells.Where(c => c.FillRow == SheetHeader.SubjectRow && c.Text != "").ToList();
+            var result = new List<SheetHeaderCell>();
+            foreach (var cell in cells)
+            {
+                var band = bands.FirstOrDefault(b => ReferenceEquals(b, cell));
+                if (band == null) { result.Add(cell); continue; }
+                var start = band.Col;
+                foreach (var material in materials.Where(m => m.ColSpan > 0 && m.ColEnd >= band.Col && m.Col <= band.ColEnd).OrderBy(m => m.Col))
+                {
+                    var from = Math.Max(material.Col, band.Col);
+                    if (from > start)
+                        result.Add(ShallowCopy(band, start, from - start));
+                    result.Add(ShallowCopy(band, from, Math.Min(material.ColEnd, band.ColEnd) - from + 1));
+                    start = Math.Min(material.ColEnd, band.ColEnd) + 1;
+                }
+                if (start <= band.ColEnd)
+                    result.Add(ShallowCopy(band, start, band.ColEnd - start + 1));
+            }
+            return result;
+        }
+
+        private static SheetHeaderCell ShallowCopy(SheetHeaderCell cell, int col, int span) => new SheetHeaderCell
+        {
+            Row = cell.Row,
+            RowSpan = cell.RowSpan,
+            Col = col,
+            ColSpan = Math.Max(1, span),
+            Text = cell.Text,
+            Background = cell.Background,
+            Strong = cell.Strong,
+            Slant = cell.Slant,
+            FillRow = cell.FillRow,
+            WhiteText = cell.WhiteText
+        };
 
         /// <summary>حجم خط مسميات الترويسة في الشاشة (أصغر من خط البيانات كما في المطبوع).</summary>
         private const double SheetLabelFontSize = 12;
@@ -1164,15 +1209,7 @@ namespace Kontrol.App
                 text.LayoutTransform = new System.Windows.Media.RotateTransform(-90);
             }
 
-            if (cell.WhiteText)
-            {
-                // شريط «مواد مضافة للمجموع» يمتد فوق ١٥ عموداً، فوسَطه يخرج عن الشاشة عند التمرير؛
-                // يُثبَّت على بداية الشريط (يمين الخانة) ليبقى مقروءاً دائماً مع بقاء نفس الشريط واللون.
-                text.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
-                text.TextAlignment = TextAlignment.Right;
-                text.Margin = new Thickness(2, 1, 8, 1);
-            }
-            else text.Margin = new Thickness(1, 1, 1, 1);
+            text.Margin = new Thickness(2, 1, 2, 1);
             var border = new Border
             {
                 Child = text,
