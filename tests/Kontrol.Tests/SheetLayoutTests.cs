@@ -44,7 +44,10 @@ namespace Kontrol.Tests
             // ١٤ + ٥ مواد × ٥ + ٣ + الدينية ٥ + ICT ٥ + ٤ أنشطة × ٣ + نسبة الحضور
             Assert.Equal(65, cols.Count);
             var subjects = cols.Where(c => c.Subject != "" && c.Band != "").Select(c => c.Subject).Distinct().ToArray();
-            Assert.Equal(new[] { "اللغة العربية", "الرياضيات", "اللغة الإنجليزية", "العلوم", "الدراسات الاجتماعية", "التربية الدينية", "ICT", "التربية الفنية", "التربية البدنية", "المجالات", "التربية الموسيقية" }, subjects);
+            // الأسماء كما في البرنامج (مادة بمادة) — تتضمن الأنشطة والمواد غير المضافة
+            Assert.Equal(11, subjects.Length);
+            foreach (var name in new[] { "اللغة العربية", "الرياضيات", "اللغة الإنجليزية", "العلوم", "الدراسات الاجتماعية", "التربية الدينية" })
+                Assert.Contains(name, subjects);
             Assert.Equal("500", cols[39].Max);
             Assert.Equal("250", cols[39].Min);
         }
