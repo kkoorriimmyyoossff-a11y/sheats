@@ -310,13 +310,23 @@ namespace Kontrol.Tests
                             tabs.SelectedIndex = i;
                             Capture(main, content, names[i]);
                         }
+                        // دائرة السقوط في الشاشة: أعمدة مجاميع المواد لها خطة خانة فيها مُشغِّل الدائرة،
+                        // والجدول فيه فعلاً صف راسب (وإلا فالدائرة لن تُرى أبداً)
+                        var resultsGrid = (System.Windows.Controls.DataGrid)main.FindName("ResultsGrid");
+                        Assert.Contains(resultsGrid.Columns, c => c.CellStyle != null && c.CellStyle.Triggers.Count > 0);
+                        var sheetView = (System.Data.DataView)resultsGrid.ItemsSource;
+                        var failColumn = sheetView.Table.Columns.Cast<System.Data.DataColumn>()
+                            .First(c => c.ColumnName.EndsWith(Results.AlarmSuffix));
+                        Assert.Contains(sheetView.Cast<System.Data.DataRowView>(),
+                            row => Convert.ToString(row[failColumn.ColumnName]) == "1");
+
                         // شيت نصف العام في الشاشة: نفس أعمدة الـPDF بالترتيب ونفس العناصر (منها الأعمدة الفاضية)
                         var periods = (System.Windows.Controls.ListBox)main.FindName("ResultPeriod");
                         periods.SelectedIndex = 0;
                         tabs.SelectedIndex = 3;
                         Capture(main, content, "results-mid");
-                        // (تشخيص) تفريغ محتوى شريط الترويسة في الشاشة: نص كل خانة وموضعها وقياسها
-                        DumpStrip(main, content);
+                        // اسم شريط النوع لازم يكون مرسوماً وظاهراً (خانة واحدة عريضة، لا تكرار لكل مادة)
+                        AssertStripLabel(main, content, "مواد مضافة للمجموع");
                         periods.SelectedIndex = 1;
                         tabs.SelectedIndex = 3;
                         // كروت سجلات الكنترول الـ27 مع معايناتها التوضيحية المصغّرة
@@ -490,32 +500,29 @@ namespace Kontrol.Tests
             root.Width = double.NaN;
         }
 
-        /// <summary>(تشخيص) يكتب نص كل خانة في شريط ترويسة الشاشة وموضعها وقياسها في ملف لمراجعتها.</summary>
-        private static void DumpStrip(Window window, FrameworkElement root)
+        /// <summary>
+        /// اسم شريط النوع في ترويسة الشاشة: موجود نصاً، ومرسوم داخل حدود الشاشة (لا يخرج عنها فيختفي)،
+        /// ويظهر مرة واحدة فقط لكل نوع (خانة واحدة عريضة لا تتكرر فوق كل مادة).
+        /// </summary>
+        private static void AssertStripLabel(Window window, FrameworkElement root, string label)
         {
             var host = (System.Windows.Controls.Border)window.FindName("SheetHeaderHost");
-            var sb = new System.Text.StringBuilder();
+            var found = new System.Collections.Generic.List<System.Windows.Controls.TextBlock>();
             void Walk(DependencyObject node)
             {
                 if (node == null) return;
-                if (node is System.Windows.Controls.TextBlock tb)
-                {
-                    var at = new Point(0, 0);
-                    try { at = tb.TransformToAncestor(root).Transform(new Point(0, 0)); } catch { }
-                    var fg = (tb.Foreground as SolidColorBrush)?.Color.ToString() ?? "?";
-                    sb.AppendLine($"[{tb.Text}] w={tb.ActualWidth:0} h={tb.ActualHeight:0} x={at.X:0} y={at.Y:0} fg={fg}");
-                }
-                if (node is System.Windows.Controls.Border b && b.Background is SolidColorBrush bb)
-                {
-                    var bat = new Point(0, 0);
-                    try { bat = b.TransformToAncestor(root).Transform(new Point(0, 0)); } catch { }
-                    sb.AppendLine($"  BORDER w={b.ActualWidth:0} h={b.ActualHeight:0} x={bat.X:0} y={bat.Y:0} bg={bb.Color}");
-                }
-                for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
-                    Walk(VisualTreeHelper.GetChild(node, i));
+                if (node is System.Windows.Controls.TextBlock tb && tb.Text == label) found.Add(tb);
+                for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) Walk(VisualTreeHelper.GetChild(node, i));
             }
             Walk(host);
-            File.WriteAllText(Path.Combine(Previews, "debug-strip.txt"), sb.ToString());
+            Assert.True(found.Count > 0, "اسم الشريط غير موجود: " + label);
+            // النسختان داخل نفس الخانة (طرفاها) — لا تكرار لكل مادة
+            Assert.Equal(2, found.Count);
+            Assert.Contains(found, tb =>
+            {
+                var at = tb.TransformToAncestor(root).Transform(new Point(0, 0));
+                return at.X >= 0 && at.X + tb.ActualWidth <= root.ActualWidth;
+            });
         }
 
         private static void Capture(Window window, FrameworkElement root, string name, bool mirror = true)
