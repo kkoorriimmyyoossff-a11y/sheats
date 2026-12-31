@@ -1067,7 +1067,7 @@ namespace Kontrol.App
         }
 
         /// <summary>حجم خط مسميات الترويسة في الشاشة (أصغر من خط البيانات كما في المطبوع).</summary>
-        private const double SheetLabelFontSize = 11.5;
+        private const double SheetLabelFontSize = 12;
 
         /// <summary>قياس عرض نص الترويسة بخط البرنامج الرسمي (Tajawal) بنفس الحجم والوزن المرسوم به.</summary>
         private double MeasureStripText(string text, double size, System.Windows.FontWeight weight)
@@ -1093,7 +1093,7 @@ namespace Kontrol.App
             foreach (var cell in cells.OrderBy(c => c.RowSpan))
             {
                 double need;
-                var weight = cell.FillRow <= SheetHeader.SubjectRow ? System.Windows.FontWeights.Bold : System.Windows.FontWeights.SemiBold;
+                var weight = System.Windows.FontWeights.Bold;
                 var size = cell.FillRow >= SheetHeader.MaxRow ? labelSize * 0.92 : labelSize;
                 var text = MeasureStripText(cell.Text, size, weight);
                 if (cell.Slant)
@@ -1150,7 +1150,8 @@ namespace Kontrol.App
                 VerticalAlignment = System.Windows.VerticalAlignment.Center,
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
                 FontSize = cell.FillRow >= SheetHeader.MaxRow ? labelSize * 0.92 : labelSize,
-                FontWeight = cell.FillRow <= SheetHeader.SubjectRow ? FontWeights.Bold : FontWeights.SemiBold,
+                // نفس وزن المطبوع: كل مسميات الترويسة Bold بخط Tajawal الرسمي
+                FontWeight = FontWeights.Bold,
                 Foreground = cell.WhiteText ? Brushes.White : Ui.Res("Ink", "#16323F")
             };
             if (cell.Slant)
@@ -1159,6 +1160,7 @@ namespace Kontrol.App
                 text.LayoutTransform = new System.Windows.Media.RotateTransform(-90);
             }
 
+            text.Margin = new Thickness(1, 1, 1, 1);
             var border = new Border
             {
                 Child = text,
