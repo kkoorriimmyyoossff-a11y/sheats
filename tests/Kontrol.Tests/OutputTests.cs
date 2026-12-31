@@ -315,6 +315,8 @@ namespace Kontrol.Tests
                         periods.SelectedIndex = 0;
                         tabs.SelectedIndex = 3;
                         Capture(main, content, "results-mid");
+                        // (تشخيص) تفريغ محتوى شريط الترويسة في الشاشة: نص كل خانة وموضعها وقياسها
+                        DumpStrip(main, content);
                         periods.SelectedIndex = 1;
                         tabs.SelectedIndex = 3;
                         // كروت سجلات الكنترول الـ27 مع معايناتها التوضيحية المصغّرة
@@ -486,6 +488,30 @@ namespace Kontrol.Tests
             window.Background = Kontrol.App.Ui.Res("Back", "#E5EBED");
             Capture(window, root, name, false);
             root.Width = double.NaN;
+        }
+
+        /// <summary>(تشخيص) يكتب نص كل خانة في شريط ترويسة الشاشة وموضعها وقياسها في ملف لمراجعتها.</summary>
+        private static void DumpStrip(Window window, FrameworkElement root)
+        {
+            var host = (System.Windows.Controls.Border)window.FindName("SheetHeaderHost");
+            var sb = new System.Text.StringBuilder();
+            void Walk(DependencyObject node)
+            {
+                if (node == null) return;
+                if (node is System.Windows.Controls.TextBlock tb)
+                {
+                    var at = new Point(0, 0);
+                    try { at = tb.TransformToAncestor(root).Transform(new Point(0, 0)); } catch { }
+                    var fg = (tb.Foreground as SolidColorBrush)?.Color.ToString() ?? "?";
+                    sb.AppendLine($"[{tb.Text}] w={tb.ActualWidth:0} h={tb.ActualHeight:0} x={at.X:0} y={at.Y:0} fg={fg}");
+                }
+                if (node is System.Windows.Controls.Border b && b.Background is SolidColorBrush bb)
+                    sb.AppendLine($"  BORDER w={b.ActualWidth:0} h={b.ActualHeight:0} bg={bb.Color}");
+                for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+                    Walk(VisualTreeHelper.GetChild(node, i));
+            }
+            Walk(host);
+            File.WriteAllText(Path.Combine(Previews, "debug-strip.txt"), sb.ToString());
         }
 
         private static void Capture(Window window, FrameworkElement root, string name, bool mirror = true)
