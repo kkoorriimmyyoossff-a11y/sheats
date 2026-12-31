@@ -16,40 +16,44 @@ namespace Kontrol.Tests
         public void MidSheetForLowerGradesHasEveryExcelColumnInOrder()
         {
             var cols = SheetLayout.Mid(School(), 1, null);
-            // ١٤ عمود بيانات + ٣ مواد × ٥ + المجموع وتقديره وإجرائه + الدينية ٥ + البدنية ٣ + توكاتسو ٣ + نسبة الحضور
-            Assert.Equal(44, cols.Count);
+            // ١٤ عمود بيانات + ٣ مواد × ٣ (ملف/امتحان/مجموع بعد حذف التقدير والإجراء) + المجموع وتقديره وإجرائه
+            // + الدينية ٣ + البدنية ١ + توكاتسو ١ + نسبة الحضور
+            Assert.Equal(32, cols.Count);
             Assert.Equal(
                 new[] { "م", "اسم التلميذ", "رقم الجلوس", "الفصل", "النوع", "الديانة", "حالة القيد", "تاريخ الميلاد", "يوم", "شهر", "سنة", "الرقم السرى", "نتيجة التلميذ", "الترتيب" },
                 cols.Take(14).Select(c => c.Title).ToArray());
             // المواد المضافة بترتيبها ثم المجموع ثم الدينية ثم البدنية ثم توكاتسو
-            Assert.Equal(new[] { "اللغة العربية", "الرياضيات", "اللغة الإنجليزية" }, cols.Skip(14).Take(15).Select(c => c.Subject).Distinct().ToArray());
-            Assert.Equal("مجموع المواد الأساسية", cols[29].Title);
-            Assert.Equal("300", cols[29].Max);
-            Assert.Equal("150", cols[29].Min);
-            Assert.Equal("التقدير العام", cols[30].Title);
-            Assert.Equal("الإجراء العام", cols[31].Title);
-            Assert.Equal("التربية الدينية", cols[32].Subject);
-            Assert.Equal("70", cols[34].Min);   // النهاية الصغرى لمجموع الدين
-            Assert.Equal("التربية البدنية", cols[37].Subject);
-            Assert.Equal("توكاتسو", cols[40].Subject);
-            Assert.Equal("نسبة الحضور", cols[43].Title);
+            Assert.Equal(new[] { "اللغة العربية", "الرياضيات", "اللغة الإنجليزية" }, cols.Skip(14).Take(9).Select(c => c.Subject).Distinct().ToArray());
+            Assert.Equal("مجموع المواد الأساسية", cols[23].Title);
+            Assert.Equal("300", cols[23].Max);
+            Assert.Equal("150", cols[23].Min);
+            Assert.Equal("التقدير العام", cols[24].Title);
+            Assert.Equal("الإجراء العام", cols[25].Title);
+            Assert.Equal("التربية الدينية", cols[26].Subject);
+            Assert.Equal("70", cols[28].Min);   // النهاية الصغرى لمجموع الدين
+            Assert.Equal("التربية البدنية", cols[29].Subject);
+            Assert.Equal("توكاتسو", cols[30].Subject);
+            Assert.Equal("نسبة الحضور", cols[31].Title);
             Assert.Equal(SheetLayout.BandCounted, cols[14].Band);
-            Assert.Equal(SheetLayout.BandOther, cols[32].Band);
+            Assert.Equal(SheetLayout.BandOther, cols[26].Band);
+            // لا يوجد عمود تقدير/إجراء لكل مادة بعد الآن
+            Assert.DoesNotContain(cols, c => c.Key.EndsWith("_level") || c.Key.EndsWith("_proc"));
         }
 
         [Fact]
         public void MidSheetForUpperGradesHasSciencesAndActivities()
         {
             var cols = SheetLayout.Mid(School(), 4, null);
-            // ١٤ + ٥ مواد × ٥ + ٣ + الدينية ٥ + ICT ٥ + ٤ أنشطة × ٣ + نسبة الحضور
-            Assert.Equal(65, cols.Count);
+            // ١٤ + ٥ مواد × ٣ + ٣ (مجموع/تقدير/إجراء) + الدينية ٣ + ICT ٣ + ٤ أنشطة × ١ + نسبة الحضور
+            Assert.Equal(43, cols.Count);
             var subjects = cols.Where(c => c.Subject != "" && c.Band != "").Select(c => c.Subject).Distinct().ToArray();
             // الأسماء كما في البرنامج (مادة بمادة) — تتضمن الأنشطة والمواد غير المضافة
             Assert.Equal(11, subjects.Length);
             foreach (var name in new[] { "اللغة العربية", "الرياضيات", "اللغة الإنجليزية", "العلوم", "الدراسات الاجتماعية", "التربية الدينية" })
                 Assert.Contains(name, subjects);
-            Assert.Equal("500", cols[39].Max);
-            Assert.Equal("250", cols[39].Min);
+            var five = cols.First(c => c.Max == "500");
+            Assert.Equal("250", five.Min);
+            Assert.DoesNotContain(cols, c => c.Key.EndsWith("_level") || c.Key.EndsWith("_proc"));
         }
 
         /// <summary>
@@ -121,9 +125,11 @@ namespace Kontrol.Tests
             var head = Results.SheetHead(cols);
             Assert.Equal(cols.Count, head.Count);
             var table = Results.SheetTable(cols, Enumerable.Empty<ResultRow>());
-            Assert.Equal(cols.Count, table.Columns.Count);
-            Assert.Equal(cols.Select(c => c.Key).ToArray(), table.Columns.Cast<System.Data.DataColumn>().Select(c => c.ColumnName).ToArray());
-            Assert.Equal(cols.Select(c => c.SubText).ToArray(), table.Columns.Cast<System.Data.DataColumn>().Select(c => c.Caption).ToArray());
+            // عمود إشارة سقوط مخفي لكل مادة تُطوَّق درجتها بدائرة (يستخدمه الشاشة في رسم الدائرة)
+            var visible = table.Columns.Cast<System.Data.DataColumn>().Where(c => !c.ColumnName.EndsWith(Results.AlarmSuffix)).ToArray();
+            Assert.Equal(cols.Count + cols.Count(c => c.Alarm != null), table.Columns.Count);
+            Assert.Equal(cols.Select(c => c.Key).ToArray(), visible.Select(c => c.ColumnName).ToArray());
+            Assert.Equal(cols.Select(c => c.SubText).ToArray(), visible.Select(c => c.Caption).ToArray());
         }
 
         [Fact]
@@ -225,8 +231,8 @@ namespace Kontrol.Tests
                 var passing = new Student { Grade = 2, Name = "هدى", Class = "أ", Gender = "أنثى" };
                 db.Save(failing);
                 db.Save(passing);
-                // سامي: ٥ من ١٠٠ (راسب)، هدى: ٣٠ + ٤٥ (ناجحة)
-                db.SetMark(failing.Id, "arabic", 1, Components.Total, Mark.Of(5));
+                // سامي: ٥ من ٦٠ في الامتحان (راسب)، هدى: ٣٠ + ٤٥ (ناجحة)
+                db.SetMark(failing.Id, "arabic", 1, Components.Exam, Mark.Of(5));
                 db.SetMark(passing.Id, "arabic", 1, Components.Total, Mark.Of(30));
                 db.SetMark(passing.Id, "arabic", 1, Components.Exam, Mark.Of(45));
 
