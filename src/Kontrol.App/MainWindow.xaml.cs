@@ -1088,8 +1088,12 @@ namespace Kontrol.App
         /// </summary>
         private double[] StripRowHeights(IReadOnlyList<SheetHeaderCell> cells, double[] widths, double labelSize)
         {
-            var minimum = new[] { 16.0, 19.0, 17.0, 21.0, 14.0, 14.0 };
-            var heights = (double[])minimum.Clone();
+            // أدنى ارتفاع لكل صف داخل الشاشة (الشريط والمادة يحتاجان سطراً كاملاً بالخط الغامق)
+            var minimum = new[] { 24.0, 28.0, 26.0, 34.0, 17.0, 17.0 };
+            // تقدير الكور مضروب في هامش أمان: لا يُقص أي مسمّى رأسي على الشاشة
+            var heights = SheetHeader.Heights(cells, (float)(labelSize * 1.35))
+                .Select(h => (double)h).ToArray();
+            for (var r = 0; r < heights.Length; r++) heights[r] = Math.Max(heights[r], minimum[r]);
             foreach (var cell in cells.OrderBy(c => c.RowSpan))
             {
                 double need;
