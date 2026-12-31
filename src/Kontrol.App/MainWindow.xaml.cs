@@ -1164,7 +1164,15 @@ namespace Kontrol.App
                 text.LayoutTransform = new System.Windows.Media.RotateTransform(-90);
             }
 
-            text.Margin = new Thickness(1, 1, 1, 1);
+            if (cell.WhiteText)
+            {
+                // شريط «مواد مضافة للمجموع» يمتد فوق ١٥ عموداً، فوسَطه يخرج عن الشاشة عند التمرير؛
+                // يُثبَّت على بداية الشريط (يمين الخانة) ليبقى مقروءاً دائماً مع بقاء نفس الشريط واللون.
+                text.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
+                text.TextAlignment = TextAlignment.Right;
+                text.Margin = new Thickness(2, 1, 8, 1);
+            }
+            else text.Margin = new Thickness(1, 1, 1, 1);
             var border = new Border
             {
                 Child = text,
