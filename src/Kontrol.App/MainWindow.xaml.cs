@@ -1375,21 +1375,22 @@ namespace Kontrol.App
                     // دائرة صغيرة حول درجة المادة التي رسب فيها التلميذ (تُطبَّق على صفوف السقوط فقط)
                     var style = new Style(typeof(DataGridCell));
                     var circle = new ControlTemplate(typeof(DataGridCell));
+                    var alarmBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xC6, 0x28, 0x28));
                     var border = new FrameworkElementFactory(typeof(Border));
                     border.SetValue(Border.CornerRadiusProperty, new CornerRadius(11));
-                    border.SetValue(Border.BorderBrushProperty, new SolidColorBrush(Color.FromRgb(0xC6, 0x28, 0x28)));
+                    border.SetValue(Border.BorderBrushProperty, alarmBrush);
                     border.SetValue(Border.BorderThicknessProperty, new Thickness(1.2));
                     border.SetValue(Border.PaddingProperty, new Thickness(5, 0, 5, 0));
-                    border.SetValue(Border.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-                    border.SetValue(Border.VerticalAlignmentProperty, VerticalAlignment.Center);
+                    border.SetValue(FrameworkElement.HorizontalAlignmentProperty, System.Windows.HorizontalAlignment.Center);
+                    border.SetValue(FrameworkElement.VerticalAlignmentProperty, System.Windows.VerticalAlignment.Center);
                     var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
-                    presenter.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
-                    presenter.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+                    presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, System.Windows.HorizontalAlignment.Center);
+                    presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, System.Windows.VerticalAlignment.Center);
                     border.AppendChild(presenter);
                     circle.VisualTree = border;
                     var trigger = new DataTrigger { Binding = new Binding("[" + c.ColumnName + Results.AlarmSuffix + "]"), Value = "1" };
                     trigger.Setters.Add(new Setter(Control.TemplateProperty, circle));
-                    trigger.Setters.Add(new Setter(Control.ForegroundProperty, new SolidColorBrush(Color.FromRgb(0xC6, 0x28, 0x28))));
+                    trigger.Setters.Add(new Setter(Control.ForegroundProperty, alarmBrush));
                     trigger.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.Bold));
                     style.Triggers.Add(trigger);
                     column.CellStyle = style;
