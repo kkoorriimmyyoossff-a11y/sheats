@@ -519,6 +519,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             var list = new List<SheetColumn>();
             var index = 0;
             foreach (var c in YearSheetColumns(school, grade, configs))
+            {
                 // في تعريف المطبوع: Group = اسم المادة، Subject = اسم الفصل/السطر («الفصل الأول»، «مجموع الفصلين»)
                 // وفي تعريف الشاشة: Subject = اسم المادة مع الفصل، Title = عنوان العمود (ملف التقييم/امتحان/…)
                 var subject = string.IsNullOrEmpty(c.Group) ? c.Subject
@@ -536,6 +537,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                     Width = c.Width,
                     Value = c.Value
                 });
+            }
             return list;
         }
 
