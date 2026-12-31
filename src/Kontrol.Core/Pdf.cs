@@ -263,18 +263,13 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
         /// يُرسم النص أفقياً بطوله الطبيعي ثم يُدار في مرحلة الرسم فقط (Rotate) بلا أي تأثير في القياس،
         /// فلا يتضخم ارتفاع الترويسة ولا تتأثر صفحات الشيت — والارتفاع اللازم يُحجز خارجياً (MinHeight).
         /// </summary>
-        private static void VerticalLabel(IContainer cell, string text, float size, float need)
+        private static void VerticalLabel(IContainer cell, string text, float size)
         {
-            var run = SheetLayout.EmWidth(text) * size * 1.04f + 4f;   // طول النص أفقي = ارتفاعه بعد الدوران
-            var thick = size * 1.34f;                                   // سمك سطر النص = عرضه بعد الدوران
-            // عمود رفيع (١ نقطة) بارتفاع الخانة كاملاً: هو الذي يمنح الخانة ارتفاعها المطلوب،
-            // وداخله صندوق بطول النص كاملاً (بلا التفاف) يُدار ٩٠° ويُزاح حتى يستقر في منتصف الخانة تماماً.
+            // دوران واعٍ بالتخطيط: Text واحد متصل يُدار ٩٠° عكس عقارب الساعة (أول حرف في الأعلى)،
+            // والقياس يتبادل العرض والارتفاع تلقائياً فيأخذ المسمّى ارتفاعه بقدر طوله بلا تفكيك حروف
+            // وبلا تجاوز للخانة. (الرسم اليدوي بإزاحات ثابتة كان يرفضه المحرّك: قيود مساحة متعارضة.)
             cell.AlignCenter().AlignMiddle()
-                .Width(1).Height(need)
-                .Width(run).Height(thick)
-                .TranslateX((run - thick) / 2f)                         // توسيط الشريط الرأسي أفقياً
-                .TranslateY((need + run) / 2f)                          // توسيطه رأسياً داخل الخانة
-                .Rotate(-90f)                                           // ٩٠° عكس عقارب الساعة: أول حرف في الأعلى
+                .RotateLeft()
                 .Text(text).FontSize(size).Bold().LineHeight(1f);
         }
 
@@ -347,8 +342,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                             .Element(x => SheetHead(x, cell.Background, cell.Strong));
                         if (cell.Slant)
                         {
-                            // بعد الدوران يصبح طول النص ارتفاعاً، والعمود الرفيع داخل الخانة يحجز هذا الارتفاع
-                            VerticalLabel(head, cell.Text, labelSize, SheetHeader.Needed(cell, labelSize));
+                            VerticalLabel(head, cell.Text, labelSize);
                             continue;
                         }
                         var size = cell.FillRow >= SheetHeader.MaxRow ? Math.Max(6.5f, labelSize * 0.92f) : labelSize;

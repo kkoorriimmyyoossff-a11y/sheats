@@ -61,7 +61,7 @@ namespace Kontrol.Core
         /// حجم خط المسميات الرأسية: أصغر من خط البيانات حتى لا تأكل الترويسة ارتفاع الورقة
         /// (الطول الرأسي للنص = طوله الأفقي، فكل نقطة في الخط تطول الخانة).
         /// </summary>
-        public static float LabelSize(float bodyFont) => Math.Max(7f, Math.Min(11f, bodyFont * 0.85f));
+        public static float LabelSize(float bodyFont) => Math.Max(7f, Math.Min(10f, bodyFont * 0.82f));
 
         /// <summary>كل أسطر رأس العمود الستة كما تُطبع (الفاضي محجوز مكانه).</summary>
         public static string[] RowsOf(SheetColumn c) => new[]
@@ -210,8 +210,8 @@ namespace Kontrol.Core
         public static float Needed(SheetHeaderCell cell, float labelSize)
         {
             if (cell.Text == "") return 0f;
-            // +2.4 هامش الخانة (Padding 1.2 من كل جانب) حتى يكون الارتفاع المحجوز هو الارتفاع الفعلي
-            if (cell.Slant) return EmLength(cell.Text) * labelSize * 1.04f + 6.4f;
+            // +٢.٤ هامش الخانة (Padding 1.2 من كل جانب) + هامش أمان ٨٪ حتى لا يُقص أي مسمّى
+            if (cell.Slant) return EmLength(cell.Text) * labelSize * 1.12f + 6.4f;
             // النص الأفقي: كلماته تلتف داخل عرض العمود، فيُحجز سطر لكل كلمة طويلة (بحد أقصى سطرين)
             var lines = Math.Min(2, Math.Max(1, cell.Text.Split(' ').Length > 2 ? 2 : 1));
             return lines * labelSize * 1.45f + 4f;
