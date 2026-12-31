@@ -391,13 +391,19 @@ namespace Kontrol.Core
             return cols;
         }
 
+        /// <summary>
+        /// الرسب في تقدير مادة: «دون المستوى» (المواد الدراسية) أو «لم يجتز» (الدين والأنشطة).
+        /// الغياب «غ» ليس رسوباً في الدرجة فلا تُرسم حوله دائرة.
+        /// </summary>
+        private static bool FailedLevel(string level) => level == Levels.Fail || level == Levels.NotPassed;
+
         /// <summary>هل رسب التلميذ في المادة بشيت نصف العام؟ (تظهر دائرة حول درجته)</summary>
         public static bool FailedMid(SubjectResult s, bool practical) =>
-            s != null && HasMarks(s) && MidLevel(s, practical) == Levels.NotPassed;
+            s != null && HasMarks(s) && FailedLevel(MidLevel(s, practical));
 
         /// <summary>هل رسب التلميذ في المادة بشيت آخر العام؟ (تظهر دائرة حول درجته)</summary>
         public static bool FailedAnnual(SubjectResult s) =>
-            s != null && (HasMarks(s) || HasMarks2(s)) && Pdf.YearLevel(s) == Levels.NotPassed;
+            s != null && (HasMarks(s) || HasMarks2(s)) && FailedLevel(Pdf.YearLevel(s));
 
         /// <summary>رصد الفصل الثاني (لمادة آخر العام) — يُستخدم لمعرفة أن للمادة درجات أصلاً.</summary>
         private static bool HasMarks2(SubjectResult s)
