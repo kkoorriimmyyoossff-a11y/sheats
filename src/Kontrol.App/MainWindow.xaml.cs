@@ -352,7 +352,10 @@ namespace Kontrol.App
                 ExportExcel(Results.ToTable(grade, CurrentResults(), _db.School, _db.SubjectConfigs(grade), CurrentPeriod), $"نتيجة {ResultPeriod.SelectedItem} {Grades.Name(grade)}");
             }
             Click(PdfSheet, PrintSheet);
-            Click(OutcomeCategories, ShowOutcomeCategories);
+            // فلتر «نتيجة التلميذ»: قائمة منسدلة + عداد بعدد الفئة المختارة (بدل زرار الفئات)
+            OutcomeFilter.ItemsSource = new[] { AllCategories }.Concat(SheetLayout.OutcomeCategories).ToList();
+            OutcomeFilter.SelectedIndex = 0;
+            OutcomeFilter.SelectionChanged += (snd, e) => RenderSheet();
             Click(RepCertificates, PrintCertificates);
             Click(RepStatistics, PrintStatistics);
             Click(RepSubjectLevels, PrintSubjectLevels);
@@ -900,16 +903,15 @@ namespace Kontrol.App
                     ? SheetLayout.Mid(_db.School, Grade, _db.SubjectConfigs(Grade))
                     : Pdf.AnnualColumns(_db.School, Grade, _db.SubjectConfigs(Grade));
                 // نفس منطق المطبوع: عرض كل خانة محسوب من نصها (لا فراغ زائد) بمقياس أوضح للشاشة
-                var widths = SheetLayout.ContentEm(cols, rows).Select(SheetColumnWidth).ToArray();
-                Show(ResultsGrid, Results.SheetTable(cols, rows), widths);
-                ResultsGrid.ColumnHeaderHeight = 0;
-                // صفوف الشيت تتمدد مع النص الملتف بدل قصّه عند ارتفاع ثابت
-                ResultsGrid.RowHeight = double.NaN;
-                // ترويسة الشاشة = ترويسة الـPDF نفسها: نفس البناء ونفس الدمج والألوان والمسميات المدوّرة
-                BuildSheetStrip(SheetHeader.Build(cols), widths);
+                _sheetCols = cols;
+                _sheetWidths = SheetLayout.ContentEm(cols, rows).Select(SheetColumnWidth).ToArray();
+                RenderSheet();
             }
             else
             {
+                // شاشات لا تعرض الشيت: إيقاف فلتر الفئات حتى لا يعيد رسم جدول قديم
+                _sheetCols = new List<SheetColumn>();
+                OutcomeCount.Text = "—";
                 var header = Results.SheetScreenHeader(Grade, _db.School, _db.SubjectConfigs(Grade), CurrentPeriod);
                 // عمود «ملاحظات» أُلغي من الشيت ليطابق المطبوع المستخرج
                 if (header.Count > 0 && header[header.Count - 1].Subs.Count == 1 && header[header.Count - 1].Subs[0].Text == "ملاحظات")
@@ -933,31 +935,32 @@ namespace Kontrol.App
             // بطاقات الأعداد انتقلت إلى تاب «الإحصاءات والنتائج» في شاشة الطباعة (LoadReportsStats)
         }
 
+        private const string AllCategories = "كل الفئات";
+        private List<SheetColumn> _sheetCols = new List<SheetColumn>();
+        private double[] _sheetWidths = Array.Empty<double>();
+
+        /// <summary>فئة «نتيجة التلميذ» المختارة في القائمة المنسدلة (أو «كل الفئات»).</summary>
+        private string SelectedCategory => OutcomeFilter.SelectedItem as string ?? AllCategories;
+
         /// <summary>
-        /// زرار «فئات نتيجة التلميذ»: يعرض الفئات الثلاث (ناجح / برنامج علاجي / غير مكتمل) وعدد التلاميذ
-        /// وأسماءهم في كل فئة — والقيمة نفسها هي النص المطبوع في عمود «نتيجة التلميذ» بالشيت.
+        /// عرض الشيت في الشاشة حسب فلتر «نتيجة التلميذ»: نفس الأعمدة ونفس الترويسة،
+        /// والعداد جنب القائمة يوضح عدد التلاميذ في الفئة المختارة.
         /// </summary>
-        private void ShowOutcomeCategories()
+        private void RenderSheet()
         {
-            var rows = CurrentResults();
-            var dialog = Ui.Dialog("فئات نتيجة التلميذ — " + Grades.Name(Grade), out var panel, 540);
-            panel.Children.Add(Ui.Text("الفئات الثلاث كما تُطبع في عمود «نتيجة التلميذ»:", 12));
-            foreach (var category in SheetLayout.OutcomeCategories)
-            {
-                var names = rows.Where(r => SheetLayout.OutcomeCategory(r.Result) == category).Select(r => r.Student.Name).ToList();
-                panel.Children.Add(Ui.Text(category + ": " + names.Count + " تلميذ", 14, true));
-                if (names.Count > 0)
-                    panel.Children.Add(new System.Windows.Controls.ScrollViewer
-                    {
-                        MaxHeight = 120,
-                        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                        Content = Ui.Text(string.Join("، ", names), 12)
-                    });
-            }
-            var close = Ui.Button("إغلاق", dialog.Close, "PrimaryButton");
-            close.Margin = new Thickness(4, 12, 4, 4);
-            panel.Children.Add(close);
-            dialog.ShowDialog();
+            if (_sheetCols.Count == 0) return;
+            var category = SelectedCategory;
+            var all = category == AllCategories;
+            var rows = all
+                ? _lastResults
+                : _lastResults.Where(r => SheetLayout.OutcomeCategory(r.Result) == category).ToList();
+            OutcomeCount.Text = rows.Count.ToString();
+            Show(ResultsGrid, Results.SheetTable(_sheetCols, rows), _sheetWidths, _sheetCols);
+            ResultsGrid.ColumnHeaderHeight = 0;
+            // صفوف الشيت تتمدد مع النص بدل قصّه عند ارتفاع ثابت
+            ResultsGrid.RowHeight = double.NaN;
+            // ترويسة الشاشة = ترويسة الـPDF نفسها: نفس البناء ونفس الدمج والألوان والمسميات المدوّرة
+            BuildSheetStrip(SheetHeader.Build(_sheetCols), _sheetWidths);
         }
 
         /// <summary>عرض العمود الفرعي في شاشة الشيت حسب نوعه: الأسماء والإجراءات أوسع، والدرجات مضبوطة على قدرها.</summary>
@@ -1058,7 +1061,7 @@ namespace Kontrol.App
             SheetHeaderHost.Height = stripHeight;
 
             // كل خانة تُرسم في الشبكة التي تقع فيها، وتُقسم على الشبكتين إن امتدت عبر الحد الفاصل
-            foreach (var cell in SplitBandCells(cells))
+            foreach (var cell in cells)
             {
                 PlaceStripCell(frozenGrid, cell, 0, 1, labelSize);
                 PlaceStripCell(scrollGrid, cell, 2, widths.Length - 1, labelSize);
@@ -1066,50 +1069,6 @@ namespace Kontrol.App
             HookSheetScroll();
         }
 
-
-        /// <summary>
-        /// شريط «مواد مضافة للمجموع» يمتد في المطبوع فوق ١٥ عموداً فيكون نصه في المنتصف بعيداً عن الشاشة عند
-        /// التمرير. في الشاشة يُقسم الشريط عند حدود كل مادة فيظهر اسمه فوق مادته دائماً — نفس اللون ونفس النص
-        /// ونفس المكان، وبنفس ترتيب المطبوع.
-        /// </summary>
-        private static List<SheetHeaderCell> SplitBandCells(IReadOnlyList<SheetHeaderCell> cells)
-        {
-            var bands = cells.Where(c => c.FillRow == SheetHeader.BandRow && c.Text != "" && c.ColSpan > 1).ToList();
-            if (bands.Count == 0) return cells.ToList();
-            var materials = cells.Where(c => c.FillRow == SheetHeader.SubjectRow && c.Text != "").ToList();
-            var result = new List<SheetHeaderCell>();
-            foreach (var cell in cells)
-            {
-                var band = bands.FirstOrDefault(b => ReferenceEquals(b, cell));
-                if (band == null) { result.Add(cell); continue; }
-                var start = band.Col;
-                foreach (var material in materials.Where(m => m.ColSpan > 0 && m.ColEnd >= band.Col && m.Col <= band.ColEnd).OrderBy(m => m.Col))
-                {
-                    var from = Math.Max(material.Col, band.Col);
-                    if (from > start)
-                        result.Add(ShallowCopy(band, start, from - start));
-                    result.Add(ShallowCopy(band, from, Math.Min(material.ColEnd, band.ColEnd) - from + 1));
-                    start = Math.Min(material.ColEnd, band.ColEnd) + 1;
-                }
-                if (start <= band.ColEnd)
-                    result.Add(ShallowCopy(band, start, band.ColEnd - start + 1));
-            }
-            return result;
-        }
-
-        private static SheetHeaderCell ShallowCopy(SheetHeaderCell cell, int col, int span) => new SheetHeaderCell
-        {
-            Row = cell.Row,
-            RowSpan = cell.RowSpan,
-            Col = col,
-            ColSpan = Math.Max(1, span),
-            Text = cell.Text,
-            Background = cell.Background,
-            Strong = cell.Strong,
-            Slant = cell.Slant,
-            FillRow = cell.FillRow,
-            WhiteText = cell.WhiteText
-        };
 
         /// <summary>حجم خط مسميات الترويسة في الشاشة (أصغر من خط البيانات كما في المطبوع).</summary>
         private const double SheetLabelFontSize = 12;
@@ -1205,11 +1164,19 @@ namespace Kontrol.App
             };
             if (cell.Slant)
             {
-                // الدوران يحدث في التخطيط (LayoutTransform): أول حرف في الأعلى والنص يبقى متصلاً
-                text.LayoutTransform = new System.Windows.Media.RotateTransform(-90);
+                // الدوران يحدث في التخطيط (LayoutTransform) بنفس اتجاه المطبوع تماماً
+                text.LayoutTransform = new System.Windows.Media.RotateTransform(90);
             }
 
-            text.Margin = new Thickness(2, 1, 2, 1);
+            if (cell.WhiteText)
+            {
+                // الشريط خانة واحدة عريضة فوق كل مواد النوع، فوسَطه يبعد عن الشاشة عند التمرير:
+                // يُثبَّت النص عند بداية الشريط (يمين الخانة) ليبقى مقروءاً دائماً.
+                text.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
+                text.TextAlignment = TextAlignment.Right;
+                text.Margin = new Thickness(2, 1, 8, 1);
+            }
+            else text.Margin = new Thickness(2, 1, 2, 1);
             var border = new Border
             {
                 Child = text,
@@ -1359,13 +1326,16 @@ namespace Kontrol.App
             Stat("رصد غير مكتمل", rows.Count(r => r.Result.Outcome == Outcome.Incomplete), "#8A99A1");
         }
 
-        private static void Show(DataGrid grid, DataTable table, double[] widths = null)
+        private static void Show(DataGrid grid, DataTable table, double[] widths = null, IReadOnlyList<SheetColumn> cols = null)
         {
             grid.Columns.Clear();
             var colIndex = 0;
             foreach (DataColumn c in table.Columns)
             {
+                // أعمدة إشارة السقوط مخفية: مهمتها فقط رسم دائرة حول درجة المادة التي رسب فيها التلميذ
+                if (c.ColumnName.EndsWith(Results.AlarmSuffix)) continue;
                 var fixedWidth = widths != null && colIndex < widths.Length ? widths[colIndex] : 0;
+                var sheetColumn = cols?.FirstOrDefault(x => x.Key == c.ColumnName);
                 colIndex++;
                 var column = new DataGridTextColumn
                 {
@@ -1379,6 +1349,51 @@ namespace Kontrol.App
                         : c.ColumnName == "action" || c.ColumnName == "name" ? new DataGridLength(1, DataGridLengthUnitType.Star) : DataGridLength.Auto,
                     MinWidth = fixedWidth > 0 ? fixedWidth * 0.9 : c.ColumnName == "seq" ? 30 : c.ColumnName == "name" ? 200 : 76
                 };
+                if (c.ColumnName == "name")
+                {
+                    // اسم التلميذ مفرود على سطر واحد دائماً (لا يلتف لسطرين)
+                    var flat = new Style(typeof(TextBlock));
+                    flat.Setters.Add(new Setter(TextBlock.TextWrappingProperty, TextWrapping.NoWrap));
+                    flat.Setters.Add(new Setter(TextBlock.TextAlignmentProperty, TextAlignment.Right));
+                    flat.Setters.Add(new Setter(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center));
+                    flat.Setters.Add(new Setter(TextBlock.MarginProperty, new Thickness(4, 2, 4, 2)));
+                    column.ElementStyle = flat;
+                }
+                if (sheetColumn != null && sheetColumn.TinyValues)
+                {
+                    // النتيجة/التقدير/الإجراء: خط صغير جداً فما يكبّرش الصف ولا يلتف
+                    var tiny = new Style(typeof(TextBlock));
+                    tiny.Setters.Add(new Setter(TextBlock.FontSizeProperty, 9.5));
+                    tiny.Setters.Add(new Setter(TextBlock.FontWeightProperty, FontWeights.Bold));
+                    tiny.Setters.Add(new Setter(TextBlock.TextWrappingProperty, TextWrapping.NoWrap));
+                    tiny.Setters.Add(new Setter(TextBlock.TextAlignmentProperty, TextAlignment.Center));
+                    tiny.Setters.Add(new Setter(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center));
+                    column.ElementStyle = tiny;
+                }
+                if (table.Columns.Contains(c.ColumnName + Results.AlarmSuffix))
+                {
+                    // دائرة صغيرة حول درجة المادة التي رسب فيها التلميذ (تُطبَّق على صفوف السقوط فقط)
+                    var style = new Style(typeof(DataGridCell));
+                    var circle = new ControlTemplate(typeof(DataGridCell));
+                    var border = new FrameworkElementFactory(typeof(Border));
+                    border.SetValue(Border.CornerRadiusProperty, new CornerRadius(11));
+                    border.SetValue(Border.BorderBrushProperty, new SolidColorBrush(Color.FromRgb(0xC6, 0x28, 0x28)));
+                    border.SetValue(Border.BorderThicknessProperty, new Thickness(1.2));
+                    border.SetValue(Border.PaddingProperty, new Thickness(5, 0, 5, 0));
+                    border.SetValue(Border.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+                    border.SetValue(Border.VerticalAlignmentProperty, VerticalAlignment.Center);
+                    var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+                    presenter.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
+                    presenter.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+                    border.AppendChild(presenter);
+                    circle.VisualTree = border;
+                    var trigger = new DataTrigger { Binding = new Binding("[" + c.ColumnName + Results.AlarmSuffix + "]"), Value = "1" };
+                    trigger.Setters.Add(new Setter(Control.TemplateProperty, circle));
+                    trigger.Setters.Add(new Setter(Control.ForegroundProperty, new SolidColorBrush(Color.FromRgb(0xC6, 0x28, 0x28))));
+                    trigger.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.Bold));
+                    style.Triggers.Add(trigger);
+                    column.CellStyle = style;
+                }
                 if (c.ColumnName == "outcome")
                 {
                     var style = new Style(typeof(DataGridCell), (Style)Application.Current.FindResource(typeof(DataGridCell)));

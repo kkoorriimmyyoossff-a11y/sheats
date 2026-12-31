@@ -135,10 +135,11 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             Setup();
             var mid = period == Period.MidYear;
             var cols = mid ? MidSheetColumns(school, grade, configs) : YearSheetColumns(school, grade, configs);
-            var font = mid ? 13.5f : 13f;
+            var font = mid ? 12.2f : 11.4f;
             // شيت نصف العام على ورقة ١٢٠ × ٦٠ سم: كل خانة على قد نصها بالظبط (لا فراغ قبل النص ولا بعده)،
             // وحجم الخط يتحدد تلقائياً حتى يمتلئ عرض الورقة — و٣٠ اسماً في الصفحة الواحدة.
-            var perPage = mid ? SheetLayout.MidRowsPerPage : 50;
+            // ٣٠ تلميذاً في الصفحة للشيتين (كما في الشيت الورقي) فلا تُكسر النصوص ولا تُضاف صفحات
+            var perPage = SheetLayout.MidRowsPerPage;
             var pageW = mid ? SheetLayout.MidPageWidthCm : 120f;
             var pageH = mid ? SheetLayout.MidPageHeightCm : 70f;
             var scale = Math.Max(0.5f, Math.Min(1f, SafetyScale));
@@ -147,7 +148,8 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             var fitCols = cols.Select(c => new SheetColumn
             {
                 Key = c.Key, Title = c.Title, Max = c.Max, Min = c.Min,
-                Subject = c.Group, Term = c.Subject, Band = c.Band, Slant = c.Slant, Value = c.Value
+                Subject = c.Group, Term = c.Subject, Band = c.Band, Slant = c.Slant,
+                TinyValues = c.TinyValues, Alarm = c.Alarm, Value = c.Value
             }).ToList();
             var fit = mid ? SheetLayout.Fit(fitCols, rows, contentW * scale, SheetLayout.MidMaxFont) : null;
             // ارتفاع الترويسة الحقيقي كما سيُرسم: المسميات الرأسية تحتاج ارتفاعاً بقدر طولها،
@@ -238,6 +240,10 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
         private sealed class SheetCol
         {
             public bool Slant;
+            /// <summary>قيم نصية طويلة تُطبع بخط صغير جداً فلا تكبّر الصف.</summary>
+            public bool TinyValues;
+            /// <summary>تُطوَّق درجة العمود بدائرة إذا رسب التلميذ في المادة.</summary>
+            public Func<ResultRow, bool> Alarm;
             public string Band = "";
             public string Group = "";
             public string Subject = "";
@@ -265,11 +271,11 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
         /// </summary>
         private static void VerticalLabel(IContainer cell, string text, float size)
         {
-            // دوران واعٍ بالتخطيط: Text واحد متصل يُدار ٩٠° عكس عقارب الساعة (أول حرف في الأعلى)،
+            // دوران واعٍ بالتخطيط: Text واحد متصل يُدار ٩٠° فيظهر مقروءاً من أعلى لأسفل كما يراه المستخدم،
             // والقياس يتبادل العرض والارتفاع تلقائياً فيأخذ المسمّى ارتفاعه بقدر طوله بلا تفكيك حروف
             // وبلا تجاوز للخانة. (الرسم اليدوي بإزاحات ثابتة كان يرفضه المحرّك: قيود مساحة متعارضة.)
             cell.AlignCenter().AlignMiddle()
-                .RotateLeft()
+                .RotateRight()
                 .Text(text).FontSize(size).Bold().LineHeight(1f);
         }
 
@@ -357,19 +363,46 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                     {
                         var value = shown[ci].Value != null ? shown[ci].Value(rows[ri], firstSeq + ri) : "";
                         var strongCell = groupStartShown[ci];
-                        table.Cell().ShowEntire().Element(c =>
+                        var alarm = value != "" && shown[ci].Alarm != null && shown[ci].Alarm(rows[ri]);
+                        var tiny = value != "" && shown[ci].TinyValues;
+                        if (tiny)
                         {
-                            var sized = rowMinHeight > 0f ? c.MinHeight(rowMinHeight) : c;
-                            // الحدود تُضاف قبل المحاذاة: الحد البعدي بعد AlignCenter يُرسم حول صندوق النص
-                            // المصغّر فيظهر شرطة رأسية سوداء وسط الخانة (كان يظهر بعد كل رقم وفي الخلايا الفاضية)
-                            var bordered = strongCell ? sized.Border(1.1f).BorderRight(2.4f) : sized.Border(1.1f);
-                            return bordered.BorderColor(Primary)
-                                .Background(shade ? Light : "#FFFFFF").PaddingTop(padY).PaddingBottom(padY).PaddingLeft(1.2f).PaddingRight(1.2f).AlignCenter().AlignMiddle();
-                        })
-                        .Text(value).FontSize(font).Bold();
+                            // نص طويل (النتيجة/التقدير/الإجراء) بخط صغير جداً على سطر واحد:
+                            // يعرّف النتيجة ولا يكبّر الصف ولا يُكسر النص — الشيت يبقى ٣٠ تلميذاً في الصفحة
+                            table.Cell().ShowEntire().Element(c => SheetDataBox(c, strongCell, shade, padY, rowMinHeight))
+                                .Text(value).FontSize(Math.Max(4.8f, font * 0.58f)).Bold().LineHeight(1f).ClampLines(1);
+                            continue;
+                        }
+                        if (alarm)
+                        {
+                            // دائرة صغيرة حول درجة المادة التي رسب فيها التلميذ (بدل خانة رمادية)
+                            table.Cell().ShowEntire().Element(c => SheetDataBox(c, strongCell, shade, padY, rowMinHeight))
+                                .Element(x => x.Border(1.1f).BorderColor(AlarmColor).CornerRadius(font * 0.72f)
+                                    .PaddingHorizontal(2.4f).PaddingVertical(0.4f).AlignCenter().AlignMiddle())
+                                .Text(value).FontSize(font * 0.9f).Bold().FontColor(AlarmColor);
+                            continue;
+                        }
+                        table.Cell().ShowEntire().Element(c => SheetDataBox(c, strongCell, shade, padY, rowMinHeight))
+                            .Text(value).FontSize(font).Bold();
                     }
                 }
             });
+        }
+
+        /// <summary>لون دائرة السقوط حول درجة المادة (أحمر واضح على الورق).</summary>
+        private const string AlarmColor = "#C62828";
+
+        /// <summary>خلفية وحدود خانة بيانات في الشيت (تُبنى قبل إضافة النص حتى تغطي كل الخانة).</summary>
+        private static IContainer SheetDataBox(IContainer c, bool strongCell, bool shade, float padY, float rowMinHeight)
+        {
+            var sized = rowMinHeight > 0f ? c.MinHeight(rowMinHeight) : c;
+            // الحدود تُضاف قبل المحاذاة: الحد البعدي بعد AlignCenter يُرسم حول صندوق النص المصغّر
+            // فيظهر شرطة رأسية سوداء وسط الخانة (كان يظهر بعد كل رقم وفي الخلايا الفاضية)
+            var bordered = strongCell ? sized.Border(1.1f).BorderRight(2.4f) : sized.Border(1.1f);
+            return bordered.BorderColor(Primary)
+                .Background(shade ? Light : "#FFFFFF")
+                .PaddingTop(padY).PaddingBottom(padY).PaddingLeft(1.2f).PaddingRight(1.2f)
+                .AlignCenter().AlignMiddle();
         }
 
         private static string SheetName(string key) => key switch
@@ -442,7 +475,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             return (false, sum, sum / 2m);
         }
 
-        private static string YearLevel(SubjectResult s)
+        internal static string YearLevel(SubjectResult s)
         {
             var y = YearShown(s);
             if (y.Absent) return Levels.Absent;
@@ -455,7 +488,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             return Levels.Of(y.Avg, s.Subject.MaxTotal);
         }
 
-        private static string YearProcedure(SubjectResult s) =>
+        internal static string YearProcedure(SubjectResult s) =>
             Levels.ProcedureOf(YearLevel(s), PassFail(s));
 
         private static bool DisplayComplete(SubjectResult s) => s.First.Complete && s.Second.Complete;
@@ -496,6 +529,8 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 Max = c.Max,
                 Min = c.Min,
                 Slant = c.Slant,
+                TinyValues = c.TinyValues,
+                Alarm = c.Alarm,
                 Width = c.Width,
                 Value = c.Value
             }).ToList();
@@ -523,6 +558,8 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                     Max = c.Max,
                     Min = c.Min,
                     Slant = c.Slant,
+                    TinyValues = c.TinyValues,
+                    Alarm = c.Alarm,
                     Width = c.Width,
                     Value = c.Value
                 });
@@ -539,8 +576,13 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             var ageTitle = $"السن في {ageOn.Day}/{ageOn.Month}/{ageOn.Year}";
             var display = Grades.DisplaySubjects(grade, school, configs, true);
             var coreMax = display.Where(d => d.Counted).Sum(d => d.MaxTotal);
-            void Add(string title, int col, Func<ResultRow, int, string> get, string band = "", string group = "", string subject = "", string max = "", string min = "", bool slant = false) =>
-                cols.Add(new SheetCol { Band = band, Group = group, Subject = subject, Title = title, Max = max, Min = min, Slant = slant, Width = widths[col - 1], Value = get });
+            void Add(string title, int col, Func<ResultRow, int, string> get, string band = "", string group = "", string subject = "", string max = "", string min = "", bool slant = false,
+                bool rotateValues = false, Func<ResultRow, bool> alarm = null) =>
+                cols.Add(new SheetCol
+                {
+                    Band = band, Group = group, Subject = subject, Title = title, Max = max, Min = min,
+                    Slant = slant, TinyValues = rotateValues, Alarm = alarm, Width = widths[col - 1], Value = get
+                });
 
             Add("م", 1, (r, i) => i.ToString());
             Add("اسم التلميذ", 3, (r, i) => r.Student.Name);
@@ -555,7 +597,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             Add("سنة", 12, (r, i) => AgeText(r.Student, ageOn, 0), "", "", ageTitle);
             Add("الرقم السرى نصف العام", 13, (r, i) => r.Student.Code, slant: true);
             Add("الرقم السرى آخر العام", 14, (r, i) => r.Student.Code2, slant: true);
-            Add("نتيجة التلميذ", 15, (r, i) => YearOutcomeText(r), slant: true);
+            Add("نتيجة التلميذ", 15, (r, i) => YearOutcomeText(r), slant: true, rotateValues: true);
             Add("الترتيب", 16, (r, i) => r.Result.Rank == 0 ? "" : r.Result.Rank.ToString(), slant: true);
             // توسيع أعمدة البيانات النصية الضيقة حتى لا تلف قيمها (مسلم/منقول/تاريخ الميلاد) لسطرين بالخط المكبّر
             // (عرض مباشر فوق عتبة معامل الأعمدة الضيقة حتى يتحقق الاتساع فعلياً)
@@ -576,11 +618,13 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 var p = 0;
                 // اسم المادة كاملاً كما في البرنامج، ومسميات الدرجات رأسية (٩٠°) لتوفير المساحة
                 var subject = string.IsNullOrEmpty(meta.Name) ? name : meta.Name;
-                void S(string subjectRow, string title, string max, string min, Func<SubjectResult, string> get)
+                void S(string subjectRow, string title, string max, string min, Func<SubjectResult, string> get,
+                    Func<ResultRow, bool> alarm = null)
                 {
                     var col = idx[p++];
-                    Add(title, col, (r, i) => get(pick(r)), band, subject, subjectRow, max, min, slant: true);
+                    Add(title, col, (r, i) => get(pick(r)), band, subject, subjectRow, max, min, slant: true, alarm: alarm);
                 }
+                // عمودا «التقدير» و«الإجراء» لكل مادة أُلغيَا (مكرران)، والاكتفاء بالتقدير والإجراء العامين
                 S("الفصل الأول", "ملف التقييم", cwMax, "", s => Fmt(s.First.CourseworkShown));
                 S("الفصل الأول", "امتحان", exMax, "", s => Fmt(s.First.Exam));
                 S("الفصل الأول", "المجموع", totMax, totMin, s => TermTotalText(s.First, false));
@@ -588,9 +632,10 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 S("الفصل الثاني", "امتحان", exMax, exMin, s => Fmt(s.Second.Exam));
                 S("الفصل الثاني", "المجموع", totMax, totMin, s => TermTotalText(s.Second, false));
                 S("مجموع الفصلين", "", sumMax, "", s => { var y = YearShown(s); return y.Absent ? "غ" : Mark.Of(y.Sum).ToString(); });
-                S("متوسط الفصلين", "", totMax, totMin, s => { var y = YearShown(s); return y.Absent ? "غ" : Mark.Of(y.Avg).ToString(); });
-                S("التقدير", "", "", "", s => YearLevel(s));
-                S("الإجراء", "", "", "", s => YearProcedure(s));
+                S("متوسط الفصلين", "", totMax, totMin, s => { var y = YearShown(s); return y.Absent ? "غ" : Mark.Of(y.Avg).ToString(); },
+                    r => SheetLayout.FailedAnnual(pick(r)));
+                // تخطّي عمودَي التقدير والإجراء في أرقام أعمدة الإكسل
+                p += 2;
             }
 
             void Activity(string key, int[] idx)
@@ -598,19 +643,21 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 var meta = display.FirstOrDefault(d => d.Key == key);
                 if (meta == null) return;
                 var p = 0;
-                void S(string subjectRow, string title, string max, string min, Func<SubjectResult, string> get)
+                void S(string subjectRow, string title, string max, string min, Func<SubjectResult, string> get,
+                    Func<ResultRow, bool> alarm = null)
                 {
                     var col = idx[p++];
-                    Add(title, col, (r, i) => get(ByKey(r, key)), "مواد و أنشطة غير مضافة للمجموع", SheetName(key), subjectRow, max, min, slant: true);
+                    Add(title, col, (r, i) => get(ByKey(r, key)), "مواد و أنشطة غير مضافة للمجموع", SheetName(key), subjectRow, max, min, slant: true, alarm: alarm);
                 }
                 S("الفصل الأول", "", FmtMax(meta.MaxTotal), FmtMax(meta.PassMark), s => Fmt(s.First.Total));
                 S("الفصل الثاني", "", FmtMax(meta.MaxTotal), FmtMax(meta.PassMark), s => Fmt(s.Second.Total));
                 // مجموع الفصلين لنشاط: النهاية العظمى ضعف درجة النشاط (٢٠٠) والنهاية الصغرى درجته (١٠٠)
                 S("مجموع الفصلين", "", FmtMax(meta.MaxTotal * 2m), FmtMax(meta.MaxTotal),
                     s => { var y = YearShown(s); return y.Absent ? "غ" : Mark.Of(y.Sum).ToString(); });
-                S("متوسط الفصلين", "", FmtMax(meta.MaxTotal), FmtMax(meta.PassMark), s => { var y = YearShown(s); return y.Absent ? "غ" : Mark.Of(y.Avg).ToString(); });
-                S("التقدير", "", "", "", s => YearLevel(s));
-                S("الإجراء", "", "", "", s => YearProcedure(s));
+                S("متوسط الفصلين", "", FmtMax(meta.MaxTotal), FmtMax(meta.PassMark),
+                    s => { var y = YearShown(s); return y.Absent ? "غ" : Mark.Of(y.Avg).ToString(); },
+                    r => SheetLayout.FailedAnnual(ByKey(r, key)));
+                p += 2;   // تخطّي عمودَي التقدير والإجراء
             }
 
             ExamSubject(r => ByKey(r, "arabic"), "عربى", new[] { 17, 18, 19, 20, 21, 22, 23, 24, 26, 27 }, "arabic", "مواد مضافة للمجموع");
@@ -627,8 +674,8 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             var totalFrom = cols.Count;
             Add("مجموع المواد الأساسية", tc1, (r, i) => r.Result.Total.IsAbsent ? "غ" : r.Result.Total.IsNumber ? r.Result.Total.ToString() : "",
                 "", "", "", FmtMax(coreMax), FmtMax(coreMax / 2m), slant: true);
-            Add("التقدير العام", tc2, (r, i) => r.Result.TotalLevel, slant: true);
-            Add("الإجراء العام", tc3, (r, i) => r.Result.GeneralProcedure, slant: true);
+            Add("التقدير العام", tc2, (r, i) => r.Result.TotalLevel, slant: true, rotateValues: true);
+            Add("الإجراء العام", tc3, (r, i) => r.Result.GeneralProcedure, slant: true, rotateValues: true);
             // أعمدة المجاميع العامة أوسع من أعمدة الدرجات الضيقة حتى تستوعب القيم الكبيرة والنصوص بالخط المكبّر
             cols[totalFrom].Width = 12f;
             cols[totalFrom + 2].Width = 10f;

@@ -198,6 +198,9 @@ namespace Kontrol.Core
             return list;
         }
 
+        /// <summary>لاحقة عمود إشارة السقوط في جدول الشاشة («مفتاح العمود» + هذه اللاحقة).</summary>
+        public const string AlarmSuffix = "!fail";
+
         /// <summary>مجموعة ترويسة شاشة الشيت: اسم المادة خلية كبيرة واحدة فوق خلاياها الفرعية (Title فارغ للعمود المفرد الممتد بالصفين).</summary>
         public sealed class SheetHeaderGroup
         {
@@ -225,13 +228,23 @@ namespace Kontrol.Core
         public static DataTable SheetTable(IReadOnlyList<SheetColumn> cols, IEnumerable<ResultRow> rows)
         {
             var table = new DataTable();
-            foreach (var c in cols) table.Columns.Add(c.Key).Caption = c.SubText;
+            // أعمدة إشارة السقوط: عمود خفي لكل مادة تُطوَّق درجتها بدائرة إذا رسب التلميذ فيها
+            foreach (var c in cols)
+            {
+                table.Columns.Add(c.Key).Caption = c.SubText;
+                if (c.Alarm != null) table.Columns.Add(c.Key + AlarmSuffix);
+            }
             var seq = 0;
             foreach (var row in rows)
             {
                 seq++;
-                var values = new object[cols.Count];
-                for (var i = 0; i < cols.Count; i++) values[i] = cols[i].Value == null ? "" : cols[i].Value(row, seq);
+                var values = new object[table.Columns.Count];
+                var at = 0;
+                for (var i = 0; i < cols.Count; i++)
+                {
+                    values[at++] = cols[i].Value == null ? "" : cols[i].Value(row, seq);
+                    if (cols[i].Alarm != null) values[at++] = cols[i].Alarm(row) ? "1" : "";
+                }
                 table.Rows.Add(values);
             }
             return table;

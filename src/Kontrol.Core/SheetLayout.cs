@@ -28,6 +28,10 @@ namespace Kontrol.Core
         public string Min = "";
         /// <summary>مسمّى العمود يُكتب رأسياً (دوران ٩٠° من أعلى لأسفل) في المطبوع والشاشة — يوفّر عرض الشيت.</summary>
         public bool Slant;
+        /// <summary>قيم العمود نص طويل (النتيجة/التقدير/الإجراء) تُطبع بخط صغير جداً فلا تكبّر الصف ولا تلتف.</summary>
+        public bool TinyValues;
+        /// <summary>تُطوَّق درجة العمود بدائرة إذا رسب التلميذ في المادة (لبيان السقوط بنظرة واحدة).</summary>
+        public Func<ResultRow, bool> Alarm;
         /// <summary>عرض العمود بالسنتيمتر كما في ملف الإكسل.</summary>
         public float Width;
         /// <summary>قيمة الخلية: (صف النتيجة، الرقم التسلسلي للتلميذ).</summary>
@@ -130,7 +134,7 @@ namespace Kontrol.Core
 
         /// <summary>أعمدة أرقام/قصيرة لا تلتف: عرضها = عرض أطول قيمة كاملة.</summary>
         private static bool SingleLine(string key) =>
-            key == "seq" || key == "seat" || key == "class" || key == "birth" || key == "secret" || key == "rank"
+            key == "seq" || key == "name" || key == "seat" || key == "class" || key == "birth" || key == "secret" || key == "rank"
             || key == "ageDay" || key == "ageMonth" || key == "ageYear"
             || key.EndsWith("_file") || key.EndsWith("_exam") || key.EndsWith("_total");
 
@@ -215,7 +219,7 @@ namespace Kontrol.Core
         }
 
         /// <summary>أقصى حجم خط في شيت نصف العام: يضمن أن ٣٠ صفاً (سطران لكل خانة) تدخل الورقة ١٢٠×٦٠ سم.</summary>
-        public const float MidMaxFont = 14.2f;
+        public const float MidMaxFont = 12.2f;
 
         public const string BandCounted = "مواد مضافة للمجموع";
         public const string BandOther = "مواد و أنشطة غير مضافة للمجموع";
@@ -262,11 +266,13 @@ namespace Kontrol.Core
             var coreMax = display.Where(d => d.Counted).Sum(d => d.MaxTotal);
 
             void Add(string key, string title, int col, Func<ResultRow, int, string> get,
-                string band = "", string subject = "", string max = "", string min = "", bool slant = false)
+                string band = "", string subject = "", string max = "", string min = "", bool slant = false,
+                bool rotateValues = false, Func<ResultRow, bool> alarm = null)
                 => cols.Add(new SheetColumn
                 {
                     Key = key, Band = band, Subject = subject, Title = title, Max = max, Min = min,
-                    Slant = slant, Width = widths[col - 1], Value = get
+                    Slant = slant, TinyValues = rotateValues, Alarm = alarm,
+                    Width = widths[col - 1], Value = get
                 });
 
             // ١) بيانات التلميذ كما في ملف الإكسل بالحرف (A–N)
@@ -282,7 +288,7 @@ namespace Kontrol.Core
             Add("ageMonth", "شهر", 10, (r, i) => AgeText(r.Student, ageOn, 1), subject: ageTitle);
             Add("ageYear", "سنة", 11, (r, i) => AgeText(r.Student, ageOn, 0), subject: ageTitle);
             Add("secret", "الرقم السرى", 12, (r, i) => r.Student.Code, slant: true);
-            Add("outcome", "نتيجة التلميذ", 13, (r, i) => OutcomeCategory(r.Result), slant: true);
+            Add("outcome", "نتيجة التلميذ", 13, (r, i) => OutcomeCategory(r.Result), slant: true, rotateValues: true);
             Add("rank", "الترتيب", 14, (r, i) => !AnyMarks(r) || r.Result.Rank == 0 ? "" : r.Result.Rank.ToString(), slant: true);
             // توسيع أعمدة البيانات النصية الضيقة حتى لا تلف قيمها لسطرين
             cols[5].Width *= 1.6f;
@@ -301,18 +307,20 @@ namespace Kontrol.Core
                 var band = counted ? BandCounted : BandOther;
                 // اسم المادة كاملاً كما في البرنامج («اللغة العربية»، «الرياضيات»…) لا مختصراً
                 var subject = string.IsNullOrEmpty(meta.Name) ? name : meta.Name;
-                void S(string suffix, string title, string max, string min, Func<SubjectResult, string> get)
+                void S(string suffix, string title, string max, string min, Func<SubjectResult, string> get,
+                    Func<ResultRow, bool> alarm = null)
                 {
                     var col = c1++;
                     // مسميات الدرجات تُطبع رأسية (٩٠°) لتوفير مساحة عرض الشيت — الأسماء العادية تبقى أفقية
                     Add(key + suffix, title, col, (r, i) => { var s = Find(r, key, null); return s == null ? "" : get(s); },
-                        band, subject, max, min, slant: true);
+                        band, subject, max, min, slant: true, alarm: alarm);
                 }
+                // عمودا «التقدير» و«الإجراء» لكل مادة أُلغيَا (مكرران: الدرجة والمجموع والنهاية الصغرى تكفي)،
+                // والاكتفاء بـ«التقدير العام» و«الإجراء العام» في آخر الشيت — كل مادة توفّر عمودين.
                 S("_file", "ملف التقييم", cwMax, "", s => Fmt(s.First.CourseworkShown));
                 S("_exam", "امتحان", exMax, "", s => Fmt(s.First.Exam));
-                S("_total", "المجموع", totMax, totMin, s => HasMarks(s) ? TermTotalText(s.First, false) : "");
-                S("_level", "التقدير", "", "", s => HasMarks(s) ? MidLevel(s, false) : "");
-                S("_proc", "الإجراء", "", "", s => HasMarks(s) ? MidProcedure(s, false) : "");
+                S("_total", "المجموع", totMax, totMin, s => HasMarks(s) ? TermTotalText(s.First, false) : "",
+                    r => FailedMid(Find(r, key, null), false));
             }
 
             // ٣) نشاط: الدرجة / التقدير / الإجراء
@@ -320,15 +328,15 @@ namespace Kontrol.Core
             {
                 var meta = display.FirstOrDefault(d => d.Key == key);
                 if (meta == null) return;
-                void S(string suffix, string title, string max, string min, Func<SubjectResult, string> get)
+                void S(string suffix, string title, string max, string min, Func<SubjectResult, string> get,
+                    Func<ResultRow, bool> alarm = null)
                 {
                     var col = c1++;
                     Add(key + suffix, title, col, (r, i) => { var s = Find(r, key, null); return s == null ? "" : get(s); },
-                        BandOther, SheetName(key), max, min, slant: true);
+                        BandOther, SheetName(key), max, min, slant: true, alarm: alarm);
                 }
-                S("_total", "الدرجة", FmtMax(meta.MaxTotal), FmtMax(meta.PassMark), s => Fmt(s.First.Total));
-                S("_level", "التقدير", "", "", s => HasMarks(s) ? MidLevel(s, false) : "");
-                S("_proc", "الإجراء", "", "", s => HasMarks(s) ? MidProcedure(s, false) : "");
+                S("_total", "الدرجة", FmtMax(meta.MaxTotal), FmtMax(meta.PassMark), s => Fmt(s.First.Total),
+                    r => FailedMid(Find(r, key, null), false));
             }
 
             ExamSubject("arabic", "عربى", 15, true);
@@ -348,8 +356,10 @@ namespace Kontrol.Core
                     : r.Result.Total.IsAbsent ? "غ"
                     : r.Result.Total.IsNumber ? r.Result.Total.ToString() : "",
                 max: FmtMax(coreMax), min: FmtMax(coreMax / 2m), slant: true);
-            Add("totalLevel", "التقدير العام", tc2, (r, i) => AnyMarks(r) ? r.Result.TotalLevel : "", slant: true);
-            Add("totalProc", "الإجراء العام", tc3, (r, i) => AnyMarks(r) ? r.Result.GeneralProcedure : "", slant: true);
+            Add("totalLevel", "التقدير العام", tc2, (r, i) => AnyMarks(r) ? r.Result.TotalLevel : "",
+                slant: true, rotateValues: true);
+            Add("totalProc", "الإجراء العام", tc3, (r, i) => AnyMarks(r) ? r.Result.GeneralProcedure : "",
+                slant: true, rotateValues: true);
             cols[totalFrom].Width = 12f;
             cols[totalFrom + 2].Width = 10f;
 
@@ -379,6 +389,23 @@ namespace Kontrol.Core
             Add("attendance", "نسبة الحضور", 82,
                 (r, i) => r.Result.AttendancePercent.HasValue ? Percent(r.Result.AttendancePercent.Value) : "", slant: true);
             return cols;
+        }
+
+        /// <summary>هل رسب التلميذ في المادة بشيت نصف العام؟ (تظهر دائرة حول درجته)</summary>
+        public static bool FailedMid(SubjectResult s, bool practical) =>
+            s != null && HasMarks(s) && MidLevel(s, practical) == Levels.NotPassed;
+
+        /// <summary>هل رسب التلميذ في المادة بشيت آخر العام؟ (تظهر دائرة حول درجته)</summary>
+        public static bool FailedAnnual(SubjectResult s) =>
+            s != null && (HasMarks(s) || HasMarks2(s)) && Pdf.YearLevel(s) == Levels.NotPassed;
+
+        /// <summary>رصد الفصل الثاني (لمادة آخر العام) — يُستخدم لمعرفة أن للمادة درجات أصلاً.</summary>
+        private static bool HasMarks2(SubjectResult s)
+        {
+            if (s == null) return false;
+            var t = s.Second;
+            if (!s.Subject.HasExam) return !t.Total.IsEmpty;
+            return !t.Coursework.IsEmpty || !t.CourseworkShown.IsEmpty || !t.Exam.IsEmpty || !t.Practical.IsEmpty;
         }
 
         /// <summary>«نتيجة التلميذ» في شيت نصف العام: ناجح / برنامج علاجي / غير مكتمل (فئات الشيت الثلاثة).</summary>

@@ -201,14 +201,45 @@ namespace Kontrol.Tests
                     return cols.First(c => c.Key == key).Value(row, 1);
                 }
 
-                foreach (var key in new[] { "arabic_file", "arabic_exam", "arabic_total", "arabic_level", "arabic_proc",
+                foreach (var key in new[] { "arabic_file", "arabic_exam", "arabic_total",
                                             "total", "totalLevel", "totalProc", "rank", "attendance" })
                     Assert.Equal("", Cell("بسمة", key));
 
                 Assert.Equal("45", Cell("أحمد", "arabic_exam"));
                 Assert.NotEqual("", Cell("أحمد", "arabic_total"));
-                Assert.NotEqual("", Cell("أحمد", "arabic_level"));
-                Assert.NotEqual("", Cell("أحمد", "arabic_proc"));
+
+                // «التقدير» و«الإجراء» لكل مادة أُلغيا نهائياً: الباقي هو التقدير والإجراء العامان فقط
+                Assert.DoesNotContain(cols, c => c.Key.EndsWith("_level") || c.Key.EndsWith("_proc"));
+                Assert.Contains(cols, c => c.Key == "totalLevel");
+                Assert.Contains(cols, c => c.Key == "totalProc");
+            }
+        }
+
+        /// <summary>دائرة السقوط: درجة المادة اللي رسب فيها التلميذ تُطوَّق في المطبوع والشاشة، والناجح لا.</summary>
+        [Fact]
+        public void FailingSubjectTotalGetsAlarmCircle()
+        {
+            using (var db = new Database(System.IO.Path.Combine(Temp.Folder(), "k.db")))
+            {
+                var failing = new Student { Grade = 2, Name = "سامي", Class = "أ", Gender = "ذكر" };
+                var passing = new Student { Grade = 2, Name = "هدى", Class = "أ", Gender = "أنثى" };
+                db.Save(failing);
+                db.Save(passing);
+                // سامي: ٥ من ١٠٠ (راسب)، هدى: ٣٠ + ٤٥ (ناجحة)
+                db.SetMark(failing.Id, "arabic", 1, Components.Total, Mark.Of(5));
+                db.SetMark(passing.Id, "arabic", 1, Components.Total, Mark.Of(30));
+                db.SetMark(passing.Id, "arabic", 1, Components.Exam, Mark.Of(45));
+
+                var rows = Results.Build(db, 2, Period.MidYear);
+                var cols = SheetLayout.Mid(db.School, 2, db.SubjectConfigs(2));
+                var totalCol = cols.First(c => c.Key == "arabic_total");
+                Assert.NotNull(totalCol.Alarm);
+                Assert.True(totalCol.Alarm(rows.First(r => r.Student.Name == "سامي")));
+                Assert.False(totalCol.Alarm(rows.First(r => r.Student.Name == "هدى")));
+
+                // جدول الشاشة يحمل عمود إشارة السقوط المخفي حتى ترسم الشاشة الدائرة
+                var table = Results.SheetTable(cols, rows);
+                Assert.True(table.Columns.Contains("arabic_total" + Results.AlarmSuffix));
             }
         }
 

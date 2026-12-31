@@ -63,7 +63,7 @@ namespace Kontrol.Core
         /// حجم خط المسميات الرأسية: أصغر من خط البيانات حتى لا تأكل الترويسة ارتفاع الورقة
         /// (الطول الرأسي للنص = طوله الأفقي، فكل نقطة في الخط تطول الخانة).
         /// </summary>
-        public static float LabelSize(float bodyFont) => Math.Max(7f, Math.Min(10f, bodyFont * 0.82f));
+        public static float LabelSize(float bodyFont) => Math.Max(6.5f, Math.Min(9f, bodyFont * 0.8f));
 
         /// <summary>كل أسطر رأس العمود الستة كما تُطبع (الفاضي محجوز مكانه).</summary>
         public static string[] RowsOf(SheetColumn c) => new[]
@@ -144,7 +144,12 @@ namespace Kontrol.Core
                         while (i + span < cols.Count)
                         {
                             var next = segments[i + span].FirstOrDefault(s => s.Start == row);
-                            if (next.Text == text && next.Len == length && next.Filled == filledRow) span++;
+                            // نفس النص ونفس الامتداد، وداخل نفس المادة ونفس الفصل:
+                            // فلا تُدمج «١٠٠» بتاعة الفصل الأول مع «١٠٠» بتاعة الفصل الثاني في خانة واحدة
+                            var sameGroup = filledRow == BandRow
+                                || (texts[i + span][SubjectRow] == texts[i][SubjectRow]
+                                    && texts[i + span][TermRow] == texts[i][TermRow]);
+                            if (next.Text == text && next.Len == length && next.Filled == filledRow && sameGroup) span++;
                             else break;
                         }
 
