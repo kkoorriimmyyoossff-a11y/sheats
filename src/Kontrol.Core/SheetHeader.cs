@@ -42,7 +42,9 @@ namespace Kontrol.Core
     /// </summary>
     public static class SheetHeader
     {
-        /// <summary>عدد صفوف الترويسة: الشريط ← المادة ← الفصل ← نوع الدرجة ← النهاية العظمى ← الصغرى.</summary>
+        /// <summary>
+        /// عدد صفوف الترويسة الستة كما في ملف الإكسل: الشريط ← المادة ← الفصل ← نوع الدرجة ← النهاية العظمى ← الصغرى.
+        /// </summary>
         public const int Rows = 6;
         /// <summary>صفوف الشريط والمادة والفصل ونوع الدرجة والنهايتين داخل الخانات.</summary>
         public const int BandRow = 0, SubjectRow = 1, TermRow = 2, TitleRow = 3, MaxRow = 4, MinRow = 5;
