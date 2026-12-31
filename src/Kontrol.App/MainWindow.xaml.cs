@@ -1019,9 +1019,9 @@ namespace Kontrol.App
         /// </summary>
         private void BuildSheetStrip(IReadOnlyList<SheetHeaderCell> cells, double[] widths)
         {
-            var labelSize = (float)SheetLabelFontSize;
-            var heights = SheetHeader.Heights(cells, labelSize);
-            var stripHeight = heights.Sum() + 1;
+            var labelSize = SheetLabelFontSize;
+            var heights = StripRowHeights(cells, widths, labelSize);
+            var stripHeight = heights.Sum() + 2;
 
             var outer = new Grid();
             var frozenW = widths.Length > 1 ? widths[0] + widths[1] : 0;
@@ -1069,6 +1069,55 @@ namespace Kontrol.App
         /// <summary>حجم خط مسميات الترويسة في الشاشة (أصغر من خط البيانات كما في المطبوع).</summary>
         private const double SheetLabelFontSize = 11.5;
 
+        /// <summary>قياس عرض نص الترويسة بخط البرنامج الرسمي (Tajawal) بنفس الحجم والوزن المرسوم به.</summary>
+        private double MeasureStripText(string text, double size, FontWeight weight)
+        {
+            if (string.IsNullOrEmpty(text)) return 0;
+            var family = TryFindResource("AppFont") as FontFamily ?? new FontFamily("Tahoma");
+            var typeface = new Typeface(family, FontStyles.Normal, weight, FontStretches.Normal);
+            var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+            var formatted = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.RightToLeft,
+                typeface, size, Brushes.Black, dpi);
+            return formatted.WidthIncludingTrailingWhitespace;
+        }
+
+        /// <summary>
+        /// ارتفاع كل صف من صفوف ترويسة الشاشة بقياس حقيقي لنصها:
+        /// المسمّى الرأسي يحتاج ارتفاعاً بقدر طوله الأفقي (لأنه يُدار ٩٠°)، والنص الأفقي يحتاج أسطراً بقدر اتساع أعمدته.
+        /// القياس على خط البرنامج نفسه، فلا يُقص أي مسمّى ولا يبقى فراغ زائد.
+        /// </summary>
+        private double[] StripRowHeights(IReadOnlyList<SheetHeaderCell> cells, double[] widths, double labelSize)
+        {
+            var minimum = new[] { 16.0, 19.0, 17.0, 21.0, 14.0, 14.0 };
+            var heights = (double[])minimum.Clone();
+            foreach (var cell in cells.OrderBy(c => c.RowSpan))
+            {
+                double need;
+                var weight = cell.FillRow <= SheetHeader.SubjectRow ? FontWeights.Bold : FontWeights.SemiBold;
+                var size = cell.FillRow >= SheetHeader.MaxRow ? labelSize * 0.92 : labelSize;
+                var text = MeasureStripText(cell.Text, size, weight);
+                if (cell.Slant)
+                {
+                    // بعد الدوران: ارتفاع الخانة = عرض النص الأفقي
+                    need = text + 6;
+                }
+                else
+                {
+                    // النص الأفقي يلتف داخل عرض أعمدته المدمجة
+                    var available = 0.0;
+                    for (var c = cell.Col; c <= cell.ColEnd && c < widths.Length; c++) available += widths[c];
+                    var lines = Math.Max(1, Math.Min(3, (int)Math.Ceiling(text / Math.Max(available - 6, 10))));
+                    need = lines * size * 1.45 + 5;
+                }
+                var have = 0.0;
+                for (var r = cell.Row; r <= Math.Min(cell.RowEnd, SheetHeader.Rows - 1); r++) have += heights[r];
+                if (need <= have) continue;
+                var extra = (need - have) / cell.RowSpan;
+                for (var r = cell.Row; r <= Math.Min(cell.RowEnd, SheetHeader.Rows - 1); r++) heights[r] += extra;
+            }
+            return heights;
+        }
+
         private static readonly Dictionary<string, Brush> _headBrushes = new Dictionary<string, Brush>();
 
         /// <summary>لون خلفية الترويسة من نصه (‎#RRGGBB) — نفس ألوان المطبوع.</summary>
@@ -1086,7 +1135,7 @@ namespace Kontrol.App
         /// رسم خانة ترويسة واحدة داخل شبكة: الدمج الأفقي والرأسي كما في المطبوع، والنص الرأسي مدوَّر ٩٠°
         /// من أعلى لأسفل عبر LayoutTransform (نص واحد متصل — لا تفكيك حروف).
         /// </summary>
-        private static void PlaceStripCell(Grid grid, SheetHeaderCell cell, int fromCol, int toCol, float labelSize)
+        private static void PlaceStripCell(Grid grid, SheetHeaderCell cell, int fromCol, int toCol, double labelSize)
         {
             if (toCol < fromCol) return;
             var left = Math.Max(cell.Col, fromCol);
