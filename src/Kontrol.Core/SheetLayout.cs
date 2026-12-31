@@ -149,7 +149,8 @@ namespace Kontrol.Core
             {
                 var c = cols[i];
                 var need = Math.Max(LongestWordEm(c.Title), Math.Max(LongestWordEm(c.Max), LongestWordEm(c.Min)));
-                var single = SingleLine(c.Key);
+                // اسم التلميذ مفرود في سطر واحد في كل الشيتات (حتى شيت آخر العام الذي مفاتيحه y0، y1…)
+                var single = SingleLine(c.Key) || c.Title == "اسم التلميذ";
                 for (var ri = 0; ri < rows.Count; ri++)
                 {
                     var value = c.Value != null ? c.Value(rows[ri], ri + 1) : "";
@@ -157,8 +158,8 @@ namespace Kontrol.Core
                     // النصوص على سطرين بحد أقصى (0.55 بدل 0.5 حتى لا تصير ثلاثة أسطر بالتقريب)
                     need = Math.Max(need, single ? full : Math.Max(LongestWordEm(value), full * 0.55f));
                 }
-                // عمود الاسم: على سطرين، وبحد أدنى معقول لو الأسماء كلها فاضية
-                if (c.Key == "name") need = Math.Max(need, 5.4f);
+                // عمود الاسم: بحد أدنى معقول لو الأسماء كلها فاضية (الاسم لا يلتف لسطرين)
+                if (c.Key == "name" || c.Title == "اسم التلميذ") need = Math.Max(need, 5.4f);
                 em[i] = Math.Max(need, 1.3f);
             }
             // اسم المادة يقع فوق أعمدة مادته: لازم يدخل في مجموع عرضها

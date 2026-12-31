@@ -1167,19 +1167,12 @@ namespace Kontrol.App
                 // الدوران يحدث في التخطيط (LayoutTransform) بنفس اتجاه المطبوع تماماً
                 text.LayoutTransform = new System.Windows.Media.RotateTransform(90);
             }
-
-            if (cell.WhiteText)
-            {
-                // الشريط خانة واحدة عريضة فوق كل مواد النوع، فوسَطه يبعد عن الشاشة عند التمرير:
-                // يُثبَّت النص عند بداية الشريط (يمين الخانة) ليبقى مقروءاً دائماً.
-                text.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
-                text.TextAlignment = TextAlignment.Right;
-                text.Margin = new Thickness(2, 1, 8, 1);
-            }
-            else text.Margin = new Thickness(2, 1, 2, 1);
+            text.Margin = new Thickness(2, 1, 2, 1);
             var border = new Border
             {
-                Child = text,
+                // شريط النوع خانة واحدة عريضة فوق كل مواده، فلا نص داخلها: النص يُرسم مرة واحدة
+                // عند بداية الشريط (أول عشرة أعمدة منه) لأنه لو وُسِّط لبعد عن الشاشة عند التمرير
+                Child = cell.WhiteText ? null : text,
                 Background = HeadBrush(cell.Background),
                 BorderBrush = Ui.Res("Line", "#9FB6C4"),
                 BorderThickness = new Thickness(0.6, 0.6, cell.Strong ? 2.4 : 0.6, 0.6)
@@ -1189,6 +1182,20 @@ namespace Kontrol.App
             Grid.SetRow(border, cell.Row);
             Grid.SetRowSpan(border, Math.Min(cell.RowSpan, SheetHeader.Rows - cell.Row));
             grid.Children.Add(border);
+
+            if (cell.WhiteText && text.Text != "")
+            {
+                // اسم شريط النوع: يُرسم مرة واحدة في بداية الشريط (لا يتكرر فوق كل مادة)
+                text.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
+                text.TextAlignment = TextAlignment.Right;
+                text.Margin = new Thickness(2, 1, 10, 1);
+                text.IsHitTestVisible = false;
+                Grid.SetColumn(text, left - fromCol);
+                Grid.SetColumnSpan(text, Math.Min(10, right - left + 1));
+                Grid.SetRow(text, cell.Row);
+                Grid.SetRowSpan(text, Math.Min(cell.RowSpan, SheetHeader.Rows - cell.Row));
+                grid.Children.Add(text);
+            }
         }
 
         /// <summary>بناء الترويسة الشريطية فوق الشيت: المجمدان (م والاسم) ثابتان يميناً، وباقي الأعمدة في شبكة تمرير
@@ -1336,20 +1343,23 @@ namespace Kontrol.App
                 if (c.ColumnName.EndsWith(Results.AlarmSuffix)) continue;
                 var fixedWidth = widths != null && colIndex < widths.Length ? widths[colIndex] : 0;
                 var sheetColumn = cols?.FirstOrDefault(x => x.Key == c.ColumnName);
+                // عمود اسم التلميذ: مفتاحه «name» في شيتات الإكسل و«y1» في شيت آخر العام (تعريف أعمدة الـPDF)،
+                // فنعرفه من عنوانه أيضاً حتى يُفرَد الاسم في سطر واحد في كل الشاشات
+                var nameColumn = c.ColumnName == "name" || sheetColumn?.Title == "اسم التلميذ" || c.Caption == "اسم التلميذ";
                 colIndex++;
                 var column = new DataGridTextColumn
                 {
                     // الفرز بالترتيب المحفوظ فقط (زر «طريقة الفرز والترتيب») — النقر على رأس العمود لا يغيّر الترتيب أبداً
                     CanUserSort = false,
                     Header = c.Caption, Binding = new Binding("[" + c.ColumnName + "]"),
-                    ElementStyle = Ui.CellText(c.ColumnName == "name" || c.ColumnName == "notes" || c.ColumnName == "action"),
+                    ElementStyle = Ui.CellText(nameColumn || c.ColumnName == "notes" || c.ColumnName == "action"),
                     Width = fixedWidth > 0 ? new DataGridLength(fixedWidth)
                         : c.ColumnName == "seq" ? new DataGridLength(40)
-                        : c.ColumnName == "name" && !table.Columns.Contains("committee") ? new DataGridLength(320)
-                        : c.ColumnName == "action" || c.ColumnName == "name" ? new DataGridLength(1, DataGridLengthUnitType.Star) : DataGridLength.Auto,
-                    MinWidth = fixedWidth > 0 ? fixedWidth * 0.9 : c.ColumnName == "seq" ? 30 : c.ColumnName == "name" ? 200 : 76
+                        : nameColumn && !table.Columns.Contains("committee") ? new DataGridLength(320)
+                        : c.ColumnName == "action" || nameColumn ? new DataGridLength(1, DataGridLengthUnitType.Star) : DataGridLength.Auto,
+                    MinWidth = fixedWidth > 0 ? fixedWidth * 0.9 : c.ColumnName == "seq" ? 30 : nameColumn ? 200 : 76
                 };
-                if (c.ColumnName == "name")
+                if (nameColumn)
                 {
                     // اسم التلميذ مفرود على سطر واحد دائماً (لا يلتف لسطرين)
                     var flat = new Style(typeof(TextBlock));
