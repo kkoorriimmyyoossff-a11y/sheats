@@ -106,6 +106,27 @@ namespace Kontrol.Tests
             }
         }
 
+        /// <summary>
+        /// شيت آخر العام: تعريف واحد تستخدمه الشاشة والمطبوع، يعرض الفصلين معاً (نصف العام + آخر العام)،
+        /// ومجموع الفصلين للأنشطة ٢٠٠ والنجاح ١٠٠، مع الرقمين السريين.
+        /// </summary>
+        [Fact]
+        public void AnnualSheetDefinitionShowsBothTerms()
+        {
+            using (var db = Demo())
+            {
+                var cols = Pdf.AnnualColumns(db.School, 1, db.SubjectConfigs(1));
+                Assert.Contains(cols, c => c.Title == "الرقم السرى نصف العام");
+                Assert.Contains(cols, c => c.Title == "الرقم السرى آخر العام");
+                Assert.Contains(cols, c => c.Subject == "عربى" && c.Title == "الفصل الأول");
+                Assert.Contains(cols, c => c.Subject == "عربى" && c.Title == "الفصل الثاني");
+                Assert.Contains(cols, c => c.Title == "مجموع الفصلين" && c.Max == "200" && c.Min == "100");
+                Assert.Contains(cols, c => c.Title == "متوسط الفصلين");
+                // مفاتيح الأعمدة فريدة: جدول الشاشة يُبنى منها مباشرة
+                Assert.Equal(cols.Count, cols.Select(c => c.Key).Distinct().Count());
+            }
+        }
+
         [Fact]
         public void AllPdfsAreGenerated()
         {
@@ -123,6 +144,9 @@ namespace Kontrol.Tests
                     // للتأكد من أن كل أعمدة الشيت تُطبع ولو كانت فاضية
                     ("sheet-mid-g5", Pdf.ResultSheet(school, 5, Period.MidYear, Results.Build(db, 5, Period.MidYear))),
                     ("sheet-mid-empty", Pdf.ResultSheet(school, 3, Period.MidYear, Results.Build(db, 3, Period.MidYear))),
+                    // شيت آخر العام للصفين الأول والثالث: الفصلان معاً (نصف العام + آخر العام + مجمومهما ومتوسطهما)
+                    ("sheet-year-g1", Pdf.ResultSheet(school, 1, Period.Annual, Results.Build(db, 1, Period.Annual))),
+                    ("sheet-year-g3", Pdf.ResultSheet(school, 3, Period.Annual, Results.Build(db, 3, Period.Annual))),
                     ("certificate", Pdf.Certificates(school, 4, Period.Annual, rows.Take(2).ToList())),
                     ("seats", Pdf.SeatLabels(school, 4, students)),
                     ("committees", Pdf.CommitteeCallLists(school, Enumerable.Range(1, 6).ToDictionary(g => g, g => db.Students(g)))),
@@ -153,7 +177,10 @@ namespace Kontrol.Tests
                         }
                         // شيت نصف العام صار بعرض أعمدة الإكسل الحقيقي (٣١٥ و٤٤٢ سم)، فنُنزّل دقة صورته
                         // حتى تبقى المعاينة بحجم معقول في المستودع
-                        var image = document.GenerateImages(new ImageGenerationSettings { RasterDpi = name.StartsWith("sheet-mid") ? 30 : 80 }).First();
+                        var image = document.GenerateImages(new ImageGenerationSettings
+                        {
+                            RasterDpi = name.StartsWith("sheet-mid") || name.StartsWith("sheet-year") ? 30 : 80
+                        }).First();
                         File.WriteAllBytes(Path.Combine(Previews, $"pdf-{name}.png"), image);
                     }
                     catch (Exception ex)
