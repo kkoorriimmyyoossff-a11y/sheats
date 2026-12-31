@@ -510,6 +510,30 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             }).ToList();
         }
 
+        /// <summary>
+        /// أعمدة شيت آخر العام كما تُطبع، لتعرضها شاشة الشيت بنفس الأعمدة والترتيب والقيم:
+        /// مصدر واحد للمطبوع والشاشة (مثل شيت نصف العام) فلا يمكن أن يختلفا.
+        /// </summary>
+        public static List<SheetColumn> AnnualColumns(SchoolInfo school, int grade, IReadOnlyList<SubjectConfig> configs)
+        {
+            var list = new List<SheetColumn>();
+            var index = 0;
+            foreach (var c in YearSheetColumns(school, grade, configs))
+                list.Add(new SheetColumn
+                {
+                    Key = "y" + (index++),
+                    Band = c.Band,
+                    Subject = c.Subject,
+                    Title = c.Title,
+                    Max = c.Max,
+                    Min = c.Min,
+                    Slant = c.Slant,
+                    Width = c.Width,
+                    Value = c.Value
+                });
+            return list;
+        }
+
         private static List<SheetCol> YearSheetColumns(SchoolInfo school, int grade, IReadOnlyList<SubjectConfig> configs)
         {
             var upper = grade >= 4;
@@ -583,7 +607,9 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 }
                 S("الفصل الأول", "", FmtMax(meta.MaxTotal), FmtMax(meta.PassMark), s => Fmt(s.First.Total));
                 S("الفصل الثاني", "", FmtMax(meta.MaxTotal), FmtMax(meta.PassMark), s => Fmt(s.Second.Total));
-                S("مجموع الفصلين", "", "", "", s => { var y = YearShown(s); return y.Absent ? "غ" : Mark.Of(y.Sum).ToString(); });
+                // مجموع الفصلين لنشاط: النهاية العظمى ضعف درجة النشاط (٢٠٠) والنهاية الصغرى درجته (١٠٠)
+                S("مجموع الفصلين", "", FmtMax(meta.MaxTotal * 2m), FmtMax(meta.MaxTotal),
+                    s => { var y = YearShown(s); return y.Absent ? "غ" : Mark.Of(y.Sum).ToString(); });
                 S("متوسط الفصلين", "", FmtMax(meta.MaxTotal), FmtMax(meta.PassMark), s => { var y = YearShown(s); return y.Absent ? "غ" : Mark.Of(y.Avg).ToString(); });
                 S("التقدير", "", "", "", s => YearLevel(s));
                 S("الإجراء", "", "", "", s => YearProcedure(s));

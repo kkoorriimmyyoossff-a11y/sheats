@@ -892,10 +892,13 @@ namespace Kontrol.App
             SyncTermButtons();
             // ترويسة الشيت في الشاشة: نفس تعريف أعمدة الـPDF بالحرف، وأعمدة ثابتة العرض تتزامن معها
             // الترويسة الشريطية عند التمرير الأفقي (ColumnHeaderHeight=0 في XAML)
-            if (CurrentPeriod == Period.MidYear)
+            if (CurrentPeriod == Period.MidYear || CurrentPeriod == Period.Annual)
             {
-                // شيت نصف العام: تعريف واحد للأعمدة يطبعه الـPDF وتعرضه الشاشة — لا يمكن أن يختلفا
-                var cols = SheetLayout.Mid(_db.School, Grade, _db.SubjectConfigs(Grade));
+                // شيت نصف العام وشيت آخر العام: تعريف واحد للأعمدة يطبعه الـPDF وتعرضه الشاشة — لا يمكن أن يختلفا
+                // شيت آخر العام يعرض الفصلين معاً: نصف العام + آخر العام + مجموع الفصلين + متوسطهما + التقدير والإجراء
+                var cols = CurrentPeriod == Period.MidYear
+                    ? SheetLayout.Mid(_db.School, Grade, _db.SubjectConfigs(Grade))
+                    : Pdf.AnnualColumns(_db.School, Grade, _db.SubjectConfigs(Grade));
                 // نفس منطق المطبوع: عرض كل خانة محسوب من نصها (لا فراغ زائد) بمقياس أوضح للشاشة
                 var widths = SheetLayout.ContentEm(cols, rows).Select(SheetColumnWidth).ToArray();
                 Show(ResultsGrid, Results.SheetTable(cols, rows), widths);
