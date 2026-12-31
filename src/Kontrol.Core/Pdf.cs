@@ -358,7 +358,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                             {
                                 var rot = h.Cell().ColumnSpan((uint)span).RowSpan((uint)seg.Len)
                                     .Element(c => SheetHead(c, bg, strong))
-                                    .RotateLayoutClockwise().AlignCenter().AlignMiddle()
+                                    .RotateRight().AlignCenter().AlignMiddle()
                                     .Text(seg.Text).FontSize(size * 0.95f).Bold();
                                 if (seg.Filled == 0 && seg.Len == 1) rot.FontColor(Colors.White);
                                 i += span;
