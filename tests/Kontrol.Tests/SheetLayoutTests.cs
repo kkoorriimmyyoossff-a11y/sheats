@@ -96,6 +96,14 @@ namespace Kontrol.Tests
                 // مسميات الدرجات رأسية، وأسماء المواد أفقية
                 Assert.Contains(cells, c => c.Slant && c.Text == "ملف التقييم");
                 Assert.Contains(cells, c => !c.Slant && c.Text == "اللغة العربية");
+
+                // النهاية العظمى/الصغرى (١٠٠ و٥٠) تُكتب تحت كل فصل على حدة ولا تُدمج في خانة واحدة فوق الفصلين
+                foreach (var cell in cells.Where(c => c.FillRow == SheetHeader.MaxRow || c.FillRow == SheetHeader.MinRow))
+                {
+                    var terms = cols.Skip(cell.Col).Take(cell.ColEnd - cell.Col + 1)
+                        .Select(c => c.Term ?? "").Distinct().Count();
+                    Assert.Equal(1, terms);
+                }
             }
         }
 

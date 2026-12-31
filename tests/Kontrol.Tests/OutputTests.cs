@@ -126,6 +126,10 @@ namespace Kontrol.Tests
                 Assert.Contains(cols, c => c.Term == "متوسط الفصلين");
                 // مفاتيح الأعمدة فريدة: جدول الشاشة يُبنى منها مباشرة
                 Assert.Equal(cols.Count, cols.Select(c => c.Key).Distinct().Count());
+                // «التقدير» و«الإجراء» لكل مادة أُلغيا: الباقي تقدير وإجراء عامان فقط
+                Assert.DoesNotContain(cols, c => c.Title == "التقدير" || c.Title == "الإجراء");
+                Assert.Single(cols.Where(c => c.Title == "التقدير العام"));
+                Assert.Single(cols.Where(c => c.Title == "الإجراء العام"));
             }
         }
 
@@ -251,6 +255,24 @@ namespace Kontrol.Tests
                 var thirtyOne = Pages(31);
                 Assert.Equal(1, thirty);
                 Assert.Equal(2, thirtyOne);
+            }
+        }
+
+        /// <summary>شيت آخر العام: ٣٠ اسماً في الصفحة بالضبط مثل شيت نصف العام (٣٠ = صفحة، ٣١ = صفحتان).</summary>
+        [Fact]
+        public void AnnualSheetPrintsThirtyStudentsPerPage()
+        {
+            using (var db = new Database(Path.Combine(Temp.Folder(), "k.db")))
+            {
+                db.School = new SchoolInfo { Governorate = "مطروح", Administration = "مطروح", School = "التجريبية", Year = "2026/2027" };
+                for (var i = 0; i < 70; i++)
+                    db.Save(new Student { Grade = 2, Gender = i % 2 == 0 ? "ذكر" : "أنثى", Name = $"تلميذ رقم {i + 1}", Class = "أ" });
+                var rows = Results.Build(db, 2, Period.Annual);
+                Assert.Equal(70, rows.Count);
+                int Pages(int count) => Pdf.ResultSheet(db.School, 2, Period.Annual, rows.Take(count).ToList())
+                    .GenerateImages(new ImageGenerationSettings { RasterDpi = 10 }).ToList().Count;
+                Assert.Equal(1, Pages(30));
+                Assert.Equal(2, Pages(31));
             }
         }
 
