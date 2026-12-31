@@ -251,6 +251,10 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             return bordered.BorderColor(Primary).Background(bg).Padding(1.2f).AlignCenter().AlignMiddle();
         }
 
+        /// <summary>نص رأسي: حرف فوق حرف — يوفّر عرض العمود بلا دوران يستهلك ارتفاع الصفحة.</summary>
+        private static string VerticalText(string text) =>
+            string.IsNullOrEmpty(text) ? "" : string.Join("\n", text.Where(ch => ch != ' ').Select(ch => ch.ToString()));
+
         private static void SheetTable(IContainer container, List<SheetCol> cols, IReadOnlyList<ResultRow> rows, float font, float padY = 8.5f, int firstSeq = 1, bool keepEmptyColumns = false, float[] widthsPt = null, float rowMinHeight = 0f)
         {
             // شيت نصف العام: كل الأعمدة تُطبع دائماً حتى لو كانت بياناتها فاضية — كما في ملف الإكسل الأصلي
@@ -354,13 +358,11 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                             var size = seg.Filled >= 3 ? font * 0.88f : font * 0.95f;
                             // العمود «المائل» (مسميات الدرجات) يُطبع رأسي ٩٠° بتدوير التخطيط نفسه،
                             // فتُحجز له مساحة العرض بعد الدوران ولا يتجاوز خانته ولا يرسم شرطات.
-                            if (shown[i].Slant && seg.Text != "")
+                            if (shown[i].Slant && seg.Filled >= 2 && seg.Text != "")
                             {
-                                var rot = h.Cell().ColumnSpan((uint)span).RowSpan((uint)seg.Len)
-                                    .Element(c => SheetHead(c, bg, strong))
-                                    .RotateRight().AlignCenter().AlignMiddle()
-                                    .Text(seg.Text).FontSize(size * 0.95f).Bold();
-                                if (seg.Filled == 0 && seg.Len == 1) rot.FontColor(Colors.White);
+                                h.Cell().ColumnSpan((uint)span).RowSpan((uint)seg.Len)
+                                    .Element(c => SheetHead(c, bg, strong)).AlignCenter().AlignMiddle()
+                                    .Text(VerticalText(seg.Text)).FontSize(size * 0.62f).Bold().LineHeight(0.92f);
                                 i += span;
                                 continue;
                             }

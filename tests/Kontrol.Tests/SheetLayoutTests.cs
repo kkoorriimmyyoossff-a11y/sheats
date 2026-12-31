@@ -22,15 +22,15 @@ namespace Kontrol.Tests
                 new[] { "م", "اسم التلميذ", "رقم الجلوس", "الفصل", "النوع", "الديانة", "حالة القيد", "تاريخ الميلاد", "يوم", "شهر", "سنة", "الرقم السرى", "نتيجة التلميذ", "الترتيب" },
                 cols.Take(14).Select(c => c.Title).ToArray());
             // المواد المضافة بترتيبها ثم المجموع ثم الدينية ثم البدنية ثم توكاتسو
-            Assert.Equal(new[] { "عربى", "رياضيات", "لغة انجليزية" }, cols.Skip(14).Take(15).Select(c => c.Subject).Distinct().ToArray());
+            Assert.Equal(new[] { "اللغة العربية", "الرياضيات", "اللغة الإنجليزية" }, cols.Skip(14).Take(15).Select(c => c.Subject).Distinct().ToArray());
             Assert.Equal("مجموع المواد الأساسية", cols[29].Title);
             Assert.Equal("300", cols[29].Max);
             Assert.Equal("150", cols[29].Min);
             Assert.Equal("التقدير العام", cols[30].Title);
             Assert.Equal("الإجراء العام", cols[31].Title);
-            Assert.Equal("تربية دينية", cols[32].Subject);
+            Assert.Equal("التربية الدينية", cols[32].Subject);
             Assert.Equal("70", cols[34].Min);   // النهاية الصغرى لمجموع الدين
-            Assert.Equal("تربية بدنية", cols[37].Subject);
+            Assert.Equal("التربية البدنية", cols[37].Subject);
             Assert.Equal("توكاتسو", cols[40].Subject);
             Assert.Equal("نسبة الحضور", cols[43].Title);
             Assert.Equal(SheetLayout.BandCounted, cols[14].Band);
@@ -44,7 +44,7 @@ namespace Kontrol.Tests
             // ١٤ + ٥ مواد × ٥ + ٣ + الدينية ٥ + ICT ٥ + ٤ أنشطة × ٣ + نسبة الحضور
             Assert.Equal(65, cols.Count);
             var subjects = cols.Where(c => c.Subject != "" && c.Band != "").Select(c => c.Subject).Distinct().ToArray();
-            Assert.Equal(new[] { "عربى", "رياضيات", "لغة انجليزية", "علوم", "دراسات اجتماعية", "تربية دينية", "ICT", "تربية فنية", "تربية بدنية", "مجالات", "تربية موسيقية" }, subjects);
+            Assert.Equal(new[] { "اللغة العربية", "الرياضيات", "اللغة الإنجليزية", "العلوم", "الدراسات الاجتماعية", "التربية الدينية", "ICT", "التربية الفنية", "التربية البدنية", "المجالات", "التربية الموسيقية" }, subjects);
             Assert.Equal("500", cols[39].Max);
             Assert.Equal("250", cols[39].Min);
         }
