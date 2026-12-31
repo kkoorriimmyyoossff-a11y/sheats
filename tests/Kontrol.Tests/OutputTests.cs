@@ -317,8 +317,9 @@ namespace Kontrol.Tests
                         var sheetView = (System.Data.DataView)resultsGrid.ItemsSource;
                         var failColumn = sheetView.Table.Columns.Cast<System.Data.DataColumn>()
                             .First(c => c.ColumnName.EndsWith(Results.AlarmSuffix));
+                        var failName = failColumn.ColumnName;
                         Assert.Contains(sheetView.Cast<System.Data.DataRowView>(),
-                            row => Convert.ToString(row[failColumn.ColumnName]) == "1");
+                            row => Convert.ToString(row[failName]) == "1");
 
                         // شيت نصف العام في الشاشة: نفس أعمدة الـPDF بالترتيب ونفس العناصر (منها الأعمدة الفاضية)
                         var periods = (System.Windows.Controls.ListBox)main.FindName("ResultPeriod");
