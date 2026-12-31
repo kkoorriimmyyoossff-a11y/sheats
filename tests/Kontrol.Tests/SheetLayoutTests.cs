@@ -253,7 +253,13 @@ namespace Kontrol.Tests
 
                 // جدول الشاشة يحمل عمود إشارة السقوط المخفي حتى ترسم الشاشة الدائرة
                 var table = Results.SheetTable(cols, rows);
-                Assert.True(table.Columns.Contains("arabic_total" + Results.AlarmSuffix));
+                var alarmColumn = "arabic_total" + Results.AlarmSuffix;
+                Assert.True(table.Columns.Contains(alarmColumn));
+                // الراسب إشارته "1" (فتُرسم حول درجته الدائرة على الشاشة)، والناجح بلا إشارة
+                Assert.Equal("1", Convert.ToString(table.Rows.Cast<System.Data.DataRow>()
+                    .Single(r => Convert.ToString(r["name"]) == "سامي")[alarmColumn]));
+                Assert.Equal("", Convert.ToString(table.Rows.Cast<System.Data.DataRow>()
+                    .Single(r => Convert.ToString(r["name"]) == "هدى")[alarmColumn]));
             }
         }
 

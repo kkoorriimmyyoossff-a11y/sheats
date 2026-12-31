@@ -310,16 +310,10 @@ namespace Kontrol.Tests
                             tabs.SelectedIndex = i;
                             Capture(main, content, names[i]);
                         }
-                        // دائرة السقوط في الشاشة: أعمدة مجاميع المواد لها خطة خانة فيها مُشغِّل الدائرة،
-                        // والجدول فيه فعلاً صف راسب (وإلا فالدائرة لن تُرى أبداً)
+                        // دائرة السقوط في الشاشة: لأعمدة مجاميع المواد خطة خانة بمُشغِّل يرسم الدائرة
+                        // عند قيمة عمود الإشارة المخفي (وقيمة هذا العمود مُختبرة في SheetLayoutTests)
                         var resultsGrid = (System.Windows.Controls.DataGrid)main.FindName("ResultsGrid");
                         Assert.Contains(resultsGrid.Columns, c => c.CellStyle != null && c.CellStyle.Triggers.Count > 0);
-                        var sheetView = (System.Data.DataView)resultsGrid.ItemsSource;
-                        var failColumn = sheetView.Table.Columns.Cast<System.Data.DataColumn>()
-                            .First(c => c.ColumnName.EndsWith(Results.AlarmSuffix));
-                        var failName = failColumn.ColumnName;
-                        Assert.Contains(sheetView.Cast<System.Data.DataRowView>(),
-                            row => Convert.ToString(row[failName]) == "1");
 
                         // شيت نصف العام في الشاشة: نفس أعمدة الـPDF بالترتيب ونفس العناصر (منها الأعمدة الفاضية)
                         var periods = (System.Windows.Controls.ListBox)main.FindName("ResultPeriod");
