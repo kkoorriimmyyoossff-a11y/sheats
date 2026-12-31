@@ -192,7 +192,10 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                         if (start > 0) column.Item().PageBreak();
                         var offset = start + 1;
                         // شيت نصف العام: حشو رأسي صغير حتى لا يتضخم الصف بالتفاف النصوص (٣٠ صفاً في الورقة)
-                        column.Item().Element(c => SheetTable(c, cols, chunk, fit != null ? fit.Font : 10.5f, mid ? 2f : 8.5f, offset, mid,
+                        // شيت نصف العام وشيت آخر العام: كل الأعمدة تُطبع دائماً ولو كانت بياناتها فاضية
+                        // (الأرقام السرية، نتيجة التلميذ، الترتيب، نسبة الحضور…) كما في ملف الإكسل الأصلي
+                        var keepEmpty = mid || period == Period.Annual;
+                        column.Item().Element(c => SheetTable(c, cols, chunk, fit != null ? fit.Font : 10.5f, mid ? 2f : 8.5f, offset, keepEmpty,
                             fit != null ? fit.Widths : null, rowMinHeight));
                     }
                 });
@@ -252,7 +255,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
         {
             // شيت نصف العام: كل الأعمدة تُطبع دائماً حتى لو كانت بياناتها فاضية — كما في ملف الإكسل الأصلي
             // (لا يُحذف عمود أبداً: السن، الرقم السرى، نتيجة التلميذ، الترتيب، نسبة الحضور... تظهر فاضية).
-            // شيت آخر العام والدور الثاني: ما زال العمود الفاضي يُحذف مؤقتاً حتى يأتي دورهما في الإصلاح.
+            // شيت الدور الثاني فقط: ما زال العمود الفاضي يُحذف مؤقتاً حتى يأتي دوره في الإصلاح.
             var values = new List<string[]>();
             for (var i = 0; i < rows.Count; i++)
                 values.Add(cols.Select(c => c.Value != null ? c.Value(rows[i], firstSeq + i) : "").ToArray());
