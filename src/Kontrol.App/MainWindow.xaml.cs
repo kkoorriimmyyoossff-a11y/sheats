@@ -1070,11 +1070,11 @@ namespace Kontrol.App
         private const double SheetLabelFontSize = 11.5;
 
         /// <summary>قياس عرض نص الترويسة بخط البرنامج الرسمي (Tajawal) بنفس الحجم والوزن المرسوم به.</summary>
-        private double MeasureStripText(string text, double size, FontWeight weight)
+        private double MeasureStripText(string text, double size, System.Windows.FontWeight weight)
         {
             if (string.IsNullOrEmpty(text)) return 0;
             var family = TryFindResource("AppFont") as FontFamily ?? new FontFamily("Tahoma");
-            var typeface = new Typeface(family, FontStyles.Normal, weight, FontStretches.Normal);
+            var typeface = new Typeface(family, System.Windows.FontStyles.Normal, weight, System.Windows.FontStretches.Normal);
             var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
             var formatted = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.RightToLeft,
                 typeface, size, Brushes.Black, dpi);
@@ -1093,7 +1093,7 @@ namespace Kontrol.App
             foreach (var cell in cells.OrderBy(c => c.RowSpan))
             {
                 double need;
-                var weight = cell.FillRow <= SheetHeader.SubjectRow ? FontWeights.Bold : FontWeights.SemiBold;
+                var weight = cell.FillRow <= SheetHeader.SubjectRow ? System.Windows.FontWeights.Bold : System.Windows.FontWeights.SemiBold;
                 var size = cell.FillRow >= SheetHeader.MaxRow ? labelSize * 0.92 : labelSize;
                 var text = MeasureStripText(cell.Text, size, weight);
                 if (cell.Slant)
