@@ -92,7 +92,7 @@ namespace Kontrol.App
             lock (_themeBrushes)
             {
                 if (_resBrushes.TryGetValue(id, out var cached)) return cached;
-                var brush = new ThemeBrush(() => ResolveColor(key, fallback));
+                var brush = Watch(() => ResolveColor(key, fallback));
                 _resBrushes[id] = brush;
                 return brush;
             }
@@ -109,8 +109,7 @@ namespace Kontrol.App
         /// لون خلفية ترويسة الشاشة: في الليلي تُحوَّل ألوان المطبوع الفاتحة إلى درجات كحلية غامقة
         /// فلا يظهر بياض بلا داعي، وتُقرأ مسمياتها باللون الفاتح. المطبوع نفسه لا يتغير.
         /// </summary>
-        public static Brush HeadBrush(string hex) =>
-            new ThemeBrush(() => HeadColor(hex));
+        public static Brush HeadBrush(string hex) => Watch(() => HeadColor(hex));
 
         private static Color HeadColor(string hex)
         {
@@ -124,8 +123,24 @@ namespace Kontrol.App
                 (byte)(0x34 + color.B * 0.18));
         }
 
-        internal static readonly List<WeakReference<ThemeBrush>> _themeBrushes = new List<WeakReference<ThemeBrush>>();
-        private static readonly Dictionary<string, ThemeBrush> _resBrushes = new Dictionary<string, ThemeBrush>();
+        /// <summary>فرشاة مسجّلة مع مزوّد لونها: تُحدَّث عند تبديل الثيم (مرجع ضعيف فلا تُبقي الشاشات القديمة).</summary>
+        private sealed class WatchedBrush
+        {
+            public WeakReference<SolidColorBrush> Brush;
+            public Func<Color> Color;
+        }
+
+        private static readonly List<WatchedBrush> _themeBrushes = new List<WatchedBrush>();
+        private static readonly Dictionary<string, SolidColorBrush> _resBrushes = new Dictionary<string, SolidColorBrush>();
+
+        /// <summary>فرشاة عادية (SolidColorBrush مختوم) لكن لونها يتبع الثيم عند كل تبديل.</summary>
+        private static SolidColorBrush Watch(Func<Color> provider)
+        {
+            var brush = new SolidColorBrush(provider());
+            lock (_themeBrushes)
+                _themeBrushes.Add(new WatchedBrush { Brush = new WeakReference<SolidColorBrush>(brush), Color = provider });
+            return brush;
+        }
 
         /// <summary>يُنادى من Theme.Apply بعد تبديل القاموس: تُحدَّث كل الفرش المنشأة بالكود فوراً.</summary>
         public static void RefreshTheme()
@@ -134,8 +149,10 @@ namespace Kontrol.App
             {
                 for (var i = _themeBrushes.Count - 1; i >= 0; i--)
                 {
-                    if (_themeBrushes[i].TryGetTarget(out var brush)) brush.Refresh();
-                    else _themeBrushes.RemoveAt(i);
+                    var watched = _themeBrushes[i];
+                    if (!watched.Brush.TryGetTarget(out var brush)) { _themeBrushes.RemoveAt(i); continue; }
+                    var color = watched.Color();
+                    if (!brush.IsFrozen && brush.Color != color) brush.Color = color;
                 }
             }
         }
@@ -186,30 +203,6 @@ namespace Kontrol.App
             w.Loaded += (s, e) => box.Focus();
             return w.ShowDialog() == true ? box.Password : null;
         }
-    }
-
-    /// <summary>
-    /// فرشاة حيّة تقرأ لونها من ثيم البرنامج عند كل تبديل. لا تُجمَّد (Freeze) حتى تبقى قابلة للتحديث
-    /// داخل Setter والأنماط، ومراجعها ضعيفة فلا تُبقي الشاشات القديمة في الذاكرة.
-    /// </summary>
-    public sealed class ThemeBrush : SolidColorBrush
-    {
-        private readonly Func<Color> _provider;
-
-        internal ThemeBrush(Func<Color> provider)
-        {
-            _provider = provider;
-            lock (Ui._themeBrushes) Ui._themeBrushes.Add(new WeakReference<ThemeBrush>(this));
-            Refresh();
-        }
-
-        internal void Refresh()
-        {
-            var color = _provider();
-            if (Color != color) Color = color;
-        }
-
-        protected override bool FreezeCore(bool isChecking) => false;
     }
 
     /// <summary>
