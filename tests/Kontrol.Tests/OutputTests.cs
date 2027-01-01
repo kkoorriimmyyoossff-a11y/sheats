@@ -511,8 +511,8 @@ namespace Kontrol.Tests
             }
             Walk(host);
             Assert.True(found.Count > 0, "اسم الشريط غير موجود: " + label);
-            // النسختان داخل نفس الخانة (طرفاها) — لا تكرار لكل مادة
-            Assert.Equal(2, found.Count);
+            // نص واحد فقط للشريط كله: لا نسخ مكررة عند طرفي الخانة ولا تكرار لكل مادة
+            Assert.Single(found);
             Assert.Contains(found, tb =>
             {
                 var at = tb.TransformToAncestor(root).Transform(new Point(0, 0));

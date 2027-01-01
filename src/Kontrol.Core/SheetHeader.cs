@@ -146,7 +146,9 @@ namespace Kontrol.Core
                             var next = segments[i + span].FirstOrDefault(s => s.Start == row);
                             // نفس النص ونفس الامتداد، وداخل نفس المادة ونفس الفصل:
                             // فلا تُدمج «١٠٠» بتاعة الفصل الأول مع «١٠٠» بتاعة الفصل الثاني في خانة واحدة
-                            var sameGroup = filledRow == BandRow
+                            // اسم المادة يُدمج فوق كل فصوله وخاناته مرة واحدة (لا يتكرر فوق كل فصل)،
+                            // أما صفوف النهايات فتبقى محكومة بشرط الفصل حتى لا تُدمج «١٠٠» بين الفصلين
+                            var sameGroup = filledRow == BandRow || filledRow == SubjectRow
                                 || (texts[i + span][SubjectRow] == texts[i][SubjectRow]
                                     && texts[i + span][TermRow] == texts[i][TermRow]);
                             if (next.Text == text && next.Len == length && next.Filled == filledRow && sameGroup) span++;

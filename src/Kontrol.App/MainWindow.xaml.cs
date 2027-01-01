@@ -983,12 +983,16 @@ namespace Kontrol.App
 
         /// <summary>عرض خانة الشاشة = عرض نصها (نفس SheetLayout.ContentEm) بهامش صغير جداً فقط،
         /// مضروب في حجم خط الشاشة — لا فراغ يمين وشمال كما كان.</summary>
-        private static double SheetColumnWidth(float em) => Math.Max(56, em * 15.0 + 20);
+        private static double SheetColumnWidth(float em) => Math.Max(32, em * 15.0 + 6);
 
         // حالة الترويسة الشريطية لشاشة الشيت (شبكة: العمودان المجمدان يميناً ومنطقة تمرير بجانبهما تتزامن مع تمرير الجريد)
         private ScrollViewer _sheetStripViewer;
         private bool _sheetStripWired;
         private bool _sheetScrollHooked;
+        // اسم شريط النوع: نص واحد ثابت عند بداية الجزء الظاهر من الترويسة (لا تكرار ولا قصّ مع التمرير)
+        private TextBlock _sheetBandLabel;
+        private List<SheetHeaderCell> _sheetBandCells = new List<SheetHeaderCell>();
+        private double[] _sheetBandWidths = Array.Empty<double>();
 
         private Border StripCell(string text, bool band)
         {
@@ -1002,9 +1006,9 @@ namespace Kontrol.App
                 FontSize = band ? 12 : 11.5,
                 FontWeight = band ? FontWeights.Bold : FontWeights.SemiBold,
                 Foreground = band ? Brushes.White : Ui.Res("Ink", "#16323F"),
-                LineHeight = 14
+                LineHeight = 13
             };
-            tb.Margin = new Thickness(2, 0, 2, 0);
+            tb.Margin = new Thickness(0);
             return new Border
             {
                 Child = tb,
@@ -1024,7 +1028,7 @@ namespace Kontrol.App
         {
             var labelSize = SheetLabelFontSize;
             var heights = StripRowHeights(cells, widths, labelSize);
-            var stripHeight = heights.Sum() + 2;
+            var stripHeight = heights.Sum() + 1;
 
             var outer = new Grid();
             var frozenW = widths.Length > 1 ? widths[0] + widths[1] : 0;
@@ -1060,6 +1064,28 @@ namespace Kontrol.App
             SheetHeaderHost.Child = outer;
             SheetHeaderHost.Height = stripHeight;
 
+            // اسم شريط النوع: نص واحد فقط يُثبَّت داخل أول أعمدة الجزء الظاهر من الشريط،
+            // فيبقى مقروءاً في كل مواضع التمرير بلا تكرار ولا خروج عن الشاشة ولا قصّ
+            var bandLabel = new TextBlock
+            {
+                TextWrapping = TextWrapping.NoWrap,
+                TextAlignment = TextAlignment.Left,
+                VerticalAlignment = System.Windows.VerticalAlignment.Center,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+                Margin = new Thickness(4, 0, 0, 0),
+                FontSize = labelSize,
+                FontWeight = FontWeights.Bold,
+                Foreground = Brushes.White,
+                IsHitTestVisible = false
+            };
+            Grid.SetRow(bandLabel, SheetHeader.BandRow);
+            Panel.SetZIndex(bandLabel, 10);   // فوق خانات الشريط المرسومة بعده
+            scrollGrid.Children.Add(bandLabel);
+            _sheetBandLabel = bandLabel;
+            _sheetBandCells = cells.Where(c => c.Row == SheetHeader.BandRow && c.WhiteText && c.Text != "").ToList();
+            _sheetBandWidths = widths;
+            UpdateSheetBandLabel(0);
+
             // كل خانة تُرسم في الشبكة التي تقع فيها، وتُقسم على الشبكتين إن امتدت عبر الحد الفاصل
             foreach (var cell in cells)
             {
@@ -1067,6 +1093,12 @@ namespace Kontrol.App
                 PlaceStripCell(scrollGrid, cell, 2, widths.Length - 1, labelSize);
             }
             HookSheetScroll();
+            // بعد اكتمال القياس يتاح عرض الجزء المرئي فعلاً، فنثبّت اسم الشريط في موضعه الصحيح
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_sheetBandLabel != null && _sheetStripViewer != null)
+                    UpdateSheetBandLabel(_sheetStripViewer.HorizontalOffset);
+            }), DispatcherPriority.Loaded);
         }
 
 
@@ -1093,11 +1125,10 @@ namespace Kontrol.App
         private double[] StripRowHeights(IReadOnlyList<SheetHeaderCell> cells, double[] widths, double labelSize)
         {
             // أدنى ارتفاع لكل صف داخل الشاشة (الشريط والمادة يحتاجان سطراً كاملاً بالخط الغامق)
-            var minimum = new[] { 24.0, 28.0, 26.0, 34.0, 17.0, 17.0 };
-            // تقدير الكور مضروب في هامش أمان: لا يُقص أي مسمّى رأسي على الشاشة
-            var heights = SheetHeader.Heights(cells, (float)(labelSize * 1.35))
-                .Select(h => (double)h).ToArray();
-            for (var r = 0; r < heights.Length; r++) heights[r] = Math.Max(heights[r], minimum[r]);
+            // الخانة على قد النص بالظبط: أقل ارتفاع يكفي سطر النص، ثم يتمدد الصفوف فقط للنص المدوّر
+            var minimum = new[] { 16.0, 16.0, 16.0, 16.0, 13.0, 13.0 };
+            var heights = new double[SheetHeader.Rows];
+            for (var r = 0; r < heights.Length; r++) heights[r] = minimum[r];
             foreach (var cell in cells.OrderBy(c => c.RowSpan))
             {
                 double need;
@@ -1106,16 +1137,13 @@ namespace Kontrol.App
                 var text = MeasureStripText(cell.Text, size, weight);
                 if (cell.Slant)
                 {
-                    // بعد الدوران: ارتفاع الخانة = عرض النص الأفقي
-                    need = text + 6;
+                    // بعد الدوران: ارتفاع الخانة = طول النص بالظبط (بلا فراغ قبل النص ولا بعده)
+                    need = text + 2;
                 }
                 else
                 {
-                    // النص الأفقي يلتف داخل عرض أعمدته المدمجة
-                    var available = 0.0;
-                    for (var c = cell.Col; c <= cell.ColEnd && c < widths.Length; c++) available += widths[c];
-                    var lines = Math.Max(1, Math.Min(3, (int)Math.Ceiling(text / Math.Max(available - 6, 10))));
-                    need = lines * size * 1.45 + 5;
+                    // النص الأفقي سطر واحد داخل الخانة المدمجة على عرضه
+                    need = size * 1.12 + 2;
                 }
                 var have = 0.0;
                 for (var r = cell.Row; r <= Math.Min(cell.RowEnd, SheetHeader.Rows - 1); r++) have += heights[r];
@@ -1167,11 +1195,11 @@ namespace Kontrol.App
                 // الدوران يحدث في التخطيط (LayoutTransform) بنفس اتجاه المطبوع تماماً
                 text.LayoutTransform = new System.Windows.Media.RotateTransform(90);
             }
-            text.Margin = new Thickness(2, 1, 2, 1);
+            text.Margin = new Thickness(0);
             var border = new Border
             {
-                // شريط النوع خانة واحدة عريضة فوق كل مواده، فلا نص داخلها: النص يُرسم مرة واحدة
-                // عند بداية الشريط (أول عشرة أعمدة منه) لأنه لو وُسِّط لبعد عن الشاشة عند التمرير
+                // شريط النوع خانة واحدة عريضة فوق كل مواده: بلا نص داخلها، واسمه يُرسم
+                // مرة واحدة في طبقة ثابتة عند بداية الجزء المرئي (لا يتكرر ولا يخرج مع التمرير)
                 Child = cell.WhiteText ? null : text,
                 Background = HeadBrush(cell.Background),
                 BorderBrush = Ui.Res("Line", "#9FB6C4"),
@@ -1182,37 +1210,45 @@ namespace Kontrol.App
             Grid.SetRow(border, cell.Row);
             Grid.SetRowSpan(border, Math.Min(cell.RowSpan, SheetHeader.Rows - cell.Row));
             grid.Children.Add(border);
+        }
 
-            if (cell.WhiteText && text.Text != "")
+        /// <summary>
+        /// اسم شريط النوع يُحدَّث من الشريط الذي يظهر عند بداية الجزء المرئي: نص واحد دائماً،
+        /// في أي موضع تمرير أفقي، بلا نسخ مكررة ولا نص مقصوص عند الحواف.
+        /// </summary>
+        private void UpdateSheetBandLabel(double offset)
+        {
+            if (_sheetBandLabel == null) return;
+            var n = _sheetBandWidths.Length;
+            var starts = new double[n + 1];
+            for (var c = 2; c < n; c++) starts[c + 1] = starts[c] + _sheetBandWidths[c];
+            var frozen = n > 1 ? _sheetBandWidths[0] + _sheetBandWidths[1] : 0;
+            var viewport = _sheetStripViewer != null && _sheetStripViewer.ViewportWidth > 0
+                ? _sheetStripViewer.ViewportWidth : Math.Max(200, SheetHeaderHost.ActualWidth - frozen);
+            var x = Math.Max(0, Math.Abs(offset));
+            var left = x;
+            var right = x + viewport;
+
+            // الشريط صاحب أكبر جزء ظاهر هو الذي يُكتب اسمه، مرة واحدة فقط
+            SheetHeaderCell best = null;
+            var bestLen = 0.0;
+            var bestFrom = 0.0;
+            foreach (var cell in _sheetBandCells)
             {
-                // اسم شريط النوع: خانة واحدة عريضة لا تتكرر فوق كل مادة، ونصها يُرسم مرتين داخل نفس
-                // الخانة (عند طرفها الأيمن وطرفها الأيسر) فتبقى مقروءة أياً كان موضع التمرير الأفقي
-                text.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
-                text.TextAlignment = TextAlignment.Right;
-                text.Margin = new Thickness(2, 1, 10, 1);
-                text.IsHitTestVisible = false;
-                var twin = new TextBlock
-                {
-                    Text = cell.Text,
-                    TextWrapping = TextWrapping.NoWrap,
-                    TextAlignment = TextAlignment.Left,
-                    VerticalAlignment = System.Windows.VerticalAlignment.Center,
-                    HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
-                    Margin = new Thickness(10, 1, 2, 1),
-                    FontSize = labelSize,
-                    FontWeight = FontWeights.Bold,
-                    Foreground = Brushes.White,
-                    IsHitTestVisible = false
-                };
-                foreach (var label in new[] { text, twin })
-                {
-                    Grid.SetColumn(label, left - fromCol);
-                    Grid.SetColumnSpan(label, Math.Min(10, right - left + 1));
-                    Grid.SetRow(label, cell.Row);
-                    Grid.SetRowSpan(label, Math.Min(cell.RowSpan, SheetHeader.Rows - cell.Row));
-                    grid.Children.Add(label);
-                }
+                if (cell.Col < 2 || cell.ColEnd + 1 >= starts.Length) continue;
+                var from = Math.Max(starts[cell.Col], left);
+                var to = Math.Min(starts[cell.ColEnd + 1], right);
+                if (to - from > bestLen) { bestLen = to - from; best = cell; bestFrom = from; }
             }
+            if (best == null) { _sheetBandLabel.Text = ""; return; }
+            _sheetBandLabel.Text = best.Text;
+
+            // النص يُثبَّت عند أول عمود ظاهر من الشريط (يمتد فوق أعمدة قليلة حتى لا يُقصّ)
+            var col = 2;
+            while (col + 1 < starts.Length && starts[col + 1] <= bestFrom + 0.5) col++;
+            col = Math.Min(Math.Max(col, best.Col), best.ColEnd);
+            Grid.SetColumn(_sheetBandLabel, col - 2);
+            Grid.SetColumnSpan(_sheetBandLabel, Math.Min(8, best.ColEnd - col + 1));
         }
 
         /// <summary>بناء الترويسة الشريطية فوق الشيت: المجمدان (م والاسم) ثابتان يميناً، وباقي الأعمدة في شبكة تمرير
@@ -1220,11 +1256,25 @@ namespace Kontrol.App
         /// والأعمدة المفردة ممتدة بالصفين.</summary>
         private void BuildSheetStrip(IReadOnlyList<Results.SheetHeaderGroup> header, double[] widths)
         {
+            // لا طبقة اسم شريط في هذا النمط من الترويسة (اسم المجموعة داخل الخانة نفسها)
+            _sheetBandLabel = null;
+            _sheetBandCells = new List<SheetHeaderCell>();
+            _sheetBandWidths = widths;
+            // ارتفاع كل صف على قد عدد أسطر نصه بالظبط: لا فراغ قبل النص ولا بعده
+            double RowHeight(IEnumerable<string> labels) =>
+                labels.Select(t => (t ?? "").Split('\n').Length).DefaultIfEmpty(1).Max() * 13.5 + 2;
+            var rowHeights = new[]
+            {
+                RowHeight(header.Select(g => g.Title)),
+                RowHeight(header.SelectMany(g => g.Subs).Select(x => x.Group)),
+                RowHeight(header.SelectMany(g => g.Subs).Select(x => x.Text))
+            };
+            var stripHeight = rowHeights.Sum();
             var frozenW = widths.Length > 1 ? widths[0] + widths[1] : 0;
             var outer = new Grid();
             outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(frozenW) });
             outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            outer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(66) });
+            outer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(stripHeight) });
 
             var frozenGrid = new Grid();
             if (widths.Length > 0) frozenGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(widths[0]) });
@@ -1242,14 +1292,13 @@ namespace Kontrol.App
             Grid.SetColumn(scrollViewer, 1);
             outer.Children.Add(scrollViewer);
             _sheetStripViewer = scrollViewer;
-            var scrollGrid = new Grid { Height = 66, Width = widths.Skip(2).Sum() };
+            var scrollGrid = new Grid { Height = stripHeight, Width = widths.Skip(2).Sum() };
             for (var i = 2; i < widths.Length; i++)
                 scrollGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(widths[i]) });
-            scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(18) });
-            scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(20) });
-            scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(28) });
+            foreach (var h in rowHeights) scrollGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(h) });
             scrollViewer.Content = scrollGrid;
             SheetHeaderHost.Child = outer;
+            SheetHeaderHost.Height = stripHeight;
 
             var col = 0;
             foreach (var g in header)
@@ -1312,12 +1361,18 @@ namespace Kontrol.App
         /// <summary>مزامنة تمرير الترويسة الشريطية مع تمرير الجريد الأفقي مرة واحدة عند توفر عارضي التمرير.</summary>
         private void HookSheetScroll()
         {
-            if (_sheetScrollHooked || _sheetStripViewer == null) return;
             var sv = FindScrollViewer(ResultsGrid);
+            if (sv != null) UpdateSheetBandLabel(sv.HorizontalOffset);
+            if (_sheetScrollHooked || _sheetStripViewer == null) return;
             if (sv == null) return;
             _sheetScrollHooked = true;
-            sv.ScrollChanged += (snd, e) => _sheetStripViewer?.ScrollToHorizontalOffset(e.HorizontalOffset);
+            sv.ScrollChanged += (snd, e) =>
+            {
+                _sheetStripViewer?.ScrollToHorizontalOffset(e.HorizontalOffset);
+                UpdateSheetBandLabel(e.HorizontalOffset);
+            };
             _sheetStripViewer.ScrollToHorizontalOffset(sv.HorizontalOffset);
+            UpdateSheetBandLabel(sv.HorizontalOffset);
         }
 
         private static ScrollViewer FindScrollViewer(DependencyObject root)

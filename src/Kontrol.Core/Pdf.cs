@@ -611,7 +611,6 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 if (meta == null) return;
                 var cwMax = FmtMax(meta.MaxTotal * 0.4m);
                 var exMax = FmtMax(meta.MaxTotal * 0.6m);
-                var exMin = FmtMax(meta.MaxTotal * 0.18m);
                 var totMax = FmtMax(meta.MaxTotal);
                 var totMin = FmtMax(meta.PassMark);
                 var sumMax = FmtMax(meta.MaxTotal * 2m);
@@ -629,7 +628,8 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 S("الفصل الأول", "امتحان", exMax, "", s => Fmt(s.First.Exam));
                 S("الفصل الأول", "المجموع", totMax, totMin, s => TermTotalText(s.First, false));
                 S("الفصل الثاني", "ملف التقييم", cwMax, "", s => Fmt(s.Second.CourseworkShown));
-                S("الفصل الثاني", "امتحان", exMax, exMin, s => Fmt(s.Second.Exam));
+                // خانات الفصل الثاني = خانات الفصل الأول بالظبط: لا نهاية صغرى «١٨» تحت الامتحان
+                S("الفصل الثاني", "امتحان", exMax, "", s => Fmt(s.Second.Exam));
                 S("الفصل الثاني", "المجموع", totMax, totMin, s => TermTotalText(s.Second, false));
                 S("مجموع الفصلين", "", sumMax, "", s => { var y = YearShown(s); return y.Absent ? "غ" : Mark.Of(y.Sum).ToString(); });
                 S("متوسط الفصلين", "", totMax, totMin, s => { var y = YearShown(s); return y.Absent ? "غ" : Mark.Of(y.Avg).ToString(); },
