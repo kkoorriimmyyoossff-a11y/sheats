@@ -172,7 +172,7 @@
                                     </ControlTemplate>
                                 </ToggleButton.Template>
                             </ToggleButton>
-                            <ContentPresenter x:Name="ContentSite" IsHitTestVisible="False" Margin="10,6,28,6" VerticalAlignment="Center"
+                            <ContentPresenter x:Name="ContentSite" IsHitTestVisible="False" Margin="10,6,40,6" VerticalAlignment="Center"
                                               HorizontalAlignment="Stretch"
                                               Content="{TemplateBinding SelectionBoxItem}"
                                               ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"

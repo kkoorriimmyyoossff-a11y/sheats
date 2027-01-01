@@ -122,6 +122,8 @@ namespace Kontrol.Tests
                 Assert.Contains(cols, c => c.Subject == "اللغة العربية" && c.Term == "الفصل الأول" && c.Title == "ملف التقييم");
                 Assert.Contains(cols, c => c.Subject == "اللغة العربية" && c.Term == "الفصل الثاني" && c.Title == "ملف التقييم");
                 // الأنشطة: مجموع الفصلين ٢٠٠ والنجاح ١٠٠ (تصحيح المستخدم)
+                // عمود «الفصل» (بيانات التلميذ) أُلغي من تعريف الشيت، والفصلان موجودان كصفّين في الترويسة
+                Assert.DoesNotContain(cols, c => c.Title == "الفصل");
                 Assert.Contains(cols, c => c.Term == "مجموع الفصلين" && c.Max == "200" && c.Min == "100");
                 Assert.Contains(cols, c => c.Term == "متوسط الفصلين");
                 // مفاتيح الأعمدة فريدة: جدول الشاشة يُبنى منها مباشرة
@@ -320,6 +322,8 @@ namespace Kontrol.Tests
                         periods.SelectedIndex = 0;
                         tabs.SelectedIndex = 3;
                         Capture(main, content, "results-mid");
+                        // عمود الاسم = ١٣٠ بكسل في كل الشيتات، واسم التلميذ متوسط داخل الخانة
+                        Assert.Equal(130d, resultsGrid.Columns[1].Width.Value);
                         // اسم شريط النوع لازم يكون مرسوماً وظاهراً (خانة واحدة عريضة، لا تكرار لكل مادة)
                         AssertStripLabel(main, content, "مواد مضافة للمجموع");
                         periods.SelectedIndex = 1;

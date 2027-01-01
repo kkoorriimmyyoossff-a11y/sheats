@@ -905,6 +905,14 @@ namespace Kontrol.App
                 // نفس منطق المطبوع: عرض كل خانة محسوب من نصها (لا فراغ زائد) بمقياس أوضح للشاشة
                 _sheetCols = cols;
                 _sheetWidths = SheetLayout.ContentEm(cols, rows).Select(SheetColumnWidth).ToArray();
+                // عمود «الفصل» أُلغي: مساحته تُوزَّع على «م» والديانة وحالة القيد وتاريخ الميلاد
+                for (var i = 0; i < _sheetCols.Count && i < _sheetWidths.Length; i++)
+                    if (_sheetCols[i].Title == "م" || _sheetCols[i].Title == "الديانة"
+                        || _sheetCols[i].Title == "حالة القيد" || _sheetCols[i].Title == "تاريخ الميلاد")
+                        _sheetWidths[i] += 15;
+                // عمود الاسم ١٣٠ بكسل بالظبط في كل الشيتات
+                for (var i = 0; i < _sheetCols.Count && i < _sheetWidths.Length; i++)
+                    if (_sheetCols[i].Title == "اسم التلميذ") _sheetWidths[i] = 130;
                 RenderSheet();
             }
             else
@@ -967,7 +975,7 @@ namespace Kontrol.App
         private static double SheetSubWidth(string sub)
         {
             if (sub == "م") return 46;
-            if (sub == "الاسم") return 320;   // مساحة كافية حتى لا يلتف اسم التلميذ لسطرين
+            if (sub == "الاسم") return 130;   // مساحة الاسم المطلوبة في كل الشيتات
             if (sub == "رقم الجلوس") return 96;
             if (sub.Contains("الإجراء")) return 154;
             if (sub.Contains("التقدير")) return 100;
@@ -1064,23 +1072,27 @@ namespace Kontrol.App
             SheetHeaderHost.Child = outer;
             SheetHeaderHost.Height = stripHeight;
 
-            // اسم شريط النوع: نص واحد فقط يُثبَّت داخل أول أعمدة الجزء الظاهر من الشريط،
-            // فيبقى مقروءاً في كل مواضع التمرير بلا تكرار ولا خروج عن الشاشة ولا قصّ
+            // اسم الشريط: نص واحد في الوسط، في طبقة ثابتة خارج منطقة التمرير،
+            // فلا يتحرك مع السكرول إطلاقاً؛ يتغيّر نصه فقط حسب الشريط الظاهر
+            var overlay = new Grid { IsHitTestVisible = false };
+            foreach (var h in heights) overlay.RowDefinitions.Add(new RowDefinition { Height = new GridLength(h) });
+            Grid.SetColumn(overlay, 1);
+            Panel.SetZIndex(overlay, 10);
             var bandLabel = new TextBlock
             {
                 TextWrapping = TextWrapping.NoWrap,
-                TextAlignment = TextAlignment.Left,
+                TextAlignment = TextAlignment.Center,
                 VerticalAlignment = System.Windows.VerticalAlignment.Center,
-                HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
-                Margin = new Thickness(4, 0, 0, 0),
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                Margin = new Thickness(0),
                 FontSize = labelSize,
                 FontWeight = FontWeights.Bold,
                 Foreground = Brushes.White,
                 IsHitTestVisible = false
             };
             Grid.SetRow(bandLabel, SheetHeader.BandRow);
-            Panel.SetZIndex(bandLabel, 10);   // فوق خانات الشريط المرسومة بعده
-            scrollGrid.Children.Add(bandLabel);
+            overlay.Children.Add(bandLabel);
+            outer.Children.Add(overlay);
             _sheetBandLabel = bandLabel;
             _sheetBandCells = cells.Where(c => c.Row == SheetHeader.BandRow && c.WhiteText && c.Text != "").ToList();
             _sheetBandWidths = widths;
@@ -1199,7 +1211,7 @@ namespace Kontrol.App
             var border = new Border
             {
                 // شريط النوع خانة واحدة عريضة فوق كل مواده: بلا نص داخلها، واسمه يُرسم
-                // مرة واحدة في طبقة ثابتة عند بداية الجزء المرئي (لا يتكرر ولا يخرج مع التمرير)
+                // مرة واحدة في طبقة ثابتة بوسط الترويسة (لا يتكرر ولا يتحرك مع التمرير)
                 Child = cell.WhiteText ? null : text,
                 Background = HeadBrush(cell.Background),
                 BorderBrush = Ui.Res("Line", "#9FB6C4"),
@@ -1213,8 +1225,8 @@ namespace Kontrol.App
         }
 
         /// <summary>
-        /// اسم شريط النوع يُحدَّث من الشريط الذي يظهر عند بداية الجزء المرئي: نص واحد دائماً،
-        /// في أي موضع تمرير أفقي، بلا نسخ مكررة ولا نص مقصوص عند الحواف.
+        /// اسم شريط النوع في الوسط ثابت لا يتحرك مع التمرير؛ يتحدَّث نصه فقط حسب الشريط الظاهر،
+        /// فلا نسخ مكررة ولا نص مقصوص عند الحواف.
         /// </summary>
         private void UpdateSheetBandLabel(double offset)
         {
@@ -1226,29 +1238,22 @@ namespace Kontrol.App
             var viewport = _sheetStripViewer != null && _sheetStripViewer.ViewportWidth > 0
                 ? _sheetStripViewer.ViewportWidth : Math.Max(200, SheetHeaderHost.ActualWidth - frozen);
             var x = Math.Max(0, Math.Abs(offset));
-            var left = x;
-            var right = x + viewport;
+            var center = x + viewport / 2;
 
-            // الشريط صاحب أكبر جزء ظاهر هو الذي يُكتب اسمه، مرة واحدة فقط
-            SheetHeaderCell best = null;
-            var bestLen = 0.0;
-            var bestFrom = 0.0;
+            // الشريط الذي يمرّ بمنتصف الجزء المرئي هو صاحب النص، وإلا أكبر شريط ظاهر
+            SheetHeaderCell atCenter = null, largest = null;
+            var largestLen = 0.0;
             foreach (var cell in _sheetBandCells)
             {
                 if (cell.Col < 2 || cell.ColEnd + 1 >= starts.Length) continue;
-                var from = Math.Max(starts[cell.Col], left);
-                var to = Math.Min(starts[cell.ColEnd + 1], right);
-                if (to - from > bestLen) { bestLen = to - from; best = cell; bestFrom = from; }
+                var from = Math.Max(starts[cell.Col], x);
+                var to = Math.Min(starts[cell.ColEnd + 1], x + viewport);
+                var len = to - from;
+                if (starts[cell.Col] <= center && center < starts[cell.ColEnd + 1]) atCenter = cell;
+                if (len > largestLen) { largestLen = len; largest = cell; }
             }
-            if (best == null) { _sheetBandLabel.Text = ""; return; }
-            _sheetBandLabel.Text = best.Text;
-
-            // النص يُثبَّت عند أول عمود ظاهر من الشريط (يمتد فوق أعمدة قليلة حتى لا يُقصّ)
-            var col = 2;
-            while (col + 1 < starts.Length && starts[col + 1] <= bestFrom + 0.5) col++;
-            col = Math.Min(Math.Max(col, best.Col), best.ColEnd);
-            Grid.SetColumn(_sheetBandLabel, col - 2);
-            Grid.SetColumnSpan(_sheetBandLabel, Math.Min(8, best.ColEnd - col + 1));
+            var band = atCenter ?? largest;
+            _sheetBandLabel.Text = band == null ? "" : band.Text;
         }
 
         /// <summary>بناء الترويسة الشريطية فوق الشيت: المجمدان (م والاسم) ثابتان يميناً، وباقي الأعمدة في شبكة تمرير
@@ -1427,16 +1432,16 @@ namespace Kontrol.App
                     ElementStyle = Ui.CellText(nameColumn || c.ColumnName == "notes" || c.ColumnName == "action"),
                     Width = fixedWidth > 0 ? new DataGridLength(fixedWidth)
                         : c.ColumnName == "seq" ? new DataGridLength(40)
-                        : nameColumn && !table.Columns.Contains("committee") ? new DataGridLength(320)
+                        : nameColumn && !table.Columns.Contains("committee") ? new DataGridLength(130)
                         : c.ColumnName == "action" || nameColumn ? new DataGridLength(1, DataGridLengthUnitType.Star) : DataGridLength.Auto,
-                    MinWidth = fixedWidth > 0 ? fixedWidth * 0.9 : c.ColumnName == "seq" ? 30 : nameColumn ? 200 : 76
+                    MinWidth = fixedWidth > 0 ? fixedWidth * 0.9 : c.ColumnName == "seq" ? 30 : nameColumn ? 130 : 76
                 };
                 if (nameColumn)
                 {
                     // اسم التلميذ مفرود على سطر واحد دائماً (لا يلتف لسطرين)
                     var flat = new Style(typeof(TextBlock));
                     flat.Setters.Add(new Setter(TextBlock.TextWrappingProperty, TextWrapping.NoWrap));
-                    flat.Setters.Add(new Setter(TextBlock.TextAlignmentProperty, TextAlignment.Right));
+                    flat.Setters.Add(new Setter(TextBlock.TextAlignmentProperty, TextAlignment.Center));
                     flat.Setters.Add(new Setter(TextBlock.VerticalAlignmentProperty, System.Windows.VerticalAlignment.Center));
                     flat.Setters.Add(new Setter(TextBlock.MarginProperty, new Thickness(4, 2, 4, 2)));
                     column.ElementStyle = flat;

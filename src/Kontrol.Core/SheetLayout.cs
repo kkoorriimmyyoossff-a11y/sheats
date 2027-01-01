@@ -280,7 +280,6 @@ namespace Kontrol.Core
             Add("seq", "م", 1, (r, i) => i.ToString());
             Add("name", "اسم التلميذ", 2, (r, i) => r.Student.Name);
             Add("seat", "رقم الجلوس", 3, (r, i) => r.Student.SeatNumber == 0 ? "" : r.Student.SeatNumber.ToString(), slant: true);
-            Add("class", "الفصل", 4, (r, i) => r.Student.Class, slant: true);
             Add("gender", "النوع", 5, (r, i) => r.Student.Gender, slant: true);
             Add("religion1", "الديانة", 6, (r, i) => r.Student.Religion, slant: true);
             Add("status", "حالة القيد", 7, (r, i) => r.Student.Status, slant: true);

@@ -205,7 +205,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                         // (الأرقام السرية، نتيجة التلميذ، الترتيب، نسبة الحضور…) كما في ملف الإكسل الأصلي
                         var keepEmpty = mid || period == Period.Annual;
                         column.Item().Element(c => SheetTable(c, cols, chunk, fit != null ? fit.Font : font, mid ? 2f : annualPad, offset, keepEmpty,
-                            fit != null ? fit.Widths : null, rowMinHeight));
+                            fit != null ? fit.Widths : null, rowMinHeight, !mid));
                     }
                 });
                 // رقم الصفحة كبير داخل دائرة في يمين ووسط ويسار أسفل كل صفحة ليكون واضحاً للمعلم
@@ -279,7 +279,7 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 .Text(text).FontSize(size).Bold().LineHeight(1f);
         }
 
-        private static void SheetTable(IContainer container, List<SheetCol> cols, IReadOnlyList<ResultRow> rows, float font, float padY = 8.5f, int firstSeq = 1, bool keepEmptyColumns = false, float[] widthsPt = null, float rowMinHeight = 0f)
+        private static void SheetTable(IContainer container, List<SheetCol> cols, IReadOnlyList<ResultRow> rows, float font, float padY = 8.5f, int firstSeq = 1, bool keepEmptyColumns = false, float[] widthsPt = null, float rowMinHeight = 0f, bool wideName = false)
         {
             // شيت نصف العام: كل الأعمدة تُطبع دائماً حتى لو كانت بياناتها فاضية — كما في ملف الإكسل الأصلي
             // (لا يُحذف عمود أبداً: السن، الرقم السرى، نتيجة التلميذ، الترتيب، نسبة الحضور... تظهر فاضية).
@@ -318,7 +318,13 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                     {
                         var c = shown[ci];
                         if (widthsPt != null && ci < widthsPt.Length) d.ConstantColumn(widthsPt[ci]);
-                        else d.RelativeColumn(c.Width < 6f ? c.Width * 2.3f : c.Width * 1.05f);
+                        else
+                        {
+                            var weight = c.Width < 6f ? c.Width * 2.3f : c.Width * 1.05f;
+                            // شيت آخر العام فقط: خانة الاسم أوسع قليلاً فلا ينزل الاسم الطويل لسطر ثانٍ
+                            if (wideName && c.Title == "اسم التلميذ") weight *= 1.2f;
+                            d.RelativeColumn(weight);
+                        }
                     }
                 });
                 // ترويسة الشيت: تُبنى في الكور (SheetHeader) من نفس تعريف الأعمدة الذي تقرأه الشاشة،
@@ -587,7 +593,6 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             Add("م", 1, (r, i) => i.ToString());
             Add("اسم التلميذ", 3, (r, i) => r.Student.Name);
             Add("رقم الجلوس", 4, (r, i) => r.Student.SeatNumber == 0 ? "" : r.Student.SeatNumber.ToString(), slant: true);
-            Add("الفصل", 5, (r, i) => r.Student.Class, slant: true);
             Add("النوع", 6, (r, i) => r.Student.Gender, slant: true);
             Add("الديانة", 7, (r, i) => r.Student.Religion, slant: true);
             Add("حالة القيد", 8, (r, i) => r.Student.Status, slant: true);
@@ -601,9 +606,11 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             Add("الترتيب", 16, (r, i) => r.Result.Rank == 0 ? "" : r.Result.Rank.ToString(), slant: true);
             // توسيع أعمدة البيانات النصية الضيقة حتى لا تلف قيمها (مسلم/منقول/تاريخ الميلاد) لسطرين بالخط المكبّر
             // (عرض مباشر فوق عتبة معامل الأعمدة الضيقة حتى يتحقق الاتساع فعلياً)
-            cols[5].Width = 17f;
-            cols[6].Width = 17f;
-            cols[7].Width = 17f;
+            // مساحة عمود «الفصل» الملغي تُوزَّع على «م» والديانة وحالة القيد وتاريخ الميلاد
+            cols[0].Width = 4.7f;
+            cols[4].Width = 18.1f;
+            cols[5].Width = 18.1f;
+            cols[6].Width = 18.1f;
 
             void ExamSubject(Func<ResultRow, SubjectResult> pick, string name, int[] idx, string metaKey, string band)
             {
