@@ -18,6 +18,8 @@ namespace Kontrol.Core
         public string FinalDecision = "";
         /// <summary>مفاتيح المواد التي رُصدت لها درجة في تاب «الدور الثاني» بشاشة الرصد (الترم ٣).</summary>
         public HashSet<string> SecondRoundKeys = new HashSet<string>();
+        /// <summary>درجات الرصد الخام (مكونات أعمال السنة والامتحان) لشهادات الفصل الدراسي الوزارية.</summary>
+        public ScoreSet Parts;
     }
 
     /// <summary>عدّات مستويات مادة واحدة في إحصاء مستويات المواد.</summary>
@@ -57,7 +59,7 @@ namespace Kontrol.Core
                 var result = period == Period.MidYear
                     ? GradeEngine.MidYear(grade, set, school, s.Religion, attendance, configs)
                     : GradeEngine.Annual(grade, set, school, s.Religion, attendance, configs);
-                var row = new ResultRow { Student = s, Result = result };
+                var row = new ResultRow { Student = s, Result = result, Parts = set };
                 if (period != Period.MidYear)
                 {
                     row.SecondRound = GradeEngine.SecondRound(result, set, grade, s.Status);

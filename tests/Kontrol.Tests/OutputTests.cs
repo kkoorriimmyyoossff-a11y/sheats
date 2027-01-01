@@ -167,7 +167,12 @@ namespace Kontrol.Tests
                     ("second-labels", Pdf.SecondRoundLabels(school, 4, rows, 1, 12)),
                     ("statistics", Pdf.Statistics(school, 4, Period.Annual, rows)),
                     ("subject-levels", Pdf.SubjectLevels(school, 4, Period.Annual, rows)),
-                    ("certificate-mid", Pdf.Certificates(school, 4, Period.MidYear, rowsMid.Take(2).ToList()))
+                    ("certificate-mid", Pdf.Certificates(school, 4, Period.MidYear, rowsMid.Take(2).ToList())),
+                    // المرحلة الأولى: شهادات الصفوف ١–٣ (استمارة التقييم + شهادة الفصل الوزارية) للفصلين
+                    ("assessment-mid", Pdf.AssessmentCertificates(school, 3, Period.MidYear, Results.Build(db, 3, Period.MidYear).Take(2).ToList())),
+                    ("assessment-year", Pdf.AssessmentCertificates(school, 3, Period.Annual, Results.Build(db, 3, Period.Annual).Take(2).ToList())),
+                    ("ministerial-mid", Pdf.MinisterialCertificates(school, 3, Period.MidYear, Results.Build(db, 3, Period.MidYear).Take(2).ToList())),
+                    ("ministerial-year", Pdf.MinisterialCertificates(school, 3, Period.Annual, Results.Build(db, 3, Period.Annual).Take(2).ToList()))
                 };
                 foreach (var (name, document) in documents)
                 {
@@ -276,6 +281,56 @@ namespace Kontrol.Tests
                 Assert.Equal(1, Pages(30));
                 Assert.Equal(2, Pages(31));
             }
+        }
+
+        /// <summary>أزرار شهادات المرحلة الأولى تظهر للصفوف ١–٣ فقط، وكل نوع في فصله المختار، والسجلات الـ27 بلا مساس.</summary>
+        [Fact]
+        public void CertificateButtonsFollowGradeAndPeriod()
+        {
+            ExceptionDispatchInfo failure = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    Kontrol.App.App.ResourcesOnly = true;
+                    var app = new Kontrol.App.App();
+                    app.InitializeComponent();
+                    using (var db = Demo())
+                    {
+                        var license = new LicenseManager(new RegistryLicenseStore(), "", LicenseCodec.MachineCode("demo", "demo"));
+                        var main = new Kontrol.App.MainWindow(db, license);
+                        Visibility V(string name) => ((System.Windows.Controls.UIElement)main.FindName(name)).Visibility;
+                        var grades = (System.Windows.Controls.ListBox)main.FindName("GradeBar");
+                        var periods = (System.Windows.Controls.ListBox)main.FindName("ResultPeriod");
+                        var tabs = (System.Windows.Controls.TabControl)main.FindName("Tabs");
+                        tabs.SelectedIndex = 4;   // شاشة الطباعة
+                        grades.SelectedIndex = 2; // الصف الثالث
+                        periods.SelectedIndex = 0; // الفصل الأول
+                        Assert.Equal(Visibility.Visible, V("CertificateKindsCard"));
+                        Assert.Equal(Visibility.Visible, V("RepAssessmentMid"));
+                        Assert.Equal(Visibility.Visible, V("RepMinisterialMid"));
+                        Assert.Equal(Visibility.Collapsed, V("RepAssessmentAnnual"));
+                        Assert.Equal(Visibility.Collapsed, V("RepMinisterialAnnual"));
+                        periods.SelectedIndex = 1; // الفصل الثاني
+                        Assert.Equal(Visibility.Collapsed, V("RepAssessmentMid"));
+                        Assert.Equal(Visibility.Collapsed, V("RepMinisterialMid"));
+                        Assert.Equal(Visibility.Visible, V("RepAssessmentAnnual"));
+                        Assert.Equal(Visibility.Visible, V("RepMinisterialAnnual"));
+                        periods.SelectedIndex = 2; // الدور الثاني: شهاداته في مرحلة لاحقة
+                        Assert.Equal(Visibility.Collapsed, V("CertificateKindsCard"));
+                        grades.SelectedIndex = 3; // الصف الرابع
+                        periods.SelectedIndex = 0;
+                        Assert.Equal(Visibility.Collapsed, V("CertificateKindsCard"));
+                        // السجلات الـ27 كما هي لم تُمسّ
+                        Assert.Equal(27, ((System.Windows.Controls.Panel)main.FindName("RegistersPanel")).Children.Count);
+                    }
+                }
+                catch (Exception ex) { failure = ExceptionDispatchInfo.Capture(ex); }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            thread.Join();
+            failure?.Throw();
         }
 
         // صور الشاشات (ui-*.png) تُحدَّث أيضاً مع كل بناء يحمل [previews]

@@ -899,6 +899,293 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                 }
             }, 16f);
 
+
+        // ================= شهادات الصفوف ١–٣ (المرحلة الأولى) =================
+        // استمارة التقييم (نصف العام / آخر العام) وشهادة الفصل الدراسي الوزارية (القرار الوزاري ١٥١ لسنة ٢٠٢٦).
+        // مصدر البيانات واحد: Results.Build ⇒ ResultRow (الطالب + النتيجة + درجات الرصد الخام Parts)،
+        // وشهادتان في كل ورقة A4 (كل شهادة نصف ورقة) للتلاميذ المحددين في جدول النتائج.
+
+        private const string CertCyan = "#0FB9D4";
+        private const string CertOrange = "#E85D0C";
+        private const string CertOrangeDark = "#C24A08";
+        private const string CertYellow = "#FFC000";
+        private const string CertMagenta = "#E500B7";
+        private const string CertPurple = "#E6D5F2";
+        private const string CertGrey = "#D9D9D9";
+
+        /// <summary>شهادتان في كل ورقة A4: كل شهادة نصف ورقة، بلا قصّ ولا انقسام بين صفحتين.</summary>
+        private static void CertificatePairs(ColumnDescriptor column, IReadOnlyList<ResultRow> rows,
+            Action<IContainer, ResultRow> draw)
+        {
+            const float half = 340f;
+            for (var i = 0; i < rows.Count; i++)
+            {
+                if (i > 0 && i % 2 == 0) column.Item().PageBreak();
+                column.Item().ShowEntire().MinHeight(half).PaddingBottom(3).Element(c => draw(c, rows[i]));
+            }
+        }
+
+        private static IContainer CertBox(IContainer c, string background, float pad = 1.4f) =>
+            c.Border(0.6f).BorderColor("#7F8C8D").Background(background).Padding(pad).AlignCenter().AlignMiddle();
+
+        private static string CertMark(Mark m) => m.IsAbsent ? "غ" : m.IsNumber ? m.ToString() : "0";
+
+        /// <summary>نص النتيجة كما في استمارة التقييم: برنامج علاجي/دور ثان بقائمة المواد.</summary>
+        private static string CertificateOutcome(StudentResult r)
+        {
+            var names = r.Subjects.Where(s => s.Failed || !s.Complete).Select(s => s.Subject.Name).ToList();
+            var text = r.Outcome == Outcome.Remedial ? "برنامج علاجي في "
+                : r.Outcome == Outcome.SecondRound ? "دور ثان في " : r.OutcomeText;
+            if (names.Count > 0 && (r.Outcome == Outcome.Remedial || r.Outcome == Outcome.SecondRound))
+                text += string.Join(". ", names) + ".";
+            if (r.AttendanceFailed) text += " (عدم تحقيق نسبة الحضور)";
+            return text;
+        }
+
+        /// <summary>
+        /// استمارة تقييم الصفوف ١–٣ كما في ملف الإكسل: المواد أعمدة (المادة/النهاية العظمى/درجة التلميذ/
+        /// التقدير/الإجراء)، وفوقها الترتيب ونسبة الحضور، وتحتها المجموع بالحروف والنسبة المئوية والنتيجة وشرط النجاح.
+        /// </summary>
+        public static IDocument AssessmentCertificates(SchoolInfo school, int grade, Period period,
+            IReadOnlyList<ResultRow> rows, IReadOnlyList<SubjectConfig> configs = null) =>
+            Document(school, "استمارة تقييم " + (period == Period.MidYear ? "نصف العام" : "آخر العام") + " - " + Grades.Name(grade),
+                PageSizes.A4, column => CertificatePairs(column, rows,
+                    (c, row) => AssessmentCertificate(c, school, grade, period, row, configs)), 16f);
+
+        private static void AssessmentCertificate(IContainer container, SchoolInfo school, int grade,
+            Period period, ResultRow row, IReadOnlyList<SubjectConfig> configs)
+        {
+            var r = row.Result;
+            var display = Grades.DisplaySubjects(grade, school, configs);
+            var core = display.Where(d => d.Counted).ToList();
+            var other = display.Where(d => !d.Counted).ToList();
+            var coreMax = core.Sum(d => d.MaxTotal);
+            var mid = period == Period.MidYear;
+
+            container.Border(1f).BorderColor(Primary).Padding(6).Column(c =>
+            {
+                c.Item().AlignCenter().Text("استمارة تقييم " + Grades.Name(grade)).FontSize(13).Bold();
+                c.Item().AlignCenter().Text(mid ? "نصف العام" : "آخر العام").FontSize(11).Bold();
+                c.Item().AlignCenter().Text("العام الدراسي " + school.Year + "م").FontSize(10);
+                c.Item().PaddingTop(2).Row(x =>
+                {
+                    x.RelativeItem().Column(y =>
+                    {
+                        y.Item().AlignRight().Text("إدارة " + school.Administration).FontSize(8.5f);
+                        y.Item().AlignRight().Text("مدرسة " + school.School).FontSize(8.5f);
+                    });
+                    x.ConstantItem(96).Background(CertPurple).Border(0.6f).Padding(2).Column(y =>
+                    {
+                        y.Item().AlignCenter().Text("الترتيب: " + (r.Rank > 0 ? r.Rank.ToString() : "—")).FontSize(8f).Bold();
+                        y.Item().AlignCenter().Text("نسبة الحضور: " +
+                            (r.AttendancePercent.HasValue ? Percent(r.AttendancePercent.Value) : "—")).FontSize(8f).Bold();
+                    });
+                });
+                c.Item().PaddingTop(4).Row(x =>
+                {
+                    x.RelativeItem().AlignRight().Text("اسم التلميذ: " + row.Student.Name).FontSize(10).Bold();
+                    x.ConstantItem(95).AlignLeft().Text("رقم الجلوس: " + row.Student.SeatNumber).FontSize(9);
+                });
+                c.Item().PaddingTop(3).Element(e => AssessmentCertificateTable(e, r, core, other, coreMax));
+                c.Item().PaddingTop(4).Row(x =>
+                {
+                    x.ConstantItem(70).Element(z => CertBox(z, CertGrey)).Text("المجموع بالحروف").FontSize(7.5f).Bold();
+                    x.RelativeItem().Element(z => CertBox(z, "#FFFFFF"))
+                        .Text(r.Total.IsNumber ? ArabicWords.TotalWords(r.Total.Value) : "صفر لا غير").FontSize(8.5f).Bold();
+                    x.ConstantItem(70).Element(z => CertBox(z, CertGrey)).Text("النسبة المئوية").FontSize(7.5f).Bold();
+                    x.ConstantItem(50).Element(z => CertBox(z, "#FFFFFF"))
+                        .Text(r.Total.IsNumber && r.TotalMax > 0 ? Percent(r.Total.Value * 100m / r.TotalMax) : "0.0٪").FontSize(8.5f);
+                });
+                c.Item().PaddingTop(3).Row(x =>
+                {
+                    x.ConstantItem(60).Element(z => CertBox(z, CertGrey)).Text("النتيجة").FontSize(8f).Bold();
+                    x.RelativeItem().Element(z => CertBox(z, "#FFFFFF")).Text(CertificateOutcome(r)).FontSize(7.5f).Bold();
+                });
+                if (!mid)
+                    c.Item().PaddingTop(3).AlignCenter().Text(
+                        "شرط نجاح الطالب آخر العام: ٥٠٪ على الأقل من مجموع الترمين، و٣٠٪ على الأقل من درجة الامتحان التحريري آخر العام، ونسبة حضور ٧٠٪ على الأقل.")
+                        .FontSize(7f);
+                NamedSignatures(c, school, true);
+            });
+        }
+
+        private static void AssessmentCertificateTable(IContainer container, StudentResult r,
+            IReadOnlyList<Subject> core, IReadOnlyList<Subject> other, decimal coreMax)
+        {
+            var titles = new List<string> { "المادة" };
+            var widths = new List<float> { 2.2f };
+            foreach (var s in core) { titles.Add(s.Name); widths.Add(1.25f); }
+            titles.Add("مجموع المواد الأساسية"); widths.Add(1.7f);
+            foreach (var s in other) { titles.Add(s.Name); widths.Add(1.25f); }
+
+            container.Table(table =>
+            {
+                table.ColumnsDefinition(d => { foreach (var w in widths) d.RelativeColumn(w); });
+                table.Header(h =>
+                {
+                    foreach (var t in titles)
+                        h.Cell().Element(c => CertBox(c, CertGrey)).Text(t).FontSize(7f).Bold();
+                });
+                void AddRow(string label, Func<Subject, string> value, string total)
+                {
+                    table.Cell().Element(c => CertBox(c, "#FFFFFF")).Text(label).FontSize(7f).Bold();
+                    foreach (var s in core) table.Cell().Element(c => CertBox(c, "#FFFFFF")).Text(value(s)).FontSize(8f);
+                    table.Cell().Element(c => CertBox(c, "#FFFFFF")).Text(total).FontSize(8f).Bold();
+                    foreach (var s in other) table.Cell().Element(c => CertBox(c, "#FFFFFF")).Text(value(s)).FontSize(8f);
+                }
+                string Score(Subject s)
+                {
+                    var sr = Grades.FindResult(r, s);
+                    return sr == null || !sr.Complete ? "0" : sr.Score.IsAbsent ? "غ" : sr.Score.ToString();
+                }
+                string Level(Subject s)
+                {
+                    var sr = Grades.FindResult(r, s);
+                    return sr == null || !sr.Complete
+                        ? (s.Counted || s.Kind == SubjectKind.Language ? "دون المستوى" : "لم يجتز") : sr.Level;
+                }
+                string Procedure(Subject s)
+                {
+                    var sr = Grades.FindResult(r, s);
+                    return sr == null || !sr.Complete ? (s.Counted ? "أنشطة علاجية" : "لم يجتز") : sr.Procedure;
+                }
+                AddRow("النهاية العظمى", s => FmtMax(s.MaxTotal), FmtMax(coreMax));
+                AddRow("درجة التلميذ", Score, r.Total.IsNumber ? r.Total.ToString() : "0");
+                AddRow("التقدير", Level, r.TotalLevel == "" ? "دون المستوى" : r.TotalLevel);
+                AddRow("الإجراء", Procedure, r.GeneralProcedure == "" ? "أنشطة علاجية" : r.GeneralProcedure);
+            });
+        }
+
+        /// <summary>
+        /// شهادة الفصل الدراسي (الأول/الثاني) للصفوف ١–٣ وفق القرار الوزاري ١٥١ لسنة ٢٠٢٦:
+        /// جدول المكونات السبعة (واجب منزلي … امتحان الفصل … مجموع الدرجات للفصل) أمام كل مادة،
+        /// مع ملاحظة المواد غير المضافة، والنتيجة، وختم المدرسة وشريط التوقيعات.
+        /// </summary>
+        public static IDocument MinisterialCertificates(SchoolInfo school, int grade, Period period,
+            IReadOnlyList<ResultRow> rows, IReadOnlyList<SubjectConfig> configs = null) =>
+            Document(school, "شهادة الفصل الدراسي " + (period == Period.MidYear ? "الأول" : "الثاني") + " - " + Grades.Name(grade),
+                PageSizes.A4, column => CertificatePairs(column, rows,
+                    (c, row) => MinisterialCertificate(c, school, grade, period, row, configs)), 16f);
+
+        private static void MinisterialCertificate(IContainer container, SchoolInfo school, int grade,
+            Period period, ResultRow row, IReadOnlyList<SubjectConfig> configs)
+        {
+            var r = row.Result;
+            var mid = period == Period.MidYear;
+            container.Border(1f).BorderColor(Primary).Padding(6).Column(c =>
+            {
+                c.Item().Row(x =>
+                {
+                    x.RelativeItem().Column(y =>
+                    {
+                        y.Item().AlignRight().Text("مديرية التربية والتعليم بمحافظة " + school.Governorate).FontSize(8.5f).Bold();
+                        y.Item().AlignRight().Text("إدارة " + school.Administration).FontSize(8.5f);
+                        y.Item().AlignRight().Text("مدرسة " + school.School).FontSize(8.5f);
+                    });
+                    x.ConstantItem(58); // موضع شعار الوزارة (يُضاف عند توفير صورته)
+                });
+                c.Item().PaddingTop(3).Border(1f).Padding(3).AlignCenter().Text(
+                    "شهادة الفصل الدراسي " + (mid ? "الأول" : "الثاني") + " للعام الدراسي " + school.Year +
+                    " وفقاً للقرار الوزاري 151 لسنة 2026").FontSize(9f).Bold();
+                c.Item().PaddingTop(3).AlignCenter().Border(1f).Padding(2).Text(Grades.Name(grade)).FontSize(10f).Bold();
+                c.Item().PaddingTop(3).AlignRight().Text("اسم التلميذ / " + row.Student.Name).FontSize(10f).Bold();
+                c.Item().PaddingTop(3).Element(e => MinisterialCertificateTable(e, school, grade, period, row, configs));
+                c.Item().PaddingTop(3).Row(x =>
+                {
+                    x.RelativeItem().Element(z => CertBox(z, CertCyan)).Text("النسبة المئوية للنجاح").FontSize(8f).Bold().FontColor(Colors.White);
+                    x.ConstantItem(80).Element(z => CertBox(z, "#FFFFFF"))
+                        .Text("٪ " + (r.Total.IsNumber && r.TotalMax > 0 ? FmtMax(r.Total.Value * 100m / r.TotalMax) : "0")).FontSize(9f).Bold();
+                });
+                c.Item().PaddingTop(3).Row(x =>
+                {
+                    x.ConstantItem(55).Element(z => CertBox(z, CertMagenta)).Text("النتيجة").FontSize(8f).Bold().FontColor(Colors.White);
+                    x.RelativeItem().Element(z => CertBox(z, "#FFFFFF")).Text(CertificateOutcome(r)).FontSize(7.5f).Bold();
+                    x.ConstantItem(50).Height(34).Background(CertCyan).Border(0.6f).AlignCenter().AlignMiddle()
+                        .Text("ختم\nالمدرسة").FontSize(7f);
+                });
+                c.Item().PaddingTop(4).Element(e => MinisterialSignatures(e, school));
+            });
+        }
+
+        private static void MinisterialCertificateTable(IContainer container, SchoolInfo school, int grade,
+            Period period, ResultRow row, IReadOnlyList<SubjectConfig> configs)
+        {
+            var mid = period == Period.MidYear;
+            var term = mid ? 1 : 2;
+            var columns = new List<(string Title, float Width)>
+            {
+                ("البيان", 2.2f),
+                ("مجموع الدرجات للفصل", 1.5f),
+                ("امتحان الفصل الدراسي " + (mid ? "الأول" : "الثاني"), 1.6f),
+                ("المواظبة والسلوك", 1.2f),
+                ("التقييم الشهري", 1.2f),
+                ("التقييم الأسبوعي", 1.2f),
+                ("كراسة الحصة", 1.1f),
+                ("واجب منزلي", 1.1f),
+                ("الإجراء", 1.4f)
+            };
+            var maxima = new[] { "", "100", "60", "5", "15", "10", "5", "5", "" };
+            var display = Grades.DisplaySubjects(grade, school, configs);
+            var core = display.Where(d => d.Counted).ToList();
+            var other = display.Where(d => !d.Counted).ToList();
+            // ترتيب الإكسل من اليمين لليسار: مواظبة ← شهري ← أسبوعي ← كراسة الحصة ← واجب منزلي
+            var parts = Components.Coursework.Reverse().ToArray();
+
+            container.Table(table =>
+            {
+                table.ColumnsDefinition(d => { foreach (var c in columns) d.RelativeColumn(c.Width); });
+                table.Header(h =>
+                {
+                    for (var i = 0; i < columns.Count; i++)
+                    {
+                        var band = i == 0 || i == columns.Count - 1;
+                        h.Cell().Element(c => CertBox(c, band ? CertCyan : CertOrange, 1f))
+                            .Text(columns[i].Title).FontSize(6.6f).Bold().FontColor(Colors.White);
+                    }
+                    for (var i = 0; i < maxima.Length; i++)
+                    {
+                        var band = i == 0 || i == maxima.Length - 1;
+                        h.Cell().Element(c => CertBox(c, band ? "#FFFFFF" : CertOrangeDark, 1f))
+                            .Text(maxima[i]).FontSize(7.5f).Bold().FontColor(band ? "#000000" : "#FFFFFF");
+                    }
+                });
+                void SubjectRow(Subject s)
+                {
+                    var sr = Grades.FindResult(row.Result, s);
+                    var score = sr == null ? null : term == 1 ? sr.First : sr.Second;
+                    var set = row.Parts;
+                    table.Cell().Element(c => CertBox(c, CertYellow, 1f)).Text(s.Name).FontSize(7f).Bold();
+                    table.Cell().Element(c => CertBox(c, "#FFFFFF", 1f))
+                        .Text(score == null ? "0" : CertMark(score.Total)).FontSize(8f);
+                    table.Cell().Element(c => CertBox(c, "#FFFFFF", 1f))
+                        .Text(s.HasExam && set != null ? CertMark(set[s.Key, term, Components.Exam]) : "0").FontSize(8f);
+                    foreach (var part in parts)
+                        table.Cell().Element(c => CertBox(c, "#FFFFFF", 1f))
+                            .Text(s.HasExam && set != null ? CertMark(set[s.Key, term, part.Key]) : "0").FontSize(8f);
+                    table.Cell().Element(c => CertBox(c, "#FFFFFF", 1f))
+                        .Text(sr != null && sr.Complete ? sr.Procedure : (s.Counted ? "أنشطة علاجية" : "لم يجتز")).FontSize(6.8f);
+                }
+                foreach (var s in core) SubjectRow(s);
+                table.Cell().ColumnSpan((uint)columns.Count).Element(c => c.Border(0.6f).Padding(2).AlignCenter())
+                    .Text("مواد غير مضافة (يتطلب النجاح فيها ٧٠٪ على الأقل من الدرجة الكلية)").FontSize(7f).Bold();
+                foreach (var s in other) SubjectRow(s);
+            });
+        }
+
+        private static void MinisterialSignatures(IContainer container, SchoolInfo school)
+        {
+            var titles = new[] { "ش.ب", "م الحاسب", "رئيس الكنترول", "وكيل المدرسة", "مدير المدرسة" };
+            var names = new[] { "", school.ComputerTeacher, school.ControlHead, "", school.Manager };
+            container.Table(t =>
+            {
+                t.ColumnsDefinition(d => { for (var i = 0; i < titles.Length; i++) d.RelativeColumn(1); });
+                foreach (var title in titles)
+                    t.Cell().Element(c => CertBox(c, CertCyan, 1f)).Text(title).FontSize(7f).Bold().FontColor(Colors.White);
+                foreach (var name in names)
+                    t.Cell().Element(c => CertBox(c, "#FFFFFF", 1f)).Text(name).FontSize(7f);
+            });
+        }
+
         /// <summary>بيان نجاح (أو رسوب في الدور الثاني) لكل تلميذ، كما في صفحات "بيان نجاح 1/2/3". الشهادات نفسها (Certificates) نصف ورقة A4 ‏portrait لكل تلميذ، شهادتان في الصفحة.</summary>
         public static IDocument SuccessStatement(SchoolInfo school, int grade, Period period, IReadOnlyList<ResultRow> rows) =>
             Document(school, "بيان نجاح", PageSizes.A4, column =>

@@ -334,6 +334,28 @@ namespace Kontrol.App
                 if (incomplete > 0 && !Ui.Confirm($"يوجد {incomplete} من المحددين رصدهم غير مكتمل. طباعة على أي حال؟")) return;
                 ExportPdf($"شهادات {Grades.Name(Grade)}", Pdf.Certificates(_db.School, Grade, CurrentPeriod, selected));
             }
+            List<ResultRow> SelectedCertificateStudents()
+            {
+                var selected = SelectedResultRows();
+                if (selected.Count == 0) { Ui.Error("حدد تلميذاً واحداً أو أكثر من جدول النتائج أولاً — لا استخراج جماعياً للشهادات"); return null; }
+                var incomplete = selected.Count(r => r.Result.Outcome == Outcome.Incomplete);
+                if (incomplete > 0 && !Ui.Confirm($"يوجد {incomplete} من المحددين رصدهم غير مكتمل. طباعة على أي حال؟")) return null;
+                return selected;
+            }
+            void PrintAssessmentCertificates(Period period)
+            {
+                var selected = SelectedCertificateStudents();
+                if (selected == null) return;
+                ExportPdf($"استمارة تقييم {(period == Period.MidYear ? "نصف العام" : "آخر العام")} - {Grades.Name(Grade)}",
+                    Pdf.AssessmentCertificates(_db.School, Grade, period, selected, _db.SubjectConfigs(Grade)));
+            }
+            void PrintMinisterialCertificates(Period period)
+            {
+                var selected = SelectedCertificateStudents();
+                if (selected == null) return;
+                ExportPdf($"شهادة الفصل الدراسي {(period == Period.MidYear ? "الأول" : "الثاني")} - {Grades.Name(Grade)}",
+                    Pdf.MinisterialCertificates(_db.School, Grade, period, selected, _db.SubjectConfigs(Grade)));
+            }
             void PrintStatistics() => ExportResultsPdf("إحصاء", Pdf.Statistics);
             void PrintSubjectLevels() => ExportResultsPdf("إحصاء مستويات المواد", (sc, g, p, r) => Pdf.SubjectLevels(sc, g, p, r, _db.SubjectConfigs(g)));
             void PrintTop() => ExportResultsPdf("أوائل", Pdf.TopTen);
@@ -366,6 +388,10 @@ namespace Kontrol.App
             OutcomeFilter.SelectedIndex = 0;
             OutcomeFilter.SelectionChanged += (snd, e) => RenderSheet();
             Click(RepCertificates, PrintCertificates);
+            Click(RepAssessmentMid, () => PrintAssessmentCertificates(Period.MidYear));
+            Click(RepMinisterialMid, () => PrintMinisterialCertificates(Period.MidYear));
+            Click(RepAssessmentAnnual, () => PrintAssessmentCertificates(Period.Annual));
+            Click(RepMinisterialAnnual, () => PrintMinisterialCertificates(Period.Annual));
             Click(RepStatistics, PrintStatistics);
             Click(RepSubjectLevels, PrintSubjectLevels);
             Click(RepTop, PrintTop);
@@ -892,9 +918,25 @@ namespace Kontrol.App
 
         private List<ResultRow> CurrentResults() => Results.Build(_db, Grade, CurrentPeriod);
 
+
+        /// <summary>أزرار شهادات المرحلة الأولى: تظهر للصفوف ١–٣ فقط، وكل نوع يظهر في فصلَه المختار.</summary>
+        private void SyncCertificateButtons()
+        {
+            Visibility V(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
+            var lower = Grade <= 3;
+            var mid = CurrentPeriod == Period.MidYear;
+            var annual = CurrentPeriod == Period.Annual;
+            CertificateKindsCard.Visibility = V(lower && (mid || annual));
+            RepAssessmentMid.Visibility = V(lower && mid);
+            RepMinisterialMid.Visibility = V(lower && mid);
+            RepAssessmentAnnual.Visibility = V(lower && annual);
+            RepMinisterialAnnual.Visibility = V(lower && annual);
+        }
+
         private void LoadResults()
         {
             RepPrep.Visibility = Grade == 6 ? Visibility.Visible : Visibility.Collapsed;
+            SyncCertificateButtons();
             var rows = CurrentResults();
             _lastResults = rows;
             SyncTermButtons();
