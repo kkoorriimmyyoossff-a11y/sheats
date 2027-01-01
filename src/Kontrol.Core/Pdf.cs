@@ -135,7 +135,8 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             Setup();
             var mid = period == Period.MidYear;
             var cols = mid ? MidSheetColumns(school, grade, configs) : YearSheetColumns(school, grade, configs);
-            var font = mid ? 12.2f : 11.4f;
+            // نصوص شيت آخر العام (الذي يضم الفصلين) بنفس حجم نصوص شيت الفصل الأول لكل الصفوف
+            var font = SheetLayout.MidMaxFont;
             // شيت نصف العام على ورقة ١٢٠ × ٦٠ سم: كل خانة على قد نصها بالظبط (لا فراغ قبل النص ولا بعده)،
             // وحجم الخط يتحدد تلقائياً حتى يمتلئ عرض الورقة — و٣٠ اسماً في الصفحة الواحدة.
             // ٣٠ تلميذاً في الصفحة للشيتين (كما في الشيت الورقي) فلا تُكسر النصوص ولا تُضاف صفحات

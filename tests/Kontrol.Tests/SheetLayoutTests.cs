@@ -271,8 +271,8 @@ namespace Kontrol.Tests
             var cols = Pdf.AnnualColumns(School(), 1, null);
             var cells = SheetHeader.Build(cols);
             // اسم المادة يُدمج فوق كل فصوله وخاناته مرة واحدة فقط (لا يتكرر ولا يُقص في الخانات الضيقة)
-            Assert.Single(cells.Where(c => c.FillRow == SheetHeader.SubjectRow && c.Text == "اللغة العربية"));
-            Assert.Single(cells.Where(c => c.FillRow == SheetHeader.SubjectRow && c.Text == "الرياضيات"));
+            Assert.Single(cells, c => c.FillRow == SheetHeader.SubjectRow && c.Text == "اللغة العربية");
+            Assert.Single(cells, c => c.FillRow == SheetHeader.SubjectRow && c.Text == "الرياضيات");
             Assert.DoesNotContain(cells, c => c.Text == "لغة العرب" || c.Text == "اللغة العربي");
             // خانات الفصل الثاني = خانات الفصل الأول: النهاية الصغرى «١٨» أُلغيت من تحت امتحان الفصل الثاني
             Assert.DoesNotContain(cols, c => c.Min == "18");

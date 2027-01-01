@@ -172,13 +172,12 @@
                                     </ControlTemplate>
                                 </ToggleButton.Template>
                             </ToggleButton>
-                            <ContentPresenter x:Name="ContentSite" IsHitTestVisible="False" Margin="10,6,40,6" VerticalAlignment="Center"
+                            <ContentPresenter x:Name="ContentSite" IsHitTestVisible="False" Margin="10,6,10,6" VerticalAlignment="Center"
                                               HorizontalAlignment="Stretch"
                                               Content="{TemplateBinding SelectionBoxItem}"
                                               ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                               ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"/>
-                            <Path Data="M0,0 L6,7 L12,0" Stroke="{DynamicResource Muted}" StrokeThickness="1.8" Width="11" Height="7"
-                                  HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0,0,0" Stretch="Uniform"/>
+                            <!-- لا سهم للقائمة: الضغط على النص أو الخانة نفسها يفتح باقي القائمة -->
                             <Popup x:Name="PART_Popup" AllowsTransparency="True" Placement="Bottom" Focusable="False"
                                    IsOpen="{TemplateBinding IsDropDownOpen}">
                                 <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1"

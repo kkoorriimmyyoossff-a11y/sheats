@@ -130,8 +130,8 @@ namespace Kontrol.Tests
                 Assert.Equal(cols.Count, cols.Select(c => c.Key).Distinct().Count());
                 // «التقدير» و«الإجراء» لكل مادة أُلغيا: الباقي تقدير وإجراء عامان فقط
                 Assert.DoesNotContain(cols, c => c.Title == "التقدير" || c.Title == "الإجراء");
-                Assert.Single(cols.Where(c => c.Title == "التقدير العام"));
-                Assert.Single(cols.Where(c => c.Title == "الإجراء العام"));
+                Assert.Single(cols, c => c.Title == "التقدير العام");
+                Assert.Single(cols, c => c.Title == "الإجراء العام");
             }
         }
 
@@ -322,10 +322,14 @@ namespace Kontrol.Tests
                         periods.SelectedIndex = 0;
                         tabs.SelectedIndex = 3;
                         Capture(main, content, "results-mid");
-                        // عمود الاسم = ١٣٠ بكسل في كل الشيتات، واسم التلميذ متوسط داخل الخانة
-                        Assert.Equal(130d, resultsGrid.Columns[1].Width.Value);
-                        // اسم شريط النوع لازم يكون مرسوماً وظاهراً (خانة واحدة عريضة، لا تكرار لكل مادة)
-                        AssertStripLabel(main, content, "مواد مضافة للمجموع");
+                        // عمود الاسم على قد أطول اسم فعلي (رباعي) فلا يُقص أي اسم، ومحاذاته في الوسط
+                        var midCols = SheetLayout.Mid(db.School, 4, db.SubjectConfigs(4));
+                        var midRows = Results.Build(db, 4, Period.MidYear);
+                        var nameEm = SheetLayout.ContentEm(midCols, midRows)[1];
+                        Assert.Equal(Math.Max(32, nameEm * 15.0 * 1.06 + 8), resultsGrid.Columns[1].Width.Value, 3);
+                        // اسم كل شريط داخل الشريط الداكن نفسه (في وسطه)، يتحرك معه ولا يثبت على الشاشة
+                        AssertStripLabel(main, SheetLayout.BandCounted);
+                        AssertStripLabel(main, SheetLayout.BandOther);
                         periods.SelectedIndex = 1;
                         tabs.SelectedIndex = 3;
                         // كروت سجلات الكنترول الـ27 مع معايناتها التوضيحية المصغّرة
@@ -503,25 +507,39 @@ namespace Kontrol.Tests
         /// اسم شريط النوع في ترويسة الشاشة: موجود نصاً، ومرسوم داخل حدود الشاشة (لا يخرج عنها فيختفي)،
         /// ويظهر مرة واحدة فقط لكل نوع (خانة واحدة عريضة لا تتكرر فوق كل مادة).
         /// </summary>
-        private static void AssertStripLabel(Window window, FrameworkElement root, string label)
+        private static void AssertStripLabel(Window window, string label)
         {
             var host = (System.Windows.Controls.Border)window.FindName("SheetHeaderHost");
             var found = new System.Collections.Generic.List<System.Windows.Controls.TextBlock>();
+            var scrollers = new System.Collections.Generic.List<System.Windows.Controls.ScrollViewer>();
+            var seen = new System.Collections.Generic.HashSet<DependencyObject>();
             void Walk(DependencyObject node)
             {
-                if (node == null) return;
+                if (node == null || !seen.Add(node)) return;
                 if (node is System.Windows.Controls.TextBlock tb && tb.Text == label) found.Add(tb);
+                if (node is System.Windows.Controls.ScrollViewer sv)
+                {
+                    scrollers.Add(sv);
+                    if (sv.Content is DependencyObject inner) Walk(inner);
+                }
                 for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) Walk(VisualTreeHelper.GetChild(node, i));
             }
             Walk(host);
             Assert.True(found.Count > 0, "اسم الشريط غير موجود: " + label);
-            // نص واحد فقط للشريط كله: لا نسخ مكررة عند طرفي الخانة ولا تكرار لكل مادة
+            // نص واحد فقط لكل شريط: لا نسخ مكررة عند طرفي الخانة ولا تكرار لكل مادة
             Assert.Single(found);
-            Assert.Contains(found, tb =>
-            {
-                var at = tb.TransformToAncestor(root).Transform(new Point(0, 0));
-                return at.X >= 0 && at.X + tb.ActualWidth <= root.ActualWidth;
-            });
+            var text = found[0];
+            Assert.Equal(System.Windows.HorizontalAlignment.Center, text.HorizontalAlignment);
+            Assert.Equal(System.Windows.VerticalAlignment.Center, text.VerticalAlignment);
+            // الاسم داخل خانة الشريط الداكن نفسه: يتحرك مع الشريط عند السكرول، لا في طبقة ثابتة على الشاشة
+            var band = text.Parent as System.Windows.Controls.Border;
+            Assert.NotNull(band);
+            var brush = band.Background as SolidColorBrush;
+            Assert.NotNull(brush);
+            Assert.Equal(SheetHeader.BandColor,
+                "#" + brush.Color.R.ToString("X2") + brush.Color.G.ToString("X2") + brush.Color.B.ToString("X2"));
+            Assert.Equal(SheetHeader.BandRow, System.Windows.Controls.Grid.GetRow(band));
+            Assert.Contains(scrollers, sv => ReferenceEquals(sv.Content, band.Parent));
         }
 
         private static void Capture(Window window, FrameworkElement root, string name, bool mirror = true)
