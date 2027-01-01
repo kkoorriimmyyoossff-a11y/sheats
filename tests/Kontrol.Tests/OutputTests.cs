@@ -283,56 +283,6 @@ namespace Kontrol.Tests
             }
         }
 
-        /// <summary>أزرار شهادات المرحلة الأولى تظهر للصفوف ١–٣ فقط، وكل نوع في فصله المختار، والسجلات الـ27 بلا مساس.</summary>
-        [Fact]
-        public void CertificateButtonsFollowGradeAndPeriod()
-        {
-            ExceptionDispatchInfo failure = null;
-            var thread = new Thread(() =>
-            {
-                try
-                {
-                    Kontrol.App.App.ResourcesOnly = true;
-                    var app = new Kontrol.App.App();
-                    app.InitializeComponent();
-                    using (var db = Demo())
-                    {
-                        var license = new LicenseManager(new RegistryLicenseStore(), "", LicenseCodec.MachineCode("demo", "demo"));
-                        var main = new Kontrol.App.MainWindow(db, license);
-                        Visibility V(string name) => ((System.Windows.UIElement)main.FindName(name)).Visibility;
-                        var grades = (System.Windows.Controls.ListBox)main.FindName("GradeBar");
-                        var periods = (System.Windows.Controls.ListBox)main.FindName("ResultPeriod");
-                        var tabs = (System.Windows.Controls.TabControl)main.FindName("Tabs");
-                        tabs.SelectedIndex = 4;   // شاشة الطباعة
-                        grades.SelectedIndex = 2; // الصف الثالث
-                        periods.SelectedIndex = 0; // الفصل الأول
-                        Assert.Equal(Visibility.Visible, V("CertificateKindsCard"));
-                        Assert.Equal(Visibility.Visible, V("RepAssessmentMid"));
-                        Assert.Equal(Visibility.Visible, V("RepMinisterialMid"));
-                        Assert.Equal(Visibility.Collapsed, V("RepAssessmentAnnual"));
-                        Assert.Equal(Visibility.Collapsed, V("RepMinisterialAnnual"));
-                        periods.SelectedIndex = 1; // الفصل الثاني
-                        Assert.Equal(Visibility.Collapsed, V("RepAssessmentMid"));
-                        Assert.Equal(Visibility.Collapsed, V("RepMinisterialMid"));
-                        Assert.Equal(Visibility.Visible, V("RepAssessmentAnnual"));
-                        Assert.Equal(Visibility.Visible, V("RepMinisterialAnnual"));
-                        periods.SelectedIndex = 2; // الدور الثاني: شهاداته في مرحلة لاحقة
-                        Assert.Equal(Visibility.Collapsed, V("CertificateKindsCard"));
-                        grades.SelectedIndex = 3; // الصف الرابع
-                        periods.SelectedIndex = 0;
-                        Assert.Equal(Visibility.Collapsed, V("CertificateKindsCard"));
-                        // السجلات الـ27 كما هي لم تُمسّ
-                        Assert.Equal(27, ((System.Windows.Controls.Panel)main.FindName("RegistersPanel")).Children.Count);
-                    }
-                }
-                catch (Exception ex) { failure = ExceptionDispatchInfo.Capture(ex); }
-            });
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-            thread.Join();
-            failure?.Throw();
-        }
-
         // صور الشاشات (ui-*.png) تُحدَّث أيضاً مع كل بناء يحمل [previews]
         [Fact]
         public void ScreensRender()
@@ -391,6 +341,27 @@ namespace Kontrol.Tests
                         // اسم كل شريط داخل الشريط الداكن نفسه (في وسطه)، يتحرك معه ولا يثبت على الشاشة
                         AssertStripLabel(main, SheetLayout.BandCounted);
                         AssertStripLabel(main, SheetLayout.BandOther);
+                        // شهادات المرحلة الأولى: للصفوف ١–٣ فقط، وكل نوع يظهر في فصله المختار
+                        var gradeBar = (System.Windows.Controls.ListBox)main.FindName("GradeBar");
+                        Visibility Cert(string name) => ((System.Windows.UIElement)main.FindName(name)).Visibility;
+                        gradeBar.SelectedIndex = 2;   // الصف الثالث
+                        Assert.Equal(Visibility.Visible, Cert("CertificateKindsCard"));
+                        Assert.Equal(Visibility.Visible, Cert("RepAssessmentMid"));
+                        Assert.Equal(Visibility.Visible, Cert("RepMinisterialMid"));
+                        Assert.Equal(Visibility.Collapsed, Cert("RepAssessmentAnnual"));
+                        Assert.Equal(Visibility.Collapsed, Cert("RepMinisterialAnnual"));
+                        periods.SelectedIndex = 1;    // الفصل الثاني
+                        Assert.Equal(Visibility.Collapsed, Cert("RepAssessmentMid"));
+                        Assert.Equal(Visibility.Collapsed, Cert("RepMinisterialMid"));
+                        Assert.Equal(Visibility.Visible, Cert("RepAssessmentAnnual"));
+                        Assert.Equal(Visibility.Visible, Cert("RepMinisterialAnnual"));
+                        periods.SelectedIndex = 2;    // الدور الثاني: شهاداته في مرحلة لاحقة
+                        Assert.Equal(Visibility.Collapsed, Cert("CertificateKindsCard"));
+                        gradeBar.SelectedIndex = 3;   // الصف الرابع
+                        periods.SelectedIndex = 0;
+                        Assert.Equal(Visibility.Collapsed, Cert("CertificateKindsCard"));
+                        // السجلات الـ27 كما هي لم تُمسّ
+                        Assert.Equal(27, ((System.Windows.Controls.Panel)main.FindName("RegistersPanel")).Children.Count);
                         // تاب «الدور الثاني»: زرار شيت الدور الثاني + نفس التعريف المدمج (أعمدة قليلة)
                         periods.SelectedIndex = 2;
                         tabs.SelectedIndex = 3;
