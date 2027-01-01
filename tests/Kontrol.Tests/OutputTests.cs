@@ -299,7 +299,7 @@ namespace Kontrol.Tests
                     {
                         var license = new LicenseManager(new RegistryLicenseStore(), "", LicenseCodec.MachineCode("demo", "demo"));
                         var main = new Kontrol.App.MainWindow(db, license);
-                        Visibility V(string name) => ((System.Windows.Controls.UIElement)main.FindName(name)).Visibility;
+                        Visibility V(string name) => ((System.Windows.UIElement)main.FindName(name)).Visibility;
                         var grades = (System.Windows.Controls.ListBox)main.FindName("GradeBar");
                         var periods = (System.Windows.Controls.ListBox)main.FindName("ResultPeriod");
                         var tabs = (System.Windows.Controls.TabControl)main.FindName("Tabs");
