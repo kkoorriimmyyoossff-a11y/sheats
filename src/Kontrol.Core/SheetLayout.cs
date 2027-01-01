@@ -394,7 +394,8 @@ namespace Kontrol.Core
         /// <summary>
         /// أعمدة «شيت الدور الثاني» المدمج: مصدر واحد تقرأه شاشة النتائج والـPDF معاً.
         /// بياناته قليلة (درجات الترم ٣ من تاب «الدور الثاني» في شاشة الرصد)، فلكل مادة عمود درجة واحد
-        /// بنهايته العظمى والصغرى، بلا «التقدير/الدرجة/الإجراء» لكل مادة؛ والصفوف ١–٣ موادها أقل من ٤–٦.
+        /// بنهايته العظمى والصغرى، بلا «التقدير/الدرجة/الإجراء» لكل مادة، وبلا عمود غياب أو نسبة حضور؛
+        /// والصفوف ١–٣ موادها أقل من ٤–٦.
         /// </summary>
         public static List<SheetColumn> SecondRound(SchoolInfo school, int grade, IReadOnlyList<SubjectConfig> configs)
         {
@@ -412,7 +413,6 @@ namespace Kontrol.Core
 
             Add("sr_seq", "م", 4.7f, (r, i) => i.ToString());
             Add("sr_name", "اسم التلميذ", 25f, (r, i) => r.Student.Name);
-            Add("sr_absence", "الغياب", 6f, (r, i) => r.AbsenceDays.HasValue ? r.AbsenceDays.Value.ToString() : "", slant: true);
             Add("sr_status", "حالة القيد", 10f, (r, i) => r.Student.Status, slant: true);
             Add("sr_result", "نتيجة التلميذ", 14f, (r, i) => r.SecondRound, slant: true, tiny: true);
 
@@ -451,8 +451,6 @@ namespace Kontrol.Core
                 SubjectColumn(s.Key, s.Name, s.MaxTotal, s.PassMark, BandOther);
             Add("sr_rank", "الترتيب", 6.5f,
                 (r, i) => r.Result.Rank == 0 ? "" : r.Result.Rank.ToString(), slant: true);
-            Add("sr_attendance", "نسبة الحضور", 8f,
-                (r, i) => r.Result.AttendancePercent.HasValue ? Percent(r.Result.AttendancePercent.Value) : "", slant: true);
             return cols;
         }
 

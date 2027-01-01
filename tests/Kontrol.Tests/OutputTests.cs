@@ -342,6 +342,14 @@ namespace Kontrol.Tests
                         Assert.Equal("طباعة شيت الدور الثاني",
                             (string)((System.Windows.Controls.Button)main.FindName("PdfSheet")).Content);
                         Assert.InRange(resultsGrid.Columns.Count, 10, 24);
+                        // الواجهة فقط: «م» و«حالة القيد» أوسع، والزيادة من «اسم التلميذ»، والـPDF ما اتغيرش
+                        var srCols = SheetLayout.SecondRound(db.School, 4, db.SubjectConfigs(4));
+                        var srRows = Results.Build(db, 4, Period.SecondRound);
+                        var baseWidths = SheetLayout.ContentEm(srCols, srRows)
+                            .Select(e => Math.Max(32, e * 15.0 * 1.06 + 8)).ToArray();
+                        Assert.Equal(baseWidths[0] + 16, resultsGrid.Columns[0].Width.Value, 3);
+                        Assert.Equal(Math.Max(96, baseWidths[1] - 36), resultsGrid.Columns[1].Width.Value, 3);
+                        Assert.Equal(baseWidths[2] + 20, resultsGrid.Columns[2].Width.Value, 3);
                         periods.SelectedIndex = 1;
                         tabs.SelectedIndex = 3;
                         // كروت سجلات الكنترول الـ27 مع معايناتها التوضيحية المصغّرة
@@ -374,8 +382,14 @@ namespace Kontrol.Tests
                         Capture(main, content, "home-small");
                         view.Table.RejectChanges();
 
-                        // الثيم الليلي (تبديل فوري في وقت التشغيل ثم رجوع للمريح)
+                        // الثيم الليلي (تبديل فوري في وقت التشغيل ثم رجوع للمريح):
+                        // النصوص والأرقام المنشأة بالكود تقلب فاتحة، وخلفيات الرصد الخاطئ داكنة
                         Kontrol.App.Theme.Apply(Kontrol.App.Theme.Night);
+                        System.Windows.Media.Color Night(string key) => ((System.Windows.Media.SolidColorBrush)Kontrol.App.Ui.Res(key)).Color;
+                        Assert.True(Night("StatPass").G > 150);
+                        Assert.True(Night("StatWarn").R > 200);
+                        Assert.True(Night("MarkErrorBg").R < 120);
+                        Assert.True(Night("Ink").R > 200);
                         tabs.SelectedIndex = 0;
                         Capture(main, content, "home-night");
                         tabs.SelectedIndex = 5;
@@ -383,6 +397,8 @@ namespace Kontrol.Tests
                         tabs.SelectedIndex = 1;
                         Capture(main, content, "students-night");
                         Kontrol.App.Theme.Apply(Kontrol.App.Theme.Comfort);
+                        Assert.True(Night("StatPass").G < 160);
+                        Assert.True(Night("Ink").R < 100);
 
                         // الشريط الجانبي: شريط رموز رفيع ثابت بلا زر إظهار/إخفاء، وفيه فقاعة عائمة باسم الصفحة
                         content.Width = 1350;

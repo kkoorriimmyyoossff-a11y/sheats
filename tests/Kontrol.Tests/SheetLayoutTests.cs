@@ -75,6 +75,8 @@ namespace Kontrol.Tests
             Assert.Contains(cols, c => c.Title == "مجموع المواد الأساسية");
             Assert.Contains(cols, c => c.Title == "نتيجة التلميذ");
             Assert.DoesNotContain(cols, c => c.Title == "التقدير" || c.Title == "الإجراء" || c.Title == "ملف التقييم");
+            // شيت الدور الثاني بلا عمود غياب ولا نسبة حضور
+            Assert.DoesNotContain(cols, c => c.Title == "نسبة الحضور" || c.Title == "الغياب" || c.Key == "sr_attendance" || c.Key == "sr_absence");
             Assert.All(cols.Where(c => c.Subject != ""), c => Assert.True(c.Max != "" && c.Min != "", "النهايتان تحت كل مادة"));
             Assert.NotEmpty(SheetHeader.Build(cols));
         }

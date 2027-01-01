@@ -189,8 +189,8 @@
                                                         <ControlTemplate.Triggers>
                                                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource SurfaceAlt}"/></Trigger>
                                                             <Trigger Property="IsSelected" Value="True">
-                                                                <Setter TargetName="b" Property="Background" Value="{StaticResource PrimarySoft}"/>
-                                                                <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Primary}"/>
+                                                                <Setter TargetName="b" Property="Background" Value="{DynamicResource PrimarySoft}"/>
+                                                                <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Primary}"/>
                                                                 <Setter Property="FontWeight" Value="Bold"/>
                                                             </Trigger>
                                                         </ControlTemplate.Triggers>
@@ -228,7 +228,7 @@
                                     </WrapPanel>
                                 </DockPanel>
                                 <DockPanel DockPanel.Dock="Bottom" Margin="0,8,-4,-4">
-                                    <Button x:Name="ClearAllMarks" DockPanel.Dock="Right" Content="مسح كل الدرجات" Background="{DynamicResource Danger}" Foreground="White" FontWeight="Bold" Padding="14,7" Margin="4,0"/>
+                                    <Button x:Name="ClearAllMarks" DockPanel.Dock="Right" Content="مسح كل الدرجات" Background="{DynamicResource Danger}" Foreground="{DynamicResource OnPrimary}" FontWeight="Bold" Padding="14,7" Margin="4,0"/>
                                     <Button x:Name="SaveMarks" DockPanel.Dock="Right" Content="حفظ الدرجات   Ctrl+S" Style="{StaticResource AccentButton}" MinWidth="190"/>
                                     <TextBlock x:Name="DirtyText" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0" Foreground="{DynamicResource Accent}" FontWeight="Bold"/>
                                     <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap"
@@ -404,7 +404,7 @@
                                         </WrapPanel>
                                     </StackPanel>
                                 </Border>
-                                <Border Grid.Column="1" Background="White" BorderBrush="#E7C3C8" BorderThickness="1" CornerRadius="12" Padding="16">
+                                <Border Grid.Column="1" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Danger}" BorderThickness="1" CornerRadius="12" Padding="16">
                                     <StackPanel>
                                         <TextBlock Text="منطقة الخطر" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Danger}"/>
                                         <TextBlock Text="يحتاج كلمة السر." Foreground="{DynamicResource Muted}" Margin="0,2,0,8"/>
@@ -422,7 +422,7 @@
                     <!-- الإعدادات -->
                     <TabItem>
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
-                            <StackPanel x:Name="SettingsPanel" HorizontalAlignment="Left"/>
+                            <StackPanel x:Name="SettingsPanel" HorizontalAlignment="Stretch"/>
                         </ScrollViewer>
                     </TabItem>
 

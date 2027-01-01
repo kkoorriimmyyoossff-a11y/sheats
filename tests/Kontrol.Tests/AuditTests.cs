@@ -305,7 +305,7 @@ namespace Kontrol.Tests
         {
             using (var db = new Database(Path.Combine(Temp.Folder(), "rels.db")))
             {
-                var school = new SchoolInfo { Year = "2026/2027", SchoolDaysTerm1 = 100, SchoolDaysTerm2 = 100 };
+                var school = new SchoolInfo { Year = "2026/2027" };
                 db.School = school;
                 var muslim = new Student { Grade = 5, Name = "أحمد", Class = "أ", Religion = "مسلم", Status = "منقول", Gender = "ذكر" };
                 db.Save(muslim);

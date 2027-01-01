@@ -52,6 +52,8 @@ namespace Kontrol.App
             {
                 Source = new Uri("pack://application:,,,/Kontrol;component/Themes/" + (Current == Night ? "Night" : "Comfort") + ".xaml", UriKind.Absolute)
             });
+            // كل نص ورقم أُنشئ بالكود يقرأ لونه من هنا فينقلب مع الثيم فوراً
+            Ui.RefreshTheme();
         }
     }
 }

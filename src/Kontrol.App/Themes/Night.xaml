@@ -16,8 +16,8 @@
     <SolidColorBrush x:Key="HeadInk" Color="#9FD9E5"/>
     <SolidColorBrush x:Key="Selection" Color="#3A3327"/>
     <SolidColorBrush x:Key="TermActive" Color="#2E8FC0"/>
-    <SolidColorBrush x:Key="TermIdle" Color="#EEF4F6"/>
-    <SolidColorBrush x:Key="TermIdleInk" Color="#24343B"/>
+    <SolidColorBrush x:Key="TermIdle" Color="#1C333C"/>
+    <SolidColorBrush x:Key="TermIdleInk" Color="#E2EDF0"/>
     <SolidColorBrush x:Key="RailBg" Color="#0B1418"/>
     <SolidColorBrush x:Key="RailIcon" Color="#88A6AF"/>
     <SolidColorBrush x:Key="RailIconActive" Color="#FFA766"/>
@@ -27,4 +27,12 @@
     <SolidColorBrush x:Key="OnPrimary" Color="#0A161B"/>
     <SolidColorBrush x:Key="SelectBg" Color="#1F6F86"/>
     <SolidColorBrush x:Key="SelectInk" Color="#EAF6F9"/>
+    <!-- أرقام ونصوص الشاشات: فاتحة وواضحة على الكحلي -->
+    <SolidColorBrush x:Key="StatInk" Color="#9FD9E5"/>
+    <SolidColorBrush x:Key="StatPass" Color="#7ED9A8"/>
+    <SolidColorBrush x:Key="StatWarn" Color="#FFB27A"/>
+    <SolidColorBrush x:Key="StatDim" Color="#B7CBD2"/>
+    <!-- خانات الرصد الخاطئة/الغائب: خلفية داكنة يتقرأ عليها النص الفاتح -->
+    <SolidColorBrush x:Key="MarkErrorBg" Color="#5A2A32"/>
+    <SolidColorBrush x:Key="MarkAbsentBg" Color="#4A3A20"/>
 </ResourceDictionary>

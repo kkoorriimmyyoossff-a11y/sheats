@@ -21,8 +21,7 @@ namespace Kontrol.Tests
             var db = new Database(Path.Combine(Temp.Folder(), "k.db"));
             school = new SchoolInfo
             {
-                Governorate = "مطروح", School = "التجريبية", Year = "2026/2027",
-                SchoolDaysTerm1 = 100, SchoolDaysTerm2 = 100
+                Governorate = "مطروح", School = "التجريبية", Year = "2026/2027"
             };
             db.School = school;
             var sch = school;
@@ -50,11 +49,17 @@ namespace Kontrol.Tests
             // ناقص: امتحان الدراسات في آخر العام غير مرصود أصلاً
             AddStudent(db, school, "ناقص الدرجات", "منقول", s =>
                 db.SetMark(s.Id, "social", 2, Components.Exam, Mark.Empty));
-            // ناجح في الدرجات راسب في الحضور (40 + 40 غياب من 200 يوم = 60%)
+            // ناجح في الدرجات راسب في الحضور (المواظبة ٣ من ٥ = ٦٠٪ في الترمين)
             AddStudent(db, school, "حضور ضعيف", "منقول", s =>
             {
-                db.SetAbsence(s.Id, 1, 40);
-                db.SetAbsence(s.Id, 2, 40);
+                foreach (var subject in Grades.SubjectsFor(Grade, sch, s.Religion).Where(x => x.HasExam))
+                    for (var term = 1; term <= 2; term++)
+                    {
+                        // كل أجزاء أعمال السنة مرصودة حتى لا يصير الرصد ناقصاً، والمواظبة وحدها ٣ من ٥
+                        foreach (var part in Components.Coursework)
+                            db.SetMark(s.Id, subject.Key, term, part.Key,
+                                Mark.Of(part.Key == Attendance.Behavior ? 3 : part.Max));
+                    }
             });
             return db;
         }
@@ -213,17 +218,15 @@ namespace Kontrol.Tests
         }
 
         [Fact]
-        public void DeletingAStudentRemovesItsMarksAndAbsence()
+        public void DeletingAStudentRemovesItsMarks()
         {
             using (var db = Setup(out _))
             {
                 var student = db.Students(Grade).First();
                 Assert.True(db.Scores(Grade).ContainsKey(student.Id));
-                db.SetAbsence(student.Id, 1, 3);
                 db.Delete(student);
                 Assert.DoesNotContain(db.Students(Grade), s => s.Id == student.Id);
                 Assert.False(db.Scores(Grade).ContainsKey(student.Id));
-                Assert.False(db.Absences(Grade).ContainsKey((student.Id, 1)));
             }
         }
 

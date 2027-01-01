@@ -16,8 +16,6 @@ namespace Kontrol.Core
         public string SecondRound = "";
         /// <summary>القرار النهائي الكامل (BK في "نتيجة دور ثان").</summary>
         public string FinalDecision = "";
-        /// <summary>مجموع أيام الغياب المرصودة (فارغ إن لم يُرصد غياب).</summary>
-        public int? AbsenceDays;
         /// <summary>مفاتيح المواد التي رُصدت لها درجة في تاب «الدور الثاني» بشاشة الرصد (الترم ٣).</summary>
         public HashSet<string> SecondRoundKeys = new HashSet<string>();
     }
@@ -43,42 +41,23 @@ namespace Kontrol.Core
         public static List<ResultRow> Build(Database db, int grade, Period period)
         {
             var scores = db.Scores(grade);
-            var absences = db.Absences(grade);
             var school = db.School;
             var configs = db.SubjectConfigs(grade);
-            var days1 = school.SchoolDaysTerm1;
-            var days2 = school.SchoolDaysTerm2;
-            var totalDays = days1 + days2;
+            // نسبة الحضور من «المواظبة والسلوك» في كل المواد: الفصل الأول له نسبته،
+            // والفصل الثاني (الأول والثاني معاً) = متوسط نسبتي الترمين.
+            var attendanceSubjects = Attendance.Subjects(grade, school, configs);
             var rows = db.Students(grade).Select(s =>
             {
                 if (!scores.TryGetValue(s.Id, out var set)) set = new ScoreSet();
-                decimal? attendance = null;
-                if (period == Period.MidYear)
-                {
-                    if (absences.TryGetValue((s.Id, 1), out var a1) && days1 > 0)
-                        attendance = (days1 - a1) * 100m / days1;
-                }
-                else
-                {
-                    var has1 = absences.TryGetValue((s.Id, 1), out var a1);
-                    var has2 = absences.TryGetValue((s.Id, 2), out var a2);
-                    if ((has1 || has2) && totalDays > 0) attendance = (totalDays - a1 - a2) * 100m / totalDays;
-                }
+                decimal? attendance = period == Period.MidYear
+                    ? Attendance.Percent(set, 1, attendanceSubjects)
+                    : Attendance.Overall(Attendance.Percent(set, 1, attendanceSubjects),
+                                         Attendance.Percent(set, 2, attendanceSubjects));
 
                 var result = period == Period.MidYear
                     ? GradeEngine.MidYear(grade, set, school, s.Religion, attendance, configs)
                     : GradeEngine.Annual(grade, set, school, s.Religion, attendance, configs);
                 var row = new ResultRow { Student = s, Result = result };
-                if (period == Period.MidYear)
-                {
-                    if (absences.ContainsKey((s.Id, 1))) row.AbsenceDays = absences[(s.Id, 1)];
-                }
-                else
-                {
-                    var hasA = absences.ContainsKey((s.Id, 1)) || absences.ContainsKey((s.Id, 2));
-                    if (hasA) row.AbsenceDays = absences.TryGetValue((s.Id, 1), out var ad1) ? ad1 : 0;
-                    if (hasA) row.AbsenceDays = (row.AbsenceDays ?? 0) + (absences.TryGetValue((s.Id, 2), out var ad2) ? ad2 : 0);
-                }
                 if (period != Period.MidYear)
                 {
                     row.SecondRound = GradeEngine.SecondRound(result, set, grade, s.Status);

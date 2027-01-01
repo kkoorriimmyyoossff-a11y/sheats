@@ -27,4 +27,11 @@
     <SolidColorBrush x:Key="OnPrimary" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="SelectBg" Color="#0E4757"/>
     <SolidColorBrush x:Key="SelectInk" Color="#FFFFFF"/>
+    <!-- أرقام ونصوص الشاشات: غامقة وواضحة على الفاتح -->
+    <SolidColorBrush x:Key="StatInk" Color="#0F4C5C"/>
+    <SolidColorBrush x:Key="StatPass" Color="#2E8B6A"/>
+    <SolidColorBrush x:Key="StatWarn" Color="#D9731A"/>
+    <SolidColorBrush x:Key="StatDim" Color="#8A99A1"/>
+    <SolidColorBrush x:Key="MarkErrorBg" Color="#F8C9CE"/>
+    <SolidColorBrush x:Key="MarkAbsentBg" Color="#FFF0C2"/>
 </ResourceDictionary>

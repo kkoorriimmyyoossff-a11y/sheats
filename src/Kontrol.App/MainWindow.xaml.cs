@@ -273,17 +273,15 @@ namespace Kontrol.App
             {
                 if (!SaveIfDirty()) return;
                 var (grade, term, subject) = _markContext;
-                var what = subject == null ? "أيام غياب الترم" : $"درجات {subject.Name} ({(term == 3 ? "الدور الثاني" : "الترم " + term)})";
+                if (subject == null) { Ui.Info("نسبة الحضور تُحسب تلقائياً من المواظبة في كل المواد، فلا تُمسح من هنا"); return; }
+                var what = $"درجات {subject.Name} ({(term == 3 ? "الدور الثاني" : "الترم " + term)})";
                 if (!ConfirmPassword("مسح " + what + " لكل التلاميذ")) return;
                 _db.AutoBackup("قبل-مسح-الدرجات");
                 _db.Transaction(() =>
                 {
                     foreach (var s in _db.Students(grade))
-                    {
-                        if (subject == null) _db.SetAbsence(s.Id, term, null);
-                        else foreach (var (key, _) in ExcelIO.MarkColumns(subject, term))
+                        foreach (var (key, _) in ExcelIO.MarkColumns(subject, term))
                             _db.SetMark(s.Id, subject.Key, term, key, Mark.Empty);
-                    }
                 });
                 _db.Log("مسح " + what);
                 ReloadMarks();
@@ -298,7 +296,7 @@ namespace Kontrol.App
             Click(ExportTemplate, () =>
             {
                 var c = _markContext;
-                if (c.Subject == null) { Ui.Error("اختر مادة (الغياب يدخل من هنا مباشرة)"); return; }
+                if (c.Subject == null) { Ui.Error("اختر مادة (تاب نسبة الحضور يُحسب تلقائياً من المواظبة)"); return; }
                 if (!SaveIfDirty()) return;
                 var path = Ui.SavePath($"رصد {c.Subject.Name} - {Grades.Name(c.Grade)}.xlsx", ExcelFilter);
                 if (path == null) return;
@@ -639,10 +637,10 @@ namespace Kontrol.App
                 row.Children.Add(new Border
                 {
                     Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Margin = new Thickness(0, 0, 0, 6),
-                    Background = Ui.Brush(done ? "#2E8B6A" : "#E6F1F3"),
+                    Background = Ui.Res(done ? "Green" : "SurfaceAlt"),
                     Child = new TextBlock
                     {
-                        Text = done ? "✓" : number, FontWeight = FontWeights.Bold, Foreground = Ui.Brush(done ? "#FFFFFF" : "#0F4C5C"),
+                        Text = done ? "✓" : number, FontWeight = FontWeights.Bold, Foreground = Ui.Res(done ? "SelectInk" : "Ink"),
                         HorizontalAlignment = System.Windows.HorizontalAlignment.Center, VerticalAlignment = System.Windows.VerticalAlignment.Center
                     }
                 });
@@ -937,6 +935,9 @@ namespace Kontrol.App
                     for (var i = 0; i < _sheetCols.Count && i < _sheetWidths.Length; i++)
                         if (age.Contains(_sheetCols[i].Title)) _sheetWidths[i] = AgeColumnWidth;
                 }
+                // تاب «الدور الثاني» في الواجهة فقط: «م» تتسع لرقمين بلا كسر، و«حالة القيد» أوسع قليلاً،
+                // والزيادتان تُخصمان من «اسم التلميذ» (فيه مساحة كافية). تعريف الشيت والـPDF لا يمسان.
+                if (CurrentPeriod == Period.SecondRound) WidenSecondRoundScreen();
                 // عمود الاسم يُقاس من أطول اسم فعلي (رباعي) بلا قيمة ثابتة تقصّ الأسماء الطويلة
                 RenderSheet();
             }
@@ -970,6 +971,27 @@ namespace Kontrol.App
                 ResultsGrid.Loaded += (snd, e) => HookSheetScroll();
             }
             // بطاقات الأعداد انتقلت إلى تاب «الإحصاءات والنتائج» في شاشة الطباعة (LoadReportsStats)
+        }
+
+        /// <summary>توسيع شاشة الدور الثاني فقط: +١٦ لـ«م» و+٢٠ لـ«حالة القيد» من «اسم التلميذ».</summary>
+        private void WidenSecondRoundScreen()
+        {
+            const double seqExtra = 16;
+            const double statusExtra = 20;
+            var seq = -1;
+            var status = -1;
+            var name = -1;
+            for (var i = 0; i < _sheetCols.Count && i < _sheetWidths.Length; i++)
+            {
+                if (_sheetCols[i].Key == "sr_seq") seq = i;
+                else if (_sheetCols[i].Key == "sr_status") status = i;
+                else if (_sheetCols[i].Key == "sr_name") name = i;
+            }
+            if (seq < 0 || status < 0 || name < 0) return;
+            _sheetWidths[seq] += seqExtra;
+            _sheetWidths[status] += statusExtra;
+            // حد أدنى يحفظ الأسماء الرباعية في سطر واحد، فلا يُقصّ الاسم مقابل توسيع الخانتين
+            _sheetWidths[name] = Math.Max(96, _sheetWidths[name] - seqExtra - statusExtra);
         }
 
         private const string AllCategories = "كل الفئات";
@@ -1058,7 +1080,7 @@ namespace Kontrol.App
                 Child = tb,
                 BorderThickness = new Thickness(0.6),
                 BorderBrush = Ui.Res("Line", "#9FB6C4"),
-                Background = band ? (Brush)FindResource("Primary") : Ui.Res("PrimarySoft", "#E9F1F6")
+                Background = band ? Ui.Res("Primary") : Ui.Res("PrimarySoft", "#E9F1F6")
             };
         }
 
@@ -1177,14 +1199,13 @@ namespace Kontrol.App
 
         private static readonly Dictionary<string, Brush> _headBrushes = new Dictionary<string, Brush>();
 
-        /// <summary>لون خلفية الترويسة من نصه (‎#RRGGBB) — نفس ألوان المطبوع.</summary>
+        /// <summary>لون خلفية الترويسة من نصه (‎#RRGGBB): نفس ألوان المطبوع في النهاري، وكحلي في الليلي.</summary>
         private static Brush HeadBrush(string hex)
         {
-            if (string.IsNullOrEmpty(hex)) return Brushes.White;
-            if (_headBrushes.TryGetValue(hex, out var brush)) return brush;
-            brush = (Brush)new BrushConverter().ConvertFromString(hex);
-            if (brush.CanFreeze) brush.Freeze();
-            _headBrushes[hex] = brush;
+            var key = hex ?? "";
+            if (_headBrushes.TryGetValue(key, out var brush)) return brush;
+            brush = Ui.HeadBrush(key);
+            _headBrushes[key] = brush;
             return brush;
         }
 
@@ -1369,14 +1390,14 @@ namespace Kontrol.App
             void Stat(string title, int value, string color)
             {
                 var panel = new StackPanel { Orientation = Orientation.Horizontal };
-                panel.Children.Add(new TextBlock { Text = value.ToString(), FontSize = 26, FontWeight = FontWeights.Bold, Foreground = Ui.Brush(color), Margin = new Thickness(0, 0, 10, 0) });
+                panel.Children.Add(new TextBlock { Text = value.ToString(), FontSize = 26, FontWeight = FontWeights.Bold, Foreground = Ui.Res(color), Margin = new Thickness(0, 0, 10, 0) });
                 panel.Children.Add(new TextBlock { Text = title, VerticalAlignment = System.Windows.VerticalAlignment.Center, Foreground = Ui.Res("Muted", "#687A84") });
                 ReportsStats.Children.Add(new Border { Style = (Style)FindResource("Card"), Padding = new Thickness(16, 6, 16, 6), Margin = new Thickness(6, 0, 6, 0), Child = panel });
             }
-            Stat("المقيدون", rows.Count, "#0F4C5C");
-            Stat("ناجح", rows.Count(r => r.Result.Outcome == Outcome.Passed), "#2E8B6A");
-            Stat("دور ثان / علاجي", rows.Count(r => r.Result.Outcome == Outcome.SecondRound || r.Result.Outcome == Outcome.Remedial), "#D9731A");
-            Stat("رصد غير مكتمل", rows.Count(r => r.Result.Outcome == Outcome.Incomplete), "#8A99A1");
+            Stat("المقيدون", rows.Count, "StatInk");
+            Stat("ناجح", rows.Count(r => r.Result.Outcome == Outcome.Passed), "StatPass");
+            Stat("دور ثان / علاجي", rows.Count(r => r.Result.Outcome == Outcome.SecondRound || r.Result.Outcome == Outcome.Remedial), "StatWarn");
+            Stat("رصد غير مكتمل", rows.Count(r => r.Result.Outcome == Outcome.Incomplete), "StatDim");
         }
 
         private static void Show(DataGrid grid, DataTable table, double[] widths = null, IReadOnlyList<SheetColumn> cols = null)
@@ -1432,10 +1453,9 @@ namespace Kontrol.App
                     // دائرة صغيرة حول درجة المادة التي رسب فيها التلميذ (تُطبَّق على صفوف السقوط فقط)
                     var style = new Style(typeof(DataGridCell));
                     var circle = new ControlTemplate(typeof(DataGridCell));
-                    var alarmBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xC6, 0x28, 0x28));
                     var border = new FrameworkElementFactory(typeof(Border));
                     border.SetValue(Border.CornerRadiusProperty, new CornerRadius(11));
-                    border.SetValue(Border.BorderBrushProperty, alarmBrush);
+                    border.SetResourceReference(Border.BorderBrushProperty, "Danger");
                     border.SetValue(Border.BorderThicknessProperty, new Thickness(1.2));
                     border.SetValue(Border.PaddingProperty, new Thickness(5, 0, 5, 0));
                     border.SetValue(FrameworkElement.HorizontalAlignmentProperty, System.Windows.HorizontalAlignment.Center);
@@ -1447,7 +1467,7 @@ namespace Kontrol.App
                     circle.VisualTree = border;
                     var trigger = new DataTrigger { Binding = new Binding("[" + c.ColumnName + Results.AlarmSuffix + "]"), Value = "1" };
                     trigger.Setters.Add(new Setter(Control.TemplateProperty, circle));
-                    trigger.Setters.Add(new Setter(Control.ForegroundProperty, alarmBrush));
+                    trigger.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("Danger")));
                     trigger.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.Bold));
                     style.Triggers.Add(trigger);
                     column.CellStyle = style;
@@ -1651,7 +1671,7 @@ namespace Kontrol.App
                 CommitteeDetails.Children.Add(new TextBlock
                 {
                     Text = $"وزّع لجان {Grades.Name(Grade)} أولاً من زر «توزيع» فوق، بعدها تظهر كل لجنة هنا بطلابها.",
-                    Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(6)
+                    Foreground = Ui.Res("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(6)
                 });
                 return;
             }
@@ -1668,7 +1688,7 @@ namespace Kontrol.App
             {
                 Text = $"الأدراج: {desksCount} (درج لتلميذ من هذا الصف + تلميذ من الصف المتزاوج)    •    التلاميذ: {members.Count}" +
                        (members.Count > 0 ? $"    •    أرقام الجلوس: {members.Min(st => st.SeatNumber)} – {members.Max(st => st.SeatNumber)}" : ""),
-                Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 10)
+                Foreground = Ui.Res("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 10)
             });
 
             CommitteeDetails.Children.Add(InlineTitle($"طلاب اللجنة ({members.Count})"));
@@ -1710,74 +1730,133 @@ namespace Kontrol.App
         }
 
         // ---------- الإعدادات ----------
+        /// <summary>
+        /// شاشة الإعدادات مرتبة في مجموعات (بيانات المدرسة / فريق الكنترول / الأسماء / الدرجات والدور الثاني / المواد)
+        /// على شبكة تمتد بعرض الشاشة كله: قيم متجاورة بلا تشتت ولا سكرول طويل، وأزرار الحفظ في أول الشاشة.
+        /// </summary>
         private void BuildSettings()
         {
             SettingsPanel.Children.Clear();
             var school = _db.School;
-            var fields = new UniformGrid { Columns = 2, Width = 700 };
-            TextBox Field(string label, string value)
+            var root = new StackPanel();
+            SettingsPanel.Children.Add(root);
+
+            UniformGrid Fields(int columns) => new UniformGrid { Columns = columns };
+            TextBox Field(UniformGrid grid, string label, string value)
             {
-                var holder = new StackPanel { Margin = new Thickness(6) };
-                holder.Children.Add(new TextBlock { Text = label, Margin = new Thickness(4, 0, 4, 0), FontSize = 12 });
+                var holder = new StackPanel { Margin = new Thickness(4) };
+                holder.Children.Add(new TextBlock { Text = label, Margin = new Thickness(4, 0, 4, 0), FontSize = 12, Foreground = Ui.Res("Muted") });
                 var box = new TextBox { Text = value };
                 holder.Children.Add(box);
-                fields.Children.Add(holder);
+                grid.Children.Add(holder);
                 return box;
             }
-            var governorate = Field("المحافظة", school.Governorate);
-            var administration = Field("الإدارة التعليمية", school.Administration);
-            var directorate = Field("مديرية التعليم", school.Directorate);
-            var name = Field("اسم المدرسة", school.School);
-            var year = Field("العام الدراسي", school.Year);
-            var manager = Field("مدير المدرسة", school.Manager);
-            var head = Field("رئيس الكنترول", school.ControlHead);
-            var computer = Field("مسئول الحاسب الآلي", school.ComputerTeacher);
-            var committeesHead = Field("رئيس اللجان", school.CommitteesHead);
-            var security = Field("مسئول الأمن", school.SecurityOfficer);
-            var nightGuard = Field("النوبتجي", school.NightGuard);
-            TextBox ListField(string label, string value)
+            TextBox ListField(UniformGrid grid, string label, string value)
             {
-                var holder = new StackPanel { Margin = new Thickness(6) };
-                holder.Children.Add(new TextBlock { Text = label, Margin = new Thickness(4, 0, 4, 0), FontSize = 12 });
-                var box = new TextBox { Text = value, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 72, VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto };
+                var holder = new StackPanel { Margin = new Thickness(4) };
+                holder.Children.Add(new TextBlock { Text = label, Margin = new Thickness(4, 0, 4, 0), FontSize = 12, Foreground = Ui.Res("Muted") });
+                var box = new TextBox
+                {
+                    Text = value, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 72,
+                    VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto
+                };
                 holder.Children.Add(box);
-                fields.Children.Add(holder);
+                grid.Children.Add(holder);
                 return box;
             }
-            var controlMembers = ListField("أعضاء لجنة الكنترول (كل اسم في سطر)", school.ControlMembers);
-            var observers = ListField("أسماء المعلمين (كل اسم في سطر) — تُستخدم في سجلات الكنترول", school.Observers);
-            var floorSupervisors = ListField("مراقبو الأدوار (كل اسم في سطر)", school.FloorSupervisors);
-            var days1 = Field("عدد أيام الدراسة - الترم الأول", school.SchoolDaysTerm1.ToString());
-            var days2 = Field("عدد أيام الدراسة - الترم الثاني", school.SchoolDaysTerm2.ToString());
-            var opt1 = Field("المادة الاختيارية الأولى (فارغ = لا توجد)", school.Optional1Name);
-            var opt2 = Field("المادة الاختيارية الثانية (فارغ = لا توجد)", school.Optional2Name);
-            var location = Field("مقر اللجنة", school.CommitteeLocation);
-            var srSeat = Field("أول رقم جلوس للدور الثاني (فارغ = 1)", school.SecondRoundSeatStart == 0 ? "" : school.SecondRoundSeatStart.ToString());
-            var srDate = Field("تاريخ بداية الدور الثاني (مثال: 2026-09-01)", school.SecondRoundDate.ToString("yyyy-MM-dd"));
-            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 10, 6, 0) };
-            var form = new StackPanel();
-            form.Children.Add(fields);
-            form.Children.Add(buttons);
-            // إعدادات المواد على كامل البرنامج: النهاية العظمى لكل مادة لكل الصفوف (لا إخفاء/إظهار — كل المواد تظهر دائماً)
-            var subjPanel = new StackPanel { Margin = new Thickness(6, 14, 6, 0) };
-            subjPanel.Children.Add(new TextBlock { Text = "إعدادات المواد (على كامل البرنامج — تُطبق على كل الصفوف)", FontWeight = FontWeights.Bold, FontSize = 14, Margin = new Thickness(4, 0, 4, 6) });
+            Border Card(string title, UIElement body)
+            {
+                var stack = new StackPanel();
+                stack.Children.Add(new TextBlock
+                {
+                    Text = title, FontSize = 15, FontWeight = FontWeights.Bold,
+                    Margin = new Thickness(4, 0, 4, 8), Foreground = Ui.Res("Primary")
+                });
+                stack.Children.Add(body);
+                return new Border { Style = (Style)FindResource("Card"), Margin = new Thickness(6), Padding = new Thickness(12), Child = stack };
+            }
+            void Pair(UIElement left, UIElement right)
+            {
+                var grid = new Grid();
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                Grid.SetColumn(left, 0);
+                Grid.SetColumn(right, 1);
+                grid.Children.Add(left);
+                grid.Children.Add(right);
+                root.Children.Add(grid);
+            }
+
+            // شريط الأوامر في الأعلى: الحفظ والثيم وكلمة السر في متناول اليد بلا سكرول
+            var buttons = new WrapPanel { Margin = new Thickness(2, 0, 2, 4) };
+            root.Children.Add(buttons);
+
+            // ١) بيانات المدرسة و٢) فريق الكنترول
+            var schoolGrid = Fields(2);
+            var governorate = Field(schoolGrid, "المحافظة", school.Governorate);
+            var administration = Field(schoolGrid, "الإدارة التعليمية", school.Administration);
+            var directorate = Field(schoolGrid, "مديرية التربية والتعليم", school.Directorate);
+            var name = Field(schoolGrid, "اسم المدرسة", school.School);
+            var year = Field(schoolGrid, "العام الدراسي", school.Year);
+            var manager = Field(schoolGrid, "مدير المدرسة", school.Manager);
+            var teamGrid = Fields(2);
+            var head = Field(teamGrid, "رئيس الكنترول", school.ControlHead);
+            var computer = Field(teamGrid, "مسئول الحاسب الآلي", school.ComputerTeacher);
+            var committeesHead = Field(teamGrid, "رئيس اللجان", school.CommitteesHead);
+            var security = Field(teamGrid, "مسئول الأمن", school.SecurityOfficer);
+            var nightGuard = Field(teamGrid, "النوبتجي", school.NightGuard);
+            Pair(Card("بيانات المدرسة", schoolGrid), Card("فريق الكنترول", teamGrid));
+
+            // ٣) القوائم متعددة الأسماء: ثلاثة أعمدة على عرض الشاشة بدل سطر لكل قائمة
+            var listsGrid = Fields(3);
+            var controlMembers = ListField(listsGrid, "أعضاء لجنة الكنترول (كل اسم في سطر)", school.ControlMembers);
+            var observers = ListField(listsGrid, "أسماء المعلمين (كل اسم في سطر) — تُستخدم في سجلات الكنترول", school.Observers);
+            var floorSupervisors = ListField(listsGrid, "مراقبو الأدوار (كل اسم في سطر)", school.FloorSupervisors);
+            root.Children.Add(Card("الأسماء والقوائم", listsGrid));
+
+            // ٤) الدرجات والدور الثاني
+            var marksGrid = Fields(2);
+            var opt1 = Field(marksGrid, "المادة الاختيارية الأولى (فارغ = لا توجد)", school.Optional1Name);
+            var opt2 = Field(marksGrid, "المادة الاختيارية الثانية (فارغ = لا توجد)", school.Optional2Name);
+            var location = Field(marksGrid, "مقر اللجنة", school.CommitteeLocation);
+            var srSeat = Field(marksGrid, "أول رقم جلوس للدور الثاني (فارغ = 1)", school.SecondRoundSeatStart == 0 ? "" : school.SecondRoundSeatStart.ToString());
+            var srDate = Field(marksGrid, "تاريخ بداية الدور الثاني (مثال: 2026-09-01)", school.SecondRoundDate.ToString("yyyy-MM-dd"));
+            var marksCard = Card("الدرجات والدور الثاني", marksGrid);
+
+            // ٥) إعدادات المواد: شبكة مدمجة من صفّين بدل عمود واحد طويل (النهاية العظمى لكل مادة لكل الصفوف)
+            var subjBody = new StackPanel();
+            subjBody.Children.Add(new TextBlock
+            {
+                Text = "النهاية العظمى لكل مادة (على كامل البرنامج — تُطبق على كل الصفوف)",
+                FontSize = 12, Margin = new Thickness(4, 0, 4, 6), Foreground = Ui.Res("Muted")
+            });
+            var subjGrid = Fields(2);
             var cfg0 = _db.SubjectConfigs(Grade).GroupBy(c => c.Key).ToDictionary(g => g.Key, g => g.First());
             var rowsCfg = new List<(SubjectConfig Cfg, TextBox Max)>();
             var allSubjects = Enumerable.Range(1, 6)
                 .SelectMany(g => Grades.SubjectsFor(g, school, null))
-                .GroupBy(s => s.Key).Select(g => g.First()).ToList();
-            foreach (var s in allSubjects)
+                .GroupBy(x => x.Key).Select(g => g.First()).ToList();
+            foreach (var subject in allSubjects)
             {
-                cfg0.TryGetValue(s.Key, out var c0);
-                var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 2, 4, 2) };
-                row.Children.Add(new TextBlock { Text = s.Name, Width = 200, VerticalAlignment = System.Windows.VerticalAlignment.Center });
-                var maxBox = new TextBox { Text = (c0?.MaxTotal ?? 100m).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture), Width = 80, VerticalAlignment = System.Windows.VerticalAlignment.Center };
-                row.Children.Add(new TextBlock { Text = "النهاية العظمى:", VerticalAlignment = System.Windows.VerticalAlignment.Center, Margin = new Thickness(8, 0, 4, 0) });
+                cfg0.TryGetValue(subject.Key, out var c0);
+                var row = new DockPanel { Margin = new Thickness(4, 2, 4, 2) };
+                var maxBox = new TextBox
+                {
+                    Text = (c0?.MaxTotal ?? 100m).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture),
+                    Width = 58, FontSize = 12, VerticalAlignment = System.Windows.VerticalAlignment.Center
+                };
+                DockPanel.SetDock(maxBox, Dock.Left);
                 row.Children.Add(maxBox);
-                subjPanel.Children.Add(row);
-                rowsCfg.Add((new SubjectConfig { Key = s.Key }, maxBox));
+                row.Children.Add(new TextBlock
+                {
+                    Text = subject.Name, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis,
+                    Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = System.Windows.VerticalAlignment.Center
+                });
+                subjGrid.Children.Add(row);
+                rowsCfg.Add((new SubjectConfig { Key = subject.Key }, maxBox));
             }
-            subjPanel.Children.Add(Ui.Button("حفظ إعدادات المواد", () =>
+            subjBody.Children.Add(subjGrid);
+            subjBody.Children.Add(Ui.Button("حفظ إعدادات المواد", () =>
             {
                 var list = new List<SubjectConfig>();
                 foreach (var (cfg, maxBox) in rowsCfg)
@@ -1792,12 +1871,10 @@ namespace Kontrol.App
                 ReloadMarks();
                 LoadResults();
             }, "PrimaryButton"));
-            form.Children.Add(subjPanel);
-            SettingsPanel.Children.Add(new Border { Style = (Style)FindResource("Card"), Child = form, Padding = new Thickness(10, 12, 10, 12) });
+            Pair(marksCard, Card("إعدادات المواد", subjBody));
+
             buttons.Children.Add(Ui.Button("حفظ بيانات المدرسة", () =>
             {
-                if (!int.TryParse(Mark.NormalizeDigits(days1.Text), out var d1) || !int.TryParse(Mark.NormalizeDigits(days2.Text), out var d2) || d1 < 1 || d2 < 1)
-                { Ui.Error("عدد أيام الدراسة غير صحيح"); return; }
                 var srSeatText = Mark.NormalizeDigits(srSeat.Text).Trim();
                 if (srSeatText != "" && (!int.TryParse(srSeatText, out var srSeatNo) || srSeatNo < 1))
                 { Ui.Error("أول رقم جلوس للدور الثاني غير صحيح"); return; }
@@ -1810,7 +1887,6 @@ namespace Kontrol.App
                     ControlHead = head.Text, ComputerTeacher = computer.Text, Year = year.Text,
                     CommitteesHead = committeesHead.Text.Trim(), SecurityOfficer = security.Text.Trim(), NightGuard = nightGuard.Text.Trim(),
                     ControlMembers = controlMembers.Text, Observers = observers.Text, FloorSupervisors = floorSupervisors.Text,
-                    SchoolDaysTerm1 = d1, SchoolDaysTerm2 = d2,
                     Optional1Name = opt1.Text.Trim(), Optional2Name = opt2.Text.Trim(), CommitteeLocation = location.Text.Trim(),
                     SecondRoundSeatStart = srSeatText == "" ? 0 : int.Parse(srSeatText), SecondRoundDate = srDateValue
                 };

@@ -43,7 +43,7 @@ namespace Kontrol.App
             panel.Children.Add(new TextBlock
             {
                 Text = "يُطبَّق الاختيار على كل الشاشات والمطبوعات، ولا يتغير إلا من هذا الزر.",
-                Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap,
+                Foreground = Ui.Res("Muted"), TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 12, 0, 0)
             });
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 16, 0, 0) };

@@ -120,8 +120,6 @@ namespace Kontrol.Core
             (raw ?? "").Split(new[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries)
                 .Select(x => x.Trim()).Where(x => x != "").ToList();
         public string Year { get; set; } = "2026/2027";
-        public int SchoolDaysTerm1 { get; set; } = 106;
-        public int SchoolDaysTerm2 { get; set; } = 65;
         /// <summary>اسم المادة الاختيارية الأولى (البيانات I9). فارغ = غير مفعلة.</summary>
         public string Optional1Name { get; set; } = "";
         /// <summary>اسم المادة الاختيارية الثانية (البيانات K9). فارغ = غير مفعلة.</summary>

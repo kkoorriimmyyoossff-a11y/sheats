@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
@@ -81,11 +82,62 @@ namespace Kontrol.App
 
         public static SolidColorBrush Brush(string color) => new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
 
-        /// <summary>لون من ثيم البرنامج الحالي (يتغير مع الثيم مباشرة) مع بديل لو المفتاح غير موجود.</summary>
+        /// <summary>
+        /// لون من ثيم البرنامج الحالي (يتغير مع الثيم مباشرة): كل النصوص والأرقام التي تُنشأ بالكود
+        /// تقرأ المفتاح هنا فتقلب فاتحة في الليلي وغامقة في المريح، بدل التقاط لون لحظة الإنشاء.
+        /// </summary>
         public static Brush Res(string key, string fallback = null)
         {
-            if (Application.Current != null && Application.Current.TryFindResource(key) is Brush brush) return brush;
-            return fallback == null ? Brushes.Transparent : Brush(fallback);
+            var id = key + "|" + (fallback ?? "");
+            lock (_themeBrushes)
+            {
+                if (_resBrushes.TryGetValue(id, out var cached)) return cached;
+                var brush = new ThemeBrush(() => ResolveColor(key, fallback));
+                _resBrushes[id] = brush;
+                return brush;
+            }
+        }
+
+        private static Color ResolveColor(string key, string fallback)
+        {
+            if (Application.Current != null && Application.Current.TryFindResource(key) is SolidColorBrush brush)
+                return brush.Color;
+            return fallback == null ? Colors.Transparent : (Color)ColorConverter.ConvertFromString(fallback);
+        }
+
+        /// <summary>
+        /// لون خلفية ترويسة الشاشة: في الليلي تُحوَّل ألوان المطبوع الفاتحة إلى درجات كحلية غامقة
+        /// فلا يظهر بياض بلا داعي، وتُقرأ مسمياتها باللون الفاتح. المطبوع نفسه لا يتغير.
+        /// </summary>
+        public static Brush HeadBrush(string hex) =>
+            new ThemeBrush(() => HeadColor(hex));
+
+        private static Color HeadColor(string hex)
+        {
+            var color = string.IsNullOrEmpty(hex)
+                ? Colors.White : (Color)ColorConverter.ConvertFromString(hex);
+            if (Theme.Current != Theme.Night || hex == Kontrol.Core.SheetHeader.BandColor) return color;
+            // مزج خفيف من لون المطبوع داخل الكحلي: تظل الفروق بين الخانات بلا بقع فاتحة
+            return Color.FromRgb(
+                (byte)(0x1B + color.R * 0.18),
+                (byte)(0x2C + color.G * 0.18),
+                (byte)(0x34 + color.B * 0.18));
+        }
+
+        internal static readonly List<WeakReference<ThemeBrush>> _themeBrushes = new List<WeakReference<ThemeBrush>>();
+        private static readonly Dictionary<string, ThemeBrush> _resBrushes = new Dictionary<string, ThemeBrush>();
+
+        /// <summary>يُنادى من Theme.Apply بعد تبديل القاموس: تُحدَّث كل الفرش المنشأة بالكود فوراً.</summary>
+        public static void RefreshTheme()
+        {
+            lock (_themeBrushes)
+            {
+                for (var i = _themeBrushes.Count - 1; i >= 0; i--)
+                {
+                    if (_themeBrushes[i].TryGetTarget(out var brush)) brush.Refresh();
+                    else _themeBrushes.RemoveAt(i);
+                }
+            }
         }
 
         /// <summary>توحيد الهمزات والتاء المربوطة والياء حتى يجد البحث الاسم بأي كتابة.</summary>
@@ -134,6 +186,30 @@ namespace Kontrol.App
             w.Loaded += (s, e) => box.Focus();
             return w.ShowDialog() == true ? box.Password : null;
         }
+    }
+
+    /// <summary>
+    /// فرشاة حيّة تقرأ لونها من ثيم البرنامج عند كل تبديل. لا تُجمَّد (Freeze) حتى تبقى قابلة للتحديث
+    /// داخل Setter والأنماط، ومراجعها ضعيفة فلا تُبقي الشاشات القديمة في الذاكرة.
+    /// </summary>
+    public sealed class ThemeBrush : SolidColorBrush
+    {
+        private readonly Func<Color> _provider;
+
+        internal ThemeBrush(Func<Color> provider)
+        {
+            _provider = provider;
+            lock (Ui._themeBrushes) Ui._themeBrushes.Add(new WeakReference<ThemeBrush>(this));
+            Refresh();
+        }
+
+        internal void Refresh()
+        {
+            var color = _provider();
+            if (Color != color) Color = color;
+        }
+
+        protected override bool FreezeCore(bool isChecking) => false;
     }
 
     /// <summary>
@@ -445,7 +521,7 @@ namespace Kontrol.App
     public sealed class OutcomeColor : System.Windows.Data.IValueConverter
     {
         public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) =>
-            Ui.Brush(value as string == "ناجح" ? "#1F7A57" : value as string == "غير مكتمل" ? "#8A99A1" : "#C2600C");
+            Ui.Res(value as string == "ناجح" ? "StatPass" : value as string == "غير مكتمل" ? "StatDim" : "StatWarn");
 
         public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) =>
             throw new NotSupportedException();

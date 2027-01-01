@@ -45,9 +45,6 @@ CREATE TABLE IF NOT EXISTS scores(
   student INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
   subject TEXT NOT NULL, term INTEGER NOT NULL, component TEXT NOT NULL, value TEXT NOT NULL,
   PRIMARY KEY(student, subject, term, component));
-CREATE TABLE IF NOT EXISTS absence(
-  student INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-  term INTEGER NOT NULL, days INTEGER NOT NULL, PRIMARY KEY(student, term));
 CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
 ");
             if (!Query("SELECT name FROM pragma_table_info('students')", r => r.GetString(0)).Contains("desk"))
@@ -114,8 +111,6 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
                     CommitteesHead = Get("committeesHead"), SecurityOfficer = Get("securityOfficer"), NightGuard = Get("nightGuard"),
                     ControlMembers = Get("controlMembers"), Observers = Get("observers"), FloorSupervisors = Get("floorSupervisors"),
                     Year = Get("year", d.Year),
-                    SchoolDaysTerm1 = int.Parse(Get("days1", d.SchoolDaysTerm1.ToString())),
-                    SchoolDaysTerm2 = int.Parse(Get("days2", d.SchoolDaysTerm2.ToString())),
                     Optional1Name = Get("optional1"), Optional2Name = Get("optional2"),
                     CommitteeLocation = Get("committeeLocation"),
                     SecondRoundSeatStart = int.TryParse(Get("secondRoundSeatStart"), out var srSeat) ? srSeat : 0,
@@ -130,7 +125,6 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
                 Set("committeesHead", value.CommitteesHead); Set("securityOfficer", value.SecurityOfficer); Set("nightGuard", value.NightGuard);
                 Set("controlMembers", value.ControlMembers); Set("observers", value.Observers); Set("floorSupervisors", value.FloorSupervisors);
                 Set("year", value.Year);
-                Set("days1", value.SchoolDaysTerm1.ToString()); Set("days2", value.SchoolDaysTerm2.ToString());
                 Set("optional1", value.Optional1Name); Set("optional2", value.Optional2Name);
                 Set("committeeLocation", value.CommitteeLocation);
                 Set("secondRoundSeatStart", value.SecondRoundSeatStart.ToString());
@@ -293,17 +287,6 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
             }
             return result;
         }
-
-        public void SetAbsence(long student, int term, int? days)
-        {
-            if (days == null) Exec("DELETE FROM absence WHERE student=$0 AND term=$1", student, term);
-            else Exec("INSERT OR REPLACE INTO absence VALUES($0,$1,$2)", student, term, days.Value);
-        }
-
-        public Dictionary<(long, int), int> Absences(int grade) => Query(
-                "SELECT a.student,a.term,a.days FROM absence a JOIN students t ON t.id=a.student WHERE t.grade=$0",
-                r => (Id: r.GetInt64(0), Term: r.GetInt32(1), Days: r.GetInt32(2)), grade)
-            .ToDictionary(x => (x.Id, x.Term), x => x.Days);
 
         /// <summary>توزيع أرقام الجلوس واللجان. order: "عام" أو "بنين" أو "بنات".</summary>
         /// <summary>توزيع الأرقام السرية لصف بترتيب أرقام الجلوس: تصاعدي من البداية، أو معكوس من الأعلى نزولاً، أو بصفر بادئ (01).</summary>
@@ -694,8 +677,9 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
                 check.Open();
                 using (var c = check.CreateCommand())
                 {
-                    c.CommandText = "SELECT count(*) FROM sqlite_master WHERE name IN ('settings','students','scores','absence','audit')";
-                    if ((long)c.ExecuteScalar() != 5) throw new InvalidDataException("الملف ليس نسخة احتياطية لهذا البرنامج");
+                    // النسخ القديمة ما زالت تحمل جدول absence؛ لا يُشترط وجوده حتى تُسترجع
+                    c.CommandText = "SELECT count(*) FROM sqlite_master WHERE name IN ('settings','students','scores','audit')";
+                    if ((long)c.ExecuteScalar() != 4) throw new InvalidDataException("الملف ليس نسخة احتياطية لهذا البرنامج");
                 }
                 AutoBackup("قبل-الاسترجاع");
                 check.BackupDatabase(_db);
@@ -708,7 +692,7 @@ CREATE TABLE IF NOT EXISTS audit(at TEXT NOT NULL, action TEXT NOT NULL);
         {
             if (!Password.Verify(password, Get("password"))) return false;
             AutoBackup("قبل-المسح");
-            Transaction(() => Exec("DELETE FROM scores; DELETE FROM absence; DELETE FROM students; DELETE FROM audit;"));
+            Transaction(() => Exec("DELETE FROM scores; DELETE FROM students; DELETE FROM audit;"));
             Log("مسح كل البيانات");
             return true;
         }

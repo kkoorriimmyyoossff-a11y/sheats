@@ -14,7 +14,7 @@ namespace Kontrol.App
     /// <summary>صفحة رصد الدرجات.</summary>
     public partial class MainWindow
     {
-        private const string AbsenceItem = "الغياب (أيام)";
+        private const string AttendanceItem = "نسبة الحضور";
         private const string SumColumn = "sum";
         private const string SearchColumn = "find";
         private string _secondRoundFilter;
@@ -72,8 +72,12 @@ namespace Kontrol.App
             }).ToList();
             if (term < 3)
             {
-                var absences = _db.Absences(grade);
-                items.Add(Item(AbsenceItem, students.Count(s => absences.ContainsKey((s.Id, term))), students.Count));
+                // تاب «نسبة الحضور»: محسوب تلقائياً من «المواظبة والسلوك» في كل مادة،
+                // والعداد يبين كم تلميذاً اكتملت مواظبته في كل المواد (فالرصد الناقص يظهر فوراً).
+                var attendanceSubjects = Attendance.Subjects(grade, _db.School, _db.SubjectConfigs(grade));
+                items.Add(Item(AttendanceItem, students.Count(s =>
+                    scores.TryGetValue(s.Id, out var set) && Attendance.Recorded(set, term, attendanceSubjects) == attendanceSubjects.Count),
+                    students.Count));
             }
             MarkSubject.ItemsSource = items;
             MarkSubject.SelectedIndex = Math.Min(index, items.Count - 1);
@@ -88,7 +92,7 @@ namespace Kontrol.App
                 _loading = true;
                 MarkTerm.SelectedIndex = _markContext.Term - 1;
                 FillSubjects();
-                var name = _markContext.Subject?.Name ?? AbsenceItem;
+                var name = _markContext.Subject?.Name ?? AttendanceItem;
                 MarkSubject.SelectedItem = MarkSubject.Items.Cast<SubjectItem>().First(i => i.Name == name);
                 _loading = false;
                 return;
@@ -145,11 +149,15 @@ namespace Kontrol.App
                 _marks.Columns.Add("id");
                 _marks.Columns.Add("name").Caption = "الاسم";
                 _marks.Columns.Add("seat").Caption = "رقم الجلوس";
-                _marks.Columns.Add("days").Caption = "أيام الغياب";
-                var absences = _db.Absences(grade);
+                _marks.Columns.Add("attendance").Caption = "نسبة الحضور";
+                var scores = _db.Scores(grade);
+                var attendanceSubjects = Attendance.Subjects(grade, _db.School, _db.SubjectConfigs(grade));
                 foreach (var s in _db.Students(grade))
-                    _marks.Rows.Add(s.Id, s.Name, s.SeatNumber == 0 ? "" : s.SeatNumber.ToString(),
-                        absences.TryGetValue((s.Id, term), out var d) ? d.ToString() : "");
+                {
+                    if (!scores.TryGetValue(s.Id, out var set)) set = new ScoreSet();
+                    var percent = Attendance.Percent(set, term, attendanceSubjects);
+                    _marks.Rows.Add(s.Id, s.Name, s.SeatNumber == 0 ? "" : s.SeatNumber.ToString(), Attendance.Text(percent));
+                }
             }
 
             var split = subject != null && subject.HasExam && term < 3;
@@ -229,7 +237,7 @@ namespace Kontrol.App
                         new Binding("[" + key + "]") { Converter = new MarkColor(max.Value) }));
                 if (key == SumColumn)
                 {
-                    style.Setters.Add(new Setter(Control.BackgroundProperty, Ui.Res("HeadBg", "#EDF3F5")));
+                    style.Setters.Add(new Setter(Control.BackgroundProperty, new DynamicResourceExtension("HeadBg")));
                     style.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.Bold));
                 }
                 column.CellStyle = style;
@@ -243,9 +251,8 @@ namespace Kontrol.App
             Add("seat", "الجلوس", 66, true, null);
             if (subject == null)
             {
-                var school = _db.School;
-                var days = term == 1 ? school.SchoolDaysTerm1 : school.SchoolDaysTerm2;
-                Add("days", $"أيام الغياب\n{days}", Share(), false, days);
+                // عمود للعرض فقط: ٥ درجات مواظبة = ١٠٠٪، وكل درجة = ٢٠٪، من مجمل المواد كلها
+                Add("attendance", "نسبة الحضور", Share(), true, null);
                 return;
             }
             var split = subject.HasExam && term < 3;
@@ -452,22 +459,14 @@ namespace Kontrol.App
             if (_marks == null) return true;
             MarksGrid.CommitEdit(DataGridEditingUnit.Row, true);
             var (grade, term, subject) = _markContext;
+            // تاب «نسبة الحضور» محسوب تلقائياً من المواظبة: لا يُدخل ولا يُحفظ منه شيء
+            if (subject == null) { _marks.AcceptChanges(); DirtyText.Text = ""; return true; }
             var errors = new List<string>();
             var pending = new List<Action>();
-            var school = _db.School;
             foreach (DataRow row in _marks.Rows)
             {
                 if (row.RowState != DataRowState.Modified) continue;
                 var id = long.Parse(Convert.ToString(row["id"]), CultureInfo.InvariantCulture);
-                if (subject == null)
-                {
-                    var text = Mark.NormalizeDigits(Convert.ToString(row["days"])).Trim();
-                    var max = term == 1 ? school.SchoolDaysTerm1 : school.SchoolDaysTerm2;
-                    if (text == "") pending.Add(() => _db.SetAbsence(id, term, null));
-                    else if (int.TryParse(text, out var days) && days >= 0 && days <= max) pending.Add(() => _db.SetAbsence(id, term, days));
-                    else errors.Add($"{row["name"]}: أيام الغياب من 0 إلى {max}");
-                    continue;
-                }
                 var cols = ExcelIO.MarkColumns(subject, term).ToList();
                 var splitRow = subject.HasExam && term < 3;
                 var partKeys = Components.Coursework.Select(c => c.Key).ToList();
@@ -490,11 +489,11 @@ namespace Kontrol.App
             if (errors.Count > 0)
             {
                 // بلا تنبيهات مزعجة: الخانات الخاطئة حمراء ولا تُحفظ حتى تُصحح
-                DirtyText.Foreground = Ui.Brush("#B3261E");
+                DirtyText.Foreground = Ui.Res("Danger");
                 DirtyText.Text = $"✗ {errors.Count} خلية خاطئة (بالأحمر) لم تُحفظ — صحّحها ثم احفظ";
                 return false;
             }
-            DirtyText.Foreground = Ui.Brush("#C56A00");
+            DirtyText.Foreground = Ui.Res("Accent");
             _db.Transaction(() => { foreach (var save in pending) save(); });
             _marks.AcceptChanges();
             DirtyText.Text = "";
@@ -502,7 +501,7 @@ namespace Kontrol.App
         }
     }
 
-    /// <summary>أحمر للدرجة الخاطئة، وأصفر للغائب.</summary>
+    /// <summary>خلفية مميزة للدرجة الخاطئة وللغائب، بألوان تتبع الثيم حتى تُقرأ في الليلي.</summary>
     public sealed class MarkColor : IValueConverter
     {
         private readonly decimal _max;
@@ -510,8 +509,8 @@ namespace Kontrol.App
 
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
-            if (!Mark.TryParseEntry(value as string, _max, out var mark, out _)) return Ui.Brush("#F8C9CE");
-            return mark.IsAbsent ? Ui.Brush("#FFF0C2") : System.Windows.Media.Brushes.Transparent;
+            if (!Mark.TryParseEntry(value as string, _max, out var mark, out _)) return Ui.Res("MarkErrorBg");
+            return mark.IsAbsent ? Ui.Res("MarkAbsentBg") : System.Windows.Media.Brushes.Transparent;
         }
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>

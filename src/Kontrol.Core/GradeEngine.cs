@@ -119,7 +119,7 @@ namespace Kontrol.Core
         public string TotalLevel = "";
         public Outcome Outcome;
         public bool AttendanceFailed;
-        /// <summary>نسبة الحضور المحسوبة، أو null إن لم يرصد غياب.</summary>
+        /// <summary>نسبة الحضور المحسوبة من المواظبة، أو null إن لم تُرصد المواظبة بعد.</summary>
         public decimal? AttendancePercent;
         /// <summary>غائب في جميع المواد الأساسية والدين (BZ في "نتيجة دور ثان").</summary>
         public bool OverallAbsent;
@@ -234,7 +234,7 @@ namespace Kontrol.Core
             return total.Value < subject.PassMark ? Levels.NotPassed : Levels.Passed;
         }
 
-        /// <summary>نتيجة آخر العام. attendancePercent = null يعني لا يوجد رصد غياب.</summary>
+        /// <summary>نتيجة آخر العام. attendancePercent = null يعني لم تُرصد المواظبة بعد.</summary>
         public static StudentResult Annual(int grade, ScoreSet scores, decimal? attendancePercent) =>
             Annual(grade, scores, null, "مسلم", attendancePercent);
 
