@@ -18,6 +18,8 @@ namespace Kontrol.Core
         public string FinalDecision = "";
         /// <summary>مجموع أيام الغياب المرصودة (فارغ إن لم يُرصد غياب).</summary>
         public int? AbsenceDays;
+        /// <summary>مفاتيح المواد التي رُصدت لها درجة في تاب «الدور الثاني» بشاشة الرصد (الترم ٣).</summary>
+        public HashSet<string> SecondRoundKeys = new HashSet<string>();
     }
 
     /// <summary>عدّات مستويات مادة واحدة في إحصاء مستويات المواد.</summary>
@@ -83,7 +85,13 @@ namespace Kontrol.Core
                     var decision = GradeEngine.FinalDecision(result, set, grade, s.Status);
                     // قبل رصد درجات الدور الثاني لا قرار نهائي بعد (يظهر "غير مكتمل" في ملاحظات الجدول فقط)
                     row.FinalDecision = decision == "غير مكتمل" ? "" : decision;
-                    if (period == Period.SecondRound) ApplySecondRound(result, set);
+                    if (period == Period.SecondRound)
+                    {
+                        // درجات الدور الثاني القليلة مصدرها تاب «الدور الثاني» في شاشة الرصد
+                        foreach (var subject in Grades.SubjectsFor(grade, school, s.Religion))
+                            if (!set[subject.Key, 3, Components.Total].IsEmpty) row.SecondRoundKeys.Add(subject.Key);
+                        ApplySecondRound(result, set);
+                    }
                 }
                 return row;
             }).ToList();

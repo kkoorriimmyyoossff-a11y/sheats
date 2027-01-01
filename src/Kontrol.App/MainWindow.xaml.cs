@@ -316,7 +316,18 @@ namespace Kontrol.App
             });
 
             // الشيت يُطبع من شاشته، وبقية المطبوعات من شاشة «الطباعة» (الإحصاءات/سجلات الكنترول)
-            void PrintSheet() => ExportResultsPdf("شيت", (sc, g, p, r) => Pdf.ResultSheet(sc, g, p, r, _db.SubjectConfigs(g)));
+            void PrintSheet()
+            {
+                if (CurrentPeriod == Period.SecondRound) { ExportSecondSheet(); return; }
+                ExportResultsPdf("شيت", (sc, g, p, r) => Pdf.ResultSheet(sc, g, p, r, _db.SubjectConfigs(g)));
+            }
+            void ExportSecondSheet()
+            {
+                var rows = Results.Build(_db, Grade, Period.SecondRound);
+                if (rows.Count == 0) { Ui.Error("لا يوجد تلاميذ في هذا الصف"); return; }
+                ExportPdf($"شيت الدور الثاني - {Grades.Name(Grade)}",
+                    Pdf.SecondRoundSheet(_db.School, Grade, rows, _db.SubjectConfigs(Grade)));
+            }
             void PrintCertificates()
             {
                 var selected = SelectedResultRows();
@@ -518,13 +529,7 @@ namespace Kontrol.App
                 var size = desks.Count > 0 ? desks[0] : 30;
                 ExportPdf($"الدور الثاني - أرقام وكشوف {Grades.Name(Grade)}", Pdf.SecondRoundPack(_db.School, Grade, rows, _db.School.SecondRoundSeatStart, size));
             }
-            Click(RepSecondSheet, () =>
-            {
-                var rows = Results.Build(_db, Grade, Period.SecondRound);
-                if (rows.Count == 0) { Ui.Error("لا يوجد تلاميذ في هذا الصف"); return; }
-                ExportPdf($"شيت الدور الثاني - {Grades.Name(Grade)}",
-                    Pdf.SecondRoundSheet(_db.School, Grade, rows, _db.SubjectConfigs(Grade)));
-            });
+            Click(RepSecondSheet, ExportSecondSheet);
             Click(RepLabels, PrintLabels);
             Click(RepCommittees, PrintCallListPdf);
             Click(RepSecondPack, PrintSecondPack);
@@ -852,6 +857,8 @@ namespace Kontrol.App
             var annual = ResultPeriod.SelectedIndex == 1;
             Term1Button.Style = (Style)FindResource(mid ? "TermButtonActive" : "TermButton");
             Term2Button.Style = (Style)FindResource(annual ? "TermButtonActive" : "TermButton");
+            // الدور الثاني: زرار شاشة النتائج يطبع شيت الدور الثاني المدمج مباشرة
+            PdfSheet.Content = ResultPeriod.SelectedIndex == 2 ? "طباعة شيت الدور الثاني" : "طباعة الشيت PDF";
         }
 
         /// <summary>تأكيد كلمة السر قبل أي عملية مسح أو حذف.</summary>
@@ -895,21 +902,24 @@ namespace Kontrol.App
             SyncTermButtons();
             // ترويسة الشيت في الشاشة: نفس تعريف أعمدة الـPDF بالحرف، وأعمدة ثابتة العرض تتزامن معها
             // الترويسة الشريطية عند التمرير الأفقي (ColumnHeaderHeight=0 في XAML)
-            if (CurrentPeriod == Period.MidYear || CurrentPeriod == Period.Annual)
+            if (CurrentPeriod == Period.MidYear || CurrentPeriod == Period.Annual || CurrentPeriod == Period.SecondRound)
             {
                 // شيت نصف العام وشيت آخر العام: تعريف واحد للأعمدة يطبعه الـPDF وتعرضه الشاشة — لا يمكن أن يختلفا
                 // شيت آخر العام يعرض الفصلين معاً: نصف العام + آخر العام + مجموع الفصلين + متوسطهما + التقدير والإجراء
                 var cols = CurrentPeriod == Period.MidYear
                     ? SheetLayout.Mid(_db.School, Grade, _db.SubjectConfigs(Grade))
-                    : Pdf.AnnualColumns(_db.School, Grade, _db.SubjectConfigs(Grade));
+                    : CurrentPeriod == Period.Annual
+                        ? Pdf.AnnualColumns(_db.School, Grade, _db.SubjectConfigs(Grade))
+                        : SheetLayout.SecondRound(_db.School, Grade, _db.SubjectConfigs(Grade));
                 // نفس منطق المطبوع: عرض كل خانة محسوب من نصها (لا فراغ زائد) بمقياس أوضح للشاشة
                 _sheetCols = cols;
                 _sheetWidths = SheetLayout.ContentEm(cols, rows).Select(SheetColumnWidth).ToArray();
                 // عمود «الفصل» أُلغي: مساحته تُوزَّع على «م» والديانة وحالة القيد وتاريخ الميلاد
-                for (var i = 0; i < _sheetCols.Count && i < _sheetWidths.Length; i++)
-                    if (_sheetCols[i].Title == "م" || _sheetCols[i].Title == "الديانة"
-                        || _sheetCols[i].Title == "حالة القيد" || _sheetCols[i].Title == "تاريخ الميلاد")
-                        _sheetWidths[i] += 15;
+                if (CurrentPeriod != Period.SecondRound)
+                    for (var i = 0; i < _sheetCols.Count && i < _sheetWidths.Length; i++)
+                        if (_sheetCols[i].Title == "م" || _sheetCols[i].Title == "الديانة"
+                            || _sheetCols[i].Title == "حالة القيد" || _sheetCols[i].Title == "تاريخ الميلاد")
+                            _sheetWidths[i] += 15;
                 // قيم «نتيجة التلميذ»/«التقدير العام» بخط أصغر: عرضها يُقاس بخطها هي لا بخط البيانات
                 for (var i = 0; i < _sheetCols.Count && i < _sheetWidths.Length; i++)
                 {
@@ -919,6 +929,13 @@ namespace Kontrol.App
                         longest = Math.Max(longest, SheetLayout.EmWidth(_sheetCols[i].Value?.Invoke(r, 1) ?? ""));
                     // ٠٫٨٨ هامش أمان العربي في EmWidth: يُلغى عند القياس بخط ٩٫٥ الفعلي
                     _sheetWidths[i] = Math.Max(_sheetWidths[i], longest / 0.88 * 9.5 + 8);
+                }
+                // خانات السن الثلاث بعرض واحد متناسق، و«يوم» أوسع حاجة بسيطة تكفي رقمين (٢٤، ٢٩…)
+                if (CurrentPeriod != Period.SecondRound)
+                {
+                    var age = new[] { "يوم", "شهر", "سنة" };
+                    for (var i = 0; i < _sheetCols.Count && i < _sheetWidths.Length; i++)
+                        if (age.Contains(_sheetCols[i].Title)) _sheetWidths[i] = AgeColumnWidth;
                 }
                 // عمود الاسم يُقاس من أطول اسم فعلي (رباعي) بلا قيمة ثابتة تقصّ الأسماء الطويلة
                 RenderSheet();
@@ -1000,6 +1017,8 @@ namespace Kontrol.App
 
         // ارتفاع ترويسة شاشة الشيت: يكفي لالتفاف العناوين بعد تضييق الخانات على قد نصها
         private const double SheetStripHeight = 118;
+        /// <summary>خانات السن (يوم/شهر/سنة) بعرض واحد متناسق يكفي رقمين كبار بلا قصّ ولا فراغ زائد.</summary>
+        private const double AgeColumnWidth = 45;
 
         /// <summary>عرض خانة الشاشة = عرض نصها (نفس SheetLayout.ContentEm) بزيادة أمان صغيرة،
         /// مضروباً في حجم خط الشاشة — لا فراغ يمين وشمال، ولا قصّ للأرقام ولا للأسماء الرباعية.</summary>

@@ -59,6 +59,44 @@ namespace Kontrol.Tests
         }
 
         /// <summary>
+        /// شيت الدور الثاني: تعريف مدمج واحد للشاشة والـPDF، عمود درجة واحد لكل مادة بنهايته،
+        /// بلا «التقدير/الدرجة/الإجراء» لكل مادة، ومواد الصفوف ١–٣ أقل من ٤–٦.
+        /// </summary>
+        [Theory]
+        [InlineData(2)]
+        [InlineData(4)]
+        public void SecondRoundColumnsAreCompactAndShared(int grade)
+        {
+            var cols = SheetLayout.SecondRound(School(), grade, null);
+            Assert.InRange(cols.Count, 10, grade <= 3 ? 18 : 24);
+            Assert.Equal(cols.Count, cols.Select(c => c.Key).Distinct().Count());
+            Assert.Contains(cols, c => c.Title == "اسم التلميذ");
+            Assert.Contains(cols, c => c.Title == "مجموع المواد الأساسية");
+            Assert.Contains(cols, c => c.Title == "نتيجة التلميذ");
+            Assert.DoesNotContain(cols, c => c.Title == "التقدير" || c.Title == "الإجراء" || c.Title == "ملف التقييم");
+            Assert.All(cols.Where(c => c.Subject != ""), c => Assert.True(c.Max != "" && c.Min != "", "النهايتان تحت كل مادة"));
+            Assert.NotEmpty(SheetHeader.Build(cols));
+        }
+
+        /// <summary>
+        /// شيت آخر العام للصفوف ٤–٦: «الديانة» و«حالة القيد» على قد النص، والفرق لخانة الاسم،
+        /// أما الصفوف ١–٣ و«تاريخ الميلاد» فتبقى كما هي.
+        /// </summary>
+        [Fact]
+        public void AnnualUpperNameColumnGainsReligionAndStatusSpace()
+        {
+            var lower = Pdf.AnnualColumns(School(), 1, null);
+            var upper = Pdf.AnnualColumns(School(), 4, null);
+            float W(IReadOnlyList<SheetColumn> cols, string title) => cols.First(c => c.Title == title).Width;
+            Assert.True(W(upper, "الديانة") < 13f, "خانة الديانة لسه أوسع من «مسلم»");
+            Assert.True(W(upper, "حالة القيد") < 13f, "خانة حالة القيد لسه أوسع من «منقول»");
+            Assert.True(W(upper, "تاريخ الميلاد") > W(upper, "الديانة") + 4f);
+            Assert.True(W(upper, "اسم التلميذ") > W(lower, "اسم التلميذ") + 8f);
+            Assert.Equal(W(lower, "الديانة"), W(lower, "حالة القيد"));
+            Assert.Equal(25f, W(lower, "اسم التلميذ"));
+        }
+
+        /// <summary>
         /// ترويسة الشيت (نصف العام وآخر العام): مصدر واحد يقرأه المطبوع والشاشة.
         /// المسميات تُكتب كاملة في خانة واحدة ولا تُفكَّك إلى حروف، ومسميات الدرجات رأسية،
         /// وأسماء المواد أفقية، وكل خانة داخل حدود الترويسة، وكل (عمود، صف) مغطى مرة واحدة بلا تداخل.

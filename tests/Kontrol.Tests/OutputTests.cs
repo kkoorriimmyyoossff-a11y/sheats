@@ -327,9 +327,21 @@ namespace Kontrol.Tests
                         var midRows = Results.Build(db, 4, Period.MidYear);
                         var nameEm = SheetLayout.ContentEm(midCols, midRows)[1];
                         Assert.Equal(Math.Max(32, nameEm * 15.0 * 1.06 + 8), resultsGrid.Columns[1].Width.Value, 3);
+                        // خانات السن الثلاث متناسقة وتكفي رقمين كبار في «يوم»
+                        var age = new[] { "يوم", "شهر", "سنة" };
+                        var ageWidths = midCols.Select((c, i) => (c, i)).Where(x => age.Contains(x.c.Title))
+                            .Select(x => resultsGrid.Columns[x.i].Width.Value).ToList();
+                        Assert.Equal(3, ageWidths.Count);
+                        Assert.All(ageWidths, w => Assert.Equal(45d, w, 3));
                         // اسم كل شريط داخل الشريط الداكن نفسه (في وسطه)، يتحرك معه ولا يثبت على الشاشة
                         AssertStripLabel(main, SheetLayout.BandCounted);
                         AssertStripLabel(main, SheetLayout.BandOther);
+                        // تاب «الدور الثاني»: زرار شيت الدور الثاني + نفس التعريف المدمج (أعمدة قليلة)
+                        periods.SelectedIndex = 2;
+                        tabs.SelectedIndex = 3;
+                        Assert.Equal("طباعة شيت الدور الثاني",
+                            (string)((System.Windows.Controls.Button)main.FindName("PdfSheet")).Content);
+                        Assert.InRange(resultsGrid.Columns.Count, 10, 24);
                         periods.SelectedIndex = 1;
                         tabs.SelectedIndex = 3;
                         // كروت سجلات الكنترول الـ27 مع معايناتها التوضيحية المصغّرة

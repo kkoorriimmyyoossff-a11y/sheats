@@ -188,6 +188,33 @@ namespace Kontrol.Tests
             }
         }
 
+        /// <summary>شيت الدور الثاني يستوعب ٥٠ اسماً في الصفحة (بياناته قليلة) وترقيم صفحاته كباقي الشيتات.</summary>
+        [Fact]
+        public void SecondRoundSheetKeepsFiftyStudentsPerPage()
+        {
+            using (var db = Db(out var school))
+            {
+                for (var i = 0; i < 55; i++)
+                {
+                    var student = new Student { Grade = 4, Name = $"تلميذ دور ثان {i}", SeatNumber = 4001 + i, Status = "منقول" };
+                    db.Save(student);
+                    foreach (var subject in Grades.Subjects(4).Where(s => s.HasExam))
+                    {
+                        db.SetMark(student.Id, subject.Key, 1, Components.Total, Mark.Of(20));
+                        db.SetMark(student.Id, subject.Key, 1, Components.Exam, Mark.Of(20));
+                        db.SetMark(student.Id, subject.Key, 2, Components.Total, Mark.Of(20));
+                        db.SetMark(student.Id, subject.Key, 2, Components.Exam, Mark.Of(20));
+                    }
+                    db.SetMark(student.Id, "science", 3, Components.Total, Mark.Of(55));
+                }
+                var rows = Results.Build(db, 4, Period.SecondRound);
+                int Pages(int count) => Pdf.SecondRoundSheet(school, 4, rows.Take(count).ToList(), null)
+                    .GenerateImages(new QuestPDF.Infrastructure.ImageGenerationSettings { RasterDpi = 10 }).ToList().Count;
+                Assert.Equal(1, Pages(50));
+                Assert.Equal(2, Pages(51));
+            }
+        }
+
         [Fact]
         public void SecondRoundSheetBuildsWithAllSubjects()
         {

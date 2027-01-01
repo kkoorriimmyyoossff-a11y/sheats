@@ -392,6 +392,71 @@ namespace Kontrol.Core
         }
 
         /// <summary>
+        /// أعمدة «شيت الدور الثاني» المدمج: مصدر واحد تقرأه شاشة النتائج والـPDF معاً.
+        /// بياناته قليلة (درجات الترم ٣ من تاب «الدور الثاني» في شاشة الرصد)، فلكل مادة عمود درجة واحد
+        /// بنهايته العظمى والصغرى، بلا «التقدير/الدرجة/الإجراء» لكل مادة؛ والصفوف ١–٣ موادها أقل من ٤–٦.
+        /// </summary>
+        public static List<SheetColumn> SecondRound(SchoolInfo school, int grade, IReadOnlyList<SubjectConfig> configs)
+        {
+            var display = Grades.DisplaySubjects(grade, school, configs, true);
+            var coreMax = display.Where(d => d.Counted).Sum(d => d.MaxTotal);
+            var cols = new List<SheetColumn>();
+            void Add(string key, string title, float width, Func<ResultRow, int, string> get,
+                string band = "", string subject = "", string max = "", string min = "",
+                bool slant = false, bool tiny = false)
+                => cols.Add(new SheetColumn
+                {
+                    Key = key, Band = band, Subject = subject, Title = title, Max = max, Min = min,
+                    Slant = slant, TinyValues = tiny, Width = width, Value = get
+                });
+
+            Add("sr_seq", "م", 4.7f, (r, i) => i.ToString());
+            Add("sr_name", "اسم التلميذ", 25f, (r, i) => r.Student.Name);
+            Add("sr_absence", "الغياب", 6f, (r, i) => r.AbsenceDays.HasValue ? r.AbsenceDays.Value.ToString() : "", slant: true);
+            Add("sr_status", "حالة القيد", 10f, (r, i) => r.Student.Status, slant: true);
+            Add("sr_result", "نتيجة التلميذ", 14f, (r, i) => r.SecondRound, slant: true, tiny: true);
+
+            // خانة واحدة لكل مادة: تظهر فقط درجة المادة التي رُصدت في الدور الثاني
+            void SubjectColumn(string key, string name, decimal max, decimal min, string band)
+            {
+                Add("sr_" + key, "الدرجة", 10f, (r, i) =>
+                {
+                    if (!r.SecondRoundKeys.Contains(key)) return "";
+                    var s = Find(r, key, null);
+                    return s == null ? "" : Fmt(s.Score);
+                }, band, name, FmtMax(max), FmtMax(min), slant: true);
+            }
+            foreach (var s in display.Where(d => d.Counted))
+                SubjectColumn(s.Key, s.Name, s.MaxTotal, s.PassMark, BandCounted);
+
+            // المجموع والتقدير والإجراء العام بعد استبدال درجات الدور الثاني بمتوسط الفصلين
+            decimal Total(ResultRow r)
+            {
+                var sum = 0m;
+                foreach (var s in r.Result.Subjects)
+                    if (s.Subject.Counted && s.Complete && s.Score.IsNumber) sum += s.Score.Value;
+                return sum;
+            }
+            bool IncompleteCore(ResultRow r) => r.Result.Subjects.Any(s => s.Subject.Counted && !s.Complete);
+            Add("sr_total", "مجموع المواد الأساسية", 12f,
+                (r, i) => IncompleteCore(r) ? "" : Mark.Of(Total(r)).ToString(),
+                max: FmtMax(coreMax), min: FmtMax(coreMax / 2m), slant: true);
+            Add("sr_level", "التقدير العام", 10f,
+                (r, i) => IncompleteCore(r) ? "" : Levels.Of(Total(r), coreMax), slant: true, tiny: true);
+            Add("sr_proc", "الإجراء العام", 10f,
+                (r, i) => IncompleteCore(r) ? "" : Levels.ProcedureOf(Levels.Of(Total(r), coreMax), false),
+                slant: true, tiny: true);
+
+            foreach (var s in display.Where(d => !d.Counted))
+                SubjectColumn(s.Key, s.Name, s.MaxTotal, s.PassMark, BandOther);
+            Add("sr_rank", "الترتيب", 6.5f,
+                (r, i) => r.Result.Rank == 0 ? "" : r.Result.Rank.ToString(), slant: true);
+            Add("sr_attendance", "نسبة الحضور", 8f,
+                (r, i) => r.Result.AttendancePercent.HasValue ? Percent(r.Result.AttendancePercent.Value) : "", slant: true);
+            return cols;
+        }
+
+        /// <summary>
         /// الرسب في تقدير مادة: «دون المستوى» (المواد الدراسية) أو «لم يجتز» (الدين والأنشطة).
         /// الغياب «غ» ليس رسوباً في الدرجة فلا تُرسم حوله دائرة.
         /// </summary>

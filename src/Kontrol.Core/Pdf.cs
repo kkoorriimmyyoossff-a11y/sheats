@@ -32,7 +32,7 @@ namespace Kontrol.Core
             _ready = true;
         }
 
-        private static IDocument Document(SchoolInfo school, string title, PageSize size, Action<ColumnDescriptor> content, float margin = 24f)
+        private static IDocument Document(SchoolInfo school, string title, PageSize size, Action<ColumnDescriptor> content, float margin = 24f, bool sheetBadge = false)
         {
             Setup();
             return QuestPDF.Fluent.Document.Create(doc => doc.Page(page =>
@@ -59,18 +59,32 @@ namespace Kontrol.Core
                     head.Item().AlignCenter().PaddingTop(3).PaddingBottom(2).Text(title).FontSize(14).Bold().FontColor(Primary);
                 });
                 page.Content().Column(content);
-                page.Footer().BorderTop(1).BorderColor(Primary).PaddingTop(4).Row(row =>
-                {
-                    row.RelativeItem().Text(Branding.Credit).FontSize(8).FontColor(Colors.Grey.Darken2);
-                    row.ConstantItem(90).Text(t =>
+                // ترقيم الشيتات: رقم الصفحة داخل دائرة كبيرة في يمين ووسط ويسار التذييل
+                // (نفس شيتَي الفصل الأول والثاني)، وباقي المستندات تذييلها المعتاد
+                if (sheetBadge)
+                    page.Footer().PaddingTop(2).Column(foot =>
                     {
-                        t.DefaultTextStyle(s => s.FontSize(8));
-                        t.Span("صفحة ");
-                        t.CurrentPageNumber();
-                        t.Span(" من ");
-                        t.TotalPages();
+                        foot.Item().Row(row =>
+                        {
+                            row.RelativeItem().Element(PageBadge);
+                            row.RelativeItem().AlignCenter().Element(PageBadge);
+                            row.RelativeItem().AlignLeft().Element(PageBadge);
+                        });
+                        foot.Item().AlignCenter().PaddingTop(1).Text(Branding.Credit).FontSize(7).FontColor(Colors.Grey.Darken2);
                     });
-                });
+                else
+                    page.Footer().BorderTop(1).BorderColor(Primary).PaddingTop(4).Row(row =>
+                    {
+                        row.RelativeItem().Text(Branding.Credit).FontSize(8).FontColor(Colors.Grey.Darken2);
+                        row.ConstantItem(90).Text(t =>
+                        {
+                            t.DefaultTextStyle(s => s.FontSize(8));
+                            t.Span("صفحة ");
+                            t.CurrentPageNumber();
+                            t.Span(" من ");
+                            t.TotalPages();
+                        });
+                    });
             }));
         }
 
@@ -714,6 +728,23 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                     new[] { 152, 153, 154, 155, 156, 157, 158, 159, 161, 162 }, "level2", "مواد و أنشطة غير مضافة للمجموع");
 
             cols.Add(new SheetCol { Title = "نسبة الحضور", Slant = true, Width = 6.5f, Value = (r, i) => r.Result.AttendancePercent.HasValue ? Percent(r.Result.AttendancePercent.Value) : "" });
+            if (upper)
+            {
+                // الصفوف ٤–٦: «الديانة» و«حالة القيد» أوسع من «مسلم»/«منقول» بفراغ قبل النص وبعده،
+                // فتُضبطان على قد النص بالظبط (النص + الحدود والحشو)، والفرق يُضاف لخانة الاسم
+                // حتى لا ينزل الاسم الرباعي لسطر ثانٍ. «تاريخ الميلاد» والصفوف ١–٣ لا تتغيّر.
+                float Weight(SheetCol c) => (c.Width < 6f ? c.Width * 2.3f : c.Width * 1.05f)
+                    * (c.Title == "اسم التلميذ" ? 1.2f : 1f);   // نفس أوزان SheetTable
+                var total = cols.Sum(Weight);
+                var contentPt = 120f * 28.3465f - 40f;
+                var textPt = Math.Max(SheetLayout.EmWidth("مسلم"), SheetLayout.EmWidth("منقول"))
+                    / 0.88f * SheetLayout.MidMaxFont * 1.02f + 4.5f;
+                var exact = (float)(textPt / contentPt * total / 1.05f);
+                var freed = 18.1f - exact;
+                cols[4].Width = exact;
+                cols[5].Width = exact;
+                cols[1].Width += 2f * freed / 1.2f;   // الاسم يُضرب في ١٫٢ في شيت آخر العام
+            }
             return cols;
         }
 
@@ -1228,33 +1259,23 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
             });
 
         /// <summary>
-        /// شيت الدور الثاني: نفس شكل شيت الكنترول اليدوي — لكل مادة خانة تقدير وخانة درجة من 100 وخانة إجراء،
-        /// ثم عمود «مجموع المواد الأساسية» بتقديره وإجرائه، مع الغياب وحالة القيد والنتيجة.
-        /// لا توجد أي تقسيمات (ملف تقييم/امتحان...) لأن المادة كلها من 100 في الدور الثاني.
-        /// الأعمدة تبدأ بالبيانات ثم المواد الأساسية ثم مجموعها ثم باقي المواد (وأولها التربية الدينية).
+        /// شيت الدور الثاني: نفس تعريف الأعمدة المدمج الذي تقرأه شاشة «الدور الثاني» (مصدر واحد)،
+        /// ٥٠ اسماً في الصفحة لأن بياناته قليلة، وترقيم الصفحات بدائرة كبيرة كشيتَي الفصلين،
+        /// وكل الأعمدة تُطبع دائماً كما في الشيت الورقي.
         /// </summary>
         public static IDocument SecondRoundSheet(SchoolInfo school, int grade, IReadOnlyList<ResultRow> rows, IReadOnlyList<SubjectConfig> configs = null)
         {
             Setup();
-            var subjects = Grades.DisplaySubjects(grade, school, configs).ToList();
-            // ترتيب الأعمدة: المواد الأساسية ← مجموع المواد الأساسية ← باقي المواد (وأولها التربية الدينية)
-            var layout = new List<(Subject Subject, bool Total)>();
-            foreach (var subject in subjects.Where(x => x.Counted)) layout.Add((subject, false));
-            layout.Add((null, true));
-            foreach (var subject in subjects.Where(x => !x.Counted)) layout.Add((subject, false));
-            var totalColumns = 5 + layout.Count * 3;
-            // ورقة أفقية: A4 حتى 6 مواد، وA3 للمواد الكثيرة (الصفوف 4–6) حتى تبقى الخانات مقروءة
-            var size = totalColumns <= 22 ? PageSizes.A4.Landscape() : PageSizes.A3.Landscape();
-            var font = totalColumns <= 22 ? 9f : 7.5f;
-            const string gold = "#FFC000";
-            const string goldSoft = "#FFD75E";
-            const string goldLine = "#7F5F00";
-
-            IContainer Head(IContainer c, bool strong) => c.Border(0.9f).BorderColor(goldLine)
-                .Background(strong ? gold : goldSoft).Padding(1.6f).AlignCenter().AlignMiddle();
-            IContainer Body(IContainer c, bool shade) => c.Border(0.5f).BorderColor(Colors.Grey.Lighten1)
-                .Background(shade ? "#FFF8E1" : "#FFFFFF").Padding(1.2f).AlignCenter().AlignMiddle();
-
+            var cols = SheetLayout.SecondRound(school, grade, configs).Select(c => new SheetCol
+            {
+                Key = c.Key, Band = c.Band, Group = c.Subject, Subject = c.Term,
+                Title = c.Title, Max = c.Max, Min = c.Min, Slant = c.Slant,
+                TinyValues = c.TinyValues, Alarm = c.Alarm, Width = c.Width, Value = c.Value
+            }).ToList();
+            const int perPage = 50;
+            var font = grade <= 3 ? 9f : 8.5f;
+            // ورقة مريحة تكفي ٥٠ صفاً + الترويسة المدوّرة + تذييل الترقيم، والاسم ما ينزلش سطرين
+            var size = new PageSize(59.4f, 45f, Unit.Centimetre);
             return Document(school, "شيت الدور الثاني — " + Grades.Name(grade), size, column =>
             {
                 if (rows.Count == 0)
@@ -1262,96 +1283,14 @@ private static readonly float[] Widths_year_46 = { 3.62f, 4.75f, 25.00f, 4.88f, 
                     column.Item().PaddingTop(20).AlignCenter().Text("لا يوجد تلاميذ في هذا الصف").FontSize(12);
                     return;
                 }
-                column.Item().Table(table =>
+                for (var start = 0; start < rows.Count; start += perPage)
                 {
-                    table.ColumnsDefinition(d =>
-                    {
-                        d.RelativeColumn(0.55f);   // م
-                        d.RelativeColumn(3.6f);    // الاسم
-                        d.RelativeColumn(0.7f);    // الغياب
-                        d.RelativeColumn(1.05f);   // حالة القيد
-                        d.RelativeColumn(1.8f);    // النتيجة
-                        foreach (var _ in layout)
-                        {
-                            d.RelativeColumn(1.25f);  // التقدير
-                            d.RelativeColumn(0.7f);   // الدرجة
-                            d.RelativeColumn(1.45f);  // الإجراء
-                        }
-                    });
-
-                    table.Header(h =>
-                    {
-                        foreach (var title in new[] { "م", "الاسم", "الغياب", "حالة القيد", "النتيجة" })
-                            h.Cell().RowSpan(2).Element(c => Head(c, true)).Text(title).FontSize(font + 1f).Bold();
-                        foreach (var (subject, isTotal) in layout)
-                            h.Cell().ColumnSpan(3).Element(c => Head(c, true))
-                                .Text(isTotal ? "مجموع المواد الأساسية" : subject.Name).FontSize(font + 0.5f).Bold();
-                        foreach (var (subject, isTotal) in layout)
-                        {
-                            h.Cell().Element(c => Head(c, false)).Text("التقدير").FontSize(font - 0.5f).Bold();
-                            h.Cell().Element(c => Head(c, false))
-                                .Text(isTotal ? FmtMax(subjects.Where(x => x.Counted).Sum(x => x.MaxTotal)) : FmtMax(subject.MaxTotal))
-                                .FontSize(font - 0.5f).Bold();
-                            h.Cell().Element(c => Head(c, false)).Text("الإجراء").FontSize(font - 0.5f).Bold();
-                        }
-                    });
-
-                    var seq = 0;
-                    foreach (var row in rows)
-                    {
-                        seq++;
-                        var shade = seq % 2 == 0;
-                        var r = row.Result;
-                        var round = new HashSet<string>(GradeEngine.SecondRoundSubjects(r).Select(x => x.Key));
-                        void C(string text, bool right = false)
-                        {
-                            if (right) table.Cell().Element(c => Body(c, shade)).AlignRight().Text(text ?? "").FontSize(font);
-                            else table.Cell().Element(c => Body(c, shade)).Text(text ?? "").FontSize(font);
-                        }
-
-                        C(seq.ToString());
-                        C(row.Student.Name, true);
-                        C(row.AbsenceDays.HasValue ? row.AbsenceDays.Value.ToString() : "");
-                        C(row.Student.Status);
-                        C(row.SecondRound);
-
-                        var coreMax = subjects.Where(x => x.Counted).Sum(x => x.MaxTotal);
-                        foreach (var (subject, isTotal) in layout)
-                        {
-                            if (isTotal)
-                            {
-                                var sum = 0m;
-                                var sumAbsent = false;
-                                var sumComplete = true;
-                                foreach (var core in subjects.Where(x => x.Counted))
-                                {
-                                    var coreResult = Grades.FindResult(r, core);
-                                    var coreScore = coreResult == null ? Mark.Empty : coreResult.Score;
-                                    if (coreScore.IsAbsent) sumAbsent = true;
-                                    else if (coreScore.IsNumber) sum += coreScore.Value;
-                                    else sumComplete = false;
-                                }
-                                var totalText = sumAbsent ? Levels.Absent : sumComplete ? Mark.Of(sum).ToString() : "";
-                                var totalLevel = sumAbsent ? Levels.Absent
-                                    : sumComplete ? Levels.Of(sum, coreMax) : "";
-                                C(totalLevel);
-                                C(totalText);
-                                C(totalLevel == "" ? "" : Levels.ProcedureOf(totalLevel, false));
-                                continue;
-                            }
-                            var result = Grades.FindResult(r, subject);
-                            var inRound = round.Contains(subject.Key);
-                            var mark = inRound && result != null ? result.Score : Mark.Empty;
-                            var shown = inRound && !mark.IsEmpty;
-                            C(shown && result.Complete ? result.Level : "");
-                            C(shown ? (mark.IsAbsent ? Levels.Absent : mark.ToString()) : "");
-                            C(shown && result.Complete ? result.Procedure : "");
-                        }
-                    }
-                });
-
+                    if (start > 0) column.Item().PageBreak();
+                    var chunk = rows.Skip(start).Take(perPage).ToList();
+                    column.Item().Element(c => SheetTable(c, cols, chunk, font, 2f, start + 1, true));
+                }
                 Signatures(column, school);
-            }, margin: 12f);
+            }, margin: 12f, sheetBadge: true);
         }
 
         public static IDocument SecondRoundList(SchoolInfo school, int grade, Period period, IReadOnlyList<ResultRow> rows) =>
