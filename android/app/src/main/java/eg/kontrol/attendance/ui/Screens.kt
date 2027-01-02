@@ -463,7 +463,7 @@ fun SettingsScreen(snap: Snapshot, onBack: () -> Unit) {
                     Column {
                         KeyValue("المطور", snap.developer)
                         KeyValue("رقم التواصل", snap.phone)
-                        Text(s.school.credit, style = MaterialTheme.typography.bodySmall, color = MutedInk)
+                        Text(s.credit, style = MaterialTheme.typography.bodySmall, color = MutedInk)
                     }
                 }
             }
