@@ -100,12 +100,13 @@ class SnapshotTest {
 
     @Test
     fun tabNamesAreTheDesktopNames() {
-        assertEquals(7, ScreenTitles.size)
+        assertEquals(5, ScreenTitles.size)
         assertEquals("الرئيسية", ScreenTitles[0])
-        assertEquals("رصد الدرجات", ScreenTitles[2])
-        assertEquals("الجلوس واللجان", ScreenTitles[4])
-        assertEquals("النسخ والبيانات", ScreenTitles[5])
+        assertEquals("الجلوس واللجان", ScreenTitles[2])
+        assertEquals("النسخ والبيانات", ScreenTitles[3])
         assertEquals(false, ScreenTitles.contains("الشيت"))
+        assertEquals(false, ScreenTitles.contains("الطباعة"))
+        assertEquals(false, ScreenTitles.contains("رصد الدرجات"))
         assertEquals("الصف السادس", gradeShort(6))
         assertNotEquals("غياب الكنترول", ScreenTitles[0])
     }
@@ -136,5 +137,17 @@ class SnapshotTest {
         assertEquals(1, o.committees)
         assertEquals(1, o.grades.size)
         assertEquals("ناجح", o.outcomes[0].label)
+    }
+
+    @Test
+    fun committeesAreCountedOnceAcrossPairedGrades() {
+        val committees = (1..9).joinToString(",") { "{\"number\":$it,\"count\":0,\"desks\":30}" }
+        val g1 = """{"grade":1,"name":"صف","coreMax":300,"subjects":[],"students":[],"scores":[],"committees":[$committees],"results":[]}"""
+        val g2 = g1.replace("\"grade\":1", "\"grade\":2")
+        val json = """{"format":"kontrol-mobile","school":{"school":"م"},"grades":[$g1,$g2]}"""
+        val snap = Snapshot.parse(json)
+        assertEquals(9, snap.committeeCount)
+        assertEquals(9, snap.overview().committees)
+        assertEquals(2, snap.overview().grades.size)
     }
 }

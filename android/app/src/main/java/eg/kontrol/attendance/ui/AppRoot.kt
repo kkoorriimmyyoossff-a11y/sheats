@@ -1,6 +1,7 @@
 package eg.kontrol.attendance.ui
 
 import android.content.Context
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,7 +31,7 @@ import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppRoot(context: Context) {
+fun AppRoot(context: Context, incoming: Uri? = null, onConsumed: () -> Unit = {}) {
     var snapshot by remember { mutableStateOf<Snapshot?>(null) }
     var message by remember { mutableStateOf("") }
     var screen by remember { mutableStateOf<String?>(null) }
@@ -40,15 +41,8 @@ fun AppRoot(context: Context) {
     val scope = rememberCoroutineScope()
     val file = remember { File(context.filesDir, "snapshot.json") }
 
-    LaunchedEffect(Unit) {
-        val loaded = withContext(Dispatchers.IO) {
-            runCatching { Snapshot.parse(file.readText(Charsets.UTF_8)) }.getOrNull()
-        }
-        if (loaded != null) snapshot = loaded
-    }
-
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    /** قراءة النسخة من أي مصدر: اختيار ملف من داخل التطبيق أو فتحه من مدير الملفات/واتساب. */
+    val importUri: (Uri) -> Unit = { uri ->
         scope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 runCatching {
@@ -71,6 +65,25 @@ fun AppRoot(context: Context) {
                 message = "تعذر قراءة الملف: ${loaded.exceptionOrNull()?.message ?: "خطأ غير معروف"}"
             }
         }
+    }
+
+    LaunchedEffect(Unit) {
+        val loaded = withContext(Dispatchers.IO) {
+            runCatching { Snapshot.parse(file.readText(Charsets.UTF_8)) }.getOrNull()
+        }
+        if (loaded != null) snapshot = loaded
+    }
+
+    // فتح ملف النسخة مباشرة من خارج التطبيق («افتح بـ MYcontrol»)
+    LaunchedEffect(incoming) {
+        if (incoming != null) {
+            importUri(incoming)
+            onConsumed()
+        }
+    }
+
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) importUri(uri)
     }
     val onImport: () -> Unit = { launcher.launch("*/*") }
     val onOpenStudent: (Long) -> Unit = { id -> detailGrade = grade; studentDetail = id; message = "" }
@@ -113,8 +126,6 @@ fun AppRoot(context: Context) {
             } else {
                 when (screen) {
                     "students" -> StudentsScreen(snap, grade, { grade = it }, goHome, onOpenStudent)
-                    "marks" -> MarksScreen(snap, grade, { grade = it }, goHome, onOpenStudent)
-                    "print" -> PrintScreen(snap, grade, { grade = it }, goHome)
                     "committees" -> CommitteesScreen(snap, grade, { grade = it }, goHome, onOpenStudent)
                     "backup" -> BackupScreen(snap, onImport, message, goHome)
                     "settings" -> SettingsScreen(snap, goHome)

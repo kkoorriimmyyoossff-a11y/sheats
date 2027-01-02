@@ -24,7 +24,8 @@ data class Snapshot(
     fun grade(number: Int): GradeData? = grades.firstOrNull { it.grade == number }
 
     val studentCount: Int get() = grades.sumOf { it.students.size }
-    val committeeCount: Int get() = grades.sumOf { it.committees.size }
+    /** اللجان مشتركة بين الصفوف (كل صفين معاً): تُعدّ أرقام اللجان الفريدة مرة واحدة. */
+    val committeeCount: Int get() = grades.flatMap { it.committees.map { c -> c.number } }.distinct().size
     val scoreCount: Int get() = grades.sumOf { it.scores.size }
 
     companion object {

@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
@@ -45,14 +44,10 @@ import eg.kontrol.attendance.data.Snapshot
 import eg.kontrol.attendance.data.Student
 import eg.kontrol.attendance.data.committeeLabel
 import eg.kontrol.attendance.data.gradeShort
-import eg.kontrol.attendance.data.levelStats
 import eg.kontrol.attendance.data.maxText
-import eg.kontrol.attendance.data.outcomeStats
 import eg.kontrol.attendance.data.overview
 import eg.kontrol.attendance.data.percentText
 import eg.kontrol.attendance.data.periodLabel
-import eg.kontrol.attendance.data.studentStats
-import eg.kontrol.attendance.data.subjectStats
 import eg.kontrol.attendance.data.termLabel
 
 private val Periods = listOf("mid", "annual", "second")
@@ -68,10 +63,10 @@ fun HomeScreen(snap: Snapshot, onOpen: (String) -> Unit) {
                 Column {
                     StatPair("التلاميذ", o.students.total.toString(), "اكتمل رصدهم", o.students.complete.toString())
                     StatPair("نسبة اكتمال التلاميذ", "${o.students.percent}٪", "رصد جزئي", o.students.partial.toString())
-                    StatPair("لم يُرصد بعد", o.students.none.toString(), "درجات لم تُرصد", o.students.missingGrades.toString())
-                    StatPair("المواد", o.subjects.total.toString(), "اكتمل رصدها", o.subjects.complete.toString())
-                    StatPair("نسبة اكتمال المواد", "${o.subjects.percent}٪", "رصد جزئي للمواد", o.subjects.partial.toString())
-                    StatPair("اللجان", o.committees.toString(), "الصفوف", o.grades.size.toString())
+                    StatPair("لم يُرصد بعد", o.students.none.toString(), "المواد", o.subjects.total.toString())
+                    StatPair("اكتمل رصدها", o.subjects.complete.toString(), "نسبة اكتمال المواد", "${o.subjects.percent}٪")
+                    StatPair("رصد جزئي للمواد", o.subjects.partial.toString(), "اللجان", o.committees.toString())
+                    LabeledNumber("الصفوف", o.grades.size.toString())
                 }
             }
         }
@@ -80,12 +75,6 @@ fun HomeScreen(snap: Snapshot, onOpen: (String) -> Unit) {
         item {
             Row(Modifier.fillMaxWidth()) {
                 Box(Modifier.weight(1f)) { NavCard(Icons.Filled.Person, "التلاميذ", "${o.students.total} تلميذ") { onOpen("students") } }
-                Box(Modifier.weight(1f)) { NavCard(Icons.Filled.List, "رصد الدرجات", "${o.students.complete} مكتمل") { onOpen("marks") } }
-            }
-        }
-        item {
-            Row(Modifier.fillMaxWidth()) {
-                Box(Modifier.weight(1f)) { NavCard(Icons.Filled.DateRange, "الطباعة", "${o.outcomes.sumOf { it.count }} نتيجة") { onOpen("print") } }
                 Box(Modifier.weight(1f)) { NavCard(Icons.Filled.Search, "الجلوس واللجان", "${o.committees} لجنة") { onOpen("committees") } }
             }
         }
@@ -188,55 +177,6 @@ private fun StudentLine(student: Student, onOpen: (Long) -> Unit) {
     }
 }
 
-/** رصد الدرجات: جدول التلاميذ × مكوّنات المادة في الفصل المختار. */
-@Composable
-fun MarksScreen(snap: Snapshot, grade: Int, onGrade: (Int) -> Unit, onBack: () -> Unit, onOpenStudent: (Long) -> Unit) {
-    val g = snap.grade(grade)
-    Column(Modifier.fillMaxSize()) {
-        ScreenHeader("رصد الدرجات", g?.name, onBack)
-        if (g == null) { EmptyHint("لا توجد بيانات لهذا الصف"); return@Column }
-        var term by remember { mutableStateOf(1) }
-        var subjectIndex by remember { mutableStateOf(0) }
-        var committee by remember { mutableStateOf(0) }
-        val subject = g.subjects.getOrNull(subjectIndex)
-        val columns: List<ComponentDef> = subject?.components?.filter { it.term == term } ?: emptyList()
-        val committeeLabels = listOf("كل اللجان") + g.committees.map { committeeLabel(it.number) }
-        val chosen = if (committee > 0) g.committees.getOrNull(committee - 1)?.number else null
-        val students = g.students.filter { chosen == null || it.committee == chosen }.sortedBy { it.seat }
-        Column(Modifier.padding(horizontal = 12.dp)) {
-            Row { GradeDropdown(grade, onGrade); DropdownSelector("اللجنة", committeeLabels, committee) { committee = it } }
-            Row {
-                DropdownSelector("الفصل", listOf(termLabel(1), termLabel(2), termLabel(3)), term - 1) { term = it + 1 }
-                DropdownSelector("المادة", g.subjects.map { it.name }, subjectIndex) { subjectIndex = it }
-            }
-        }
-        LazyColumn(modifier = ScreenModifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            item {
-                SectionCard(subject?.name ?: "لا توجد مواد", termLabel(term)) {
-                    Box(Modifier.horizontalScroll(rememberScrollState())) {
-                        Column {
-                            Row {
-                                TableCell("التلميذ", 130.dp, header = true)
-                                columns.forEach { TableCell(it.name, 78.dp, header = true) }
-                            }
-                            students.forEach { st ->
-                                Row(Modifier.clickable { onOpenStudent(st.id) }) {
-                                    TableCell(st.name, 130.dp)
-                                    columns.forEach { c ->
-                                        val v = g.score(st.id, subject?.key ?: "", term, c.key)
-                                        TableCell(if (v.isEmpty()) "—" else number(v), 78.dp)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            item { Spacer(Modifier.height(12.dp)) }
-        }
-    }
-}
-
 /** جدول درجات تلميذ واحد: صفوف = المواد، أعمدة = مكوّنات الفصل. */
 @Composable
 fun StudentDetailScreen(snap: Snapshot, grade: Int, studentId: Long, onBack: () -> Unit) {
@@ -313,57 +253,6 @@ private fun TableCell(text: String, width: Dp, header: Boolean = false) {
         Text(text, style = if (header) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyMedium,
             fontWeight = if (header) FontWeight.Bold else FontWeight.Normal,
             color = if (header) BrandDark else Color(0xFF14202B))
-    }
-}
-
-/** الطباعة: إحصاءات التلاميذ والمواد والنتائج، موسومة بلا شرح زائد. */
-@Composable
-fun PrintScreen(snap: Snapshot, grade: Int, onGrade: (Int) -> Unit, onBack: () -> Unit) {
-    val g = snap.grade(grade)
-    Column(Modifier.fillMaxSize()) {
-        ScreenHeader("الطباعة", "الإحصاءات والنتائج", onBack)
-        if (g == null) { EmptyHint("لا توجد بيانات لهذا الصف"); return@Column }
-        var periodIndex by remember { mutableStateOf(1) }
-        val period = Periods[periodIndex]
-        val s = remember(snap, grade) { g.studentStats() }
-        val sub = remember(snap, grade) { g.subjectStats() }
-        LazyColumn(modifier = ScreenModifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            item {
-                Row {
-                    GradeDropdown(grade, onGrade)
-                    DropdownSelector("الفترة", Periods.map { periodLabel(it) }, periodIndex) { periodIndex = it }
-                }
-            }
-            item {
-                SectionCard("تلاميذ ${g.name}") {
-                    Column {
-                        StatPair("التلاميذ", s.total.toString(), "اكتمل رصدهم", s.complete.toString())
-                        StatPair("النسبة", "${s.percent}٪", "رصد جزئي", s.partial.toString())
-                        StatPair("لم يُرصد", s.none.toString(), "درجات لم تُرصد", s.missingGrades.toString())
-                        StatPair("المواد", sub.total.toString(), "اكتمل رصدها", sub.complete.toString())
-                    }
-                }
-            }
-            item {
-                SectionCard("توزيع النتائج", periodLabel(period)) {
-                    Column {
-                        val outcomes = g.outcomeStats(period)
-                        if (outcomes.isEmpty()) Text("لا توجد نتائج", color = MutedInk)
-                        outcomes.forEach { LabeledNumber(it.label, it.count.toString()) }
-                    }
-                }
-            }
-            item {
-                SectionCard("توزيع التقديرات", periodLabel(period)) {
-                    Column {
-                        val levels = g.levelStats(period)
-                        if (levels.isEmpty()) Text("لا توجد تقديرات", color = MutedInk)
-                        levels.forEach { LabeledNumber(it.label, it.count.toString()) }
-                    }
-                }
-            }
-            item { Spacer(Modifier.height(12.dp)) }
-        }
     }
 }
 
