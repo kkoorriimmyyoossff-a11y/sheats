@@ -12,6 +12,8 @@ val AppBackground = Color(0xFFF5F7F8)
 val DangerRed = Color(0xFFB3261E)
 val DangerLight = Color(0xFFFBE3E1)
 val SuccessGreen = Color(0xFF2E7D32)
+val SuccessLight = Color(0xFFE3F3E4)
+val MutedInk = Color(0xFF44525B)
 
 private val colors = lightColorScheme(
     primary = BrandDark,
@@ -27,7 +29,7 @@ private val colors = lightColorScheme(
     surface = Color.White,
     onSurface = Color(0xFF14202B),
     surfaceVariant = Color(0xFFEDF2F4),
-    onSurfaceVariant = Color(0xFF44525B),
+    onSurfaceVariant = MutedInk,
     error = DangerRed,
     onError = Color.White,
     errorContainer = DangerLight,

@@ -74,6 +74,10 @@ namespace Kontrol.Core
             set => _marks[(subject, term, component)] = value;
         }
 
+        /// <summary>كل خانات الرصد الخام كما هي (تصدير لقطة الهاتف للعرض فقط).</summary>
+        public IEnumerable<(string Subject, int Term, string Component, Mark Mark)> Entries =>
+            _marks.Select(kv => (kv.Key.Item1, kv.Key.Item2, kv.Key.Item3, kv.Value)).ToList();
+
         /// <summary>نسخ درجات مادة إلى أخرى عند غيابها (ترحيل درجات الدين القديمة إسلامي/مسيحي إلى المفتاح الموحد "religion").</summary>
         public void CopyMarks(string fromKey, string toKey)
         {

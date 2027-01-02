@@ -21,7 +21,7 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Unit tests (قراءة الإكسل والإحصاءات)
+      - name: Unit tests (لقطة JSON ولوحة الرصد)
         id: tests
         continue-on-error: true
         working-directory: android
@@ -45,13 +45,13 @@ jobs:
           set -o pipefail
           cp app/build/outputs/apk/debug/app-debug.apk ../KontrolAttendance.apk
           {
-            gh release view android-apk || gh release create android-apk --prerelease --target "$GITHUB_SHA" --title "تطبيق الغياب (أندرويد)" --notes "ثبّت KontrolAttendance.apk على الموبايل."
+            gh release view android-apk || gh release create android-apk --prerelease --target "$GITHUB_SHA" --title "تطبيق الكنترول (أندرويد) — عرض فقط" --notes "ثبّت KontrolAttendance.apk ثم استورد ملف JSON من شاشة النسخ والبيانات بالكمبيوتر."
             for attempt in 1 2 3; do
               if gh release upload android-apk ../KontrolAttendance.apk --clobber; then break; fi
               echo "محاولة الرفع $attempt فشلت — إعادة المحاولة…"
               sleep 10
             done
-            gh release edit android-apk --notes "آخر نسخة ناجحة: $GITHUB_SHA — نزّل KontrolAttendance.apk وثبّته على الموبايل."
+            gh release edit android-apk --notes "آخر نسخة ناجحة: $GITHUB_SHA — نزّل KontrolAttendance.apk واستورد ملف JSON لتطبيق الهاتف."
           } 2>&1 | tee /tmp/release.log
 
       - name: Verify APK

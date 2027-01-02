@@ -579,6 +579,19 @@ namespace Kontrol.App
                 BuildSettings();
                 LoadAudit();
             });
+            Click(ExportPhoneJson, () =>
+            {
+                var path = Ui.SavePath($"kontrol-mobile-{DateTime.Now:yyyyMMdd-HHmm}.json", "ملف تطبيق الهاتف|*.json");
+                if (path == null) return;
+                try
+                {
+                    Core.MobileExport.Save(_db, path);
+                    _db.Log("تصدير ملف JSON لتطبيق الهاتف (عرض فقط)");
+                    Notify("تم إنشاء ملف الهاتف. انقله للموبايل وافتحه من «النسخ والبيانات».");
+                    LoadAudit();
+                }
+                catch (Exception ex) { Ui.Error("تعذر إنشاء ملف الهاتف: " + ex.Message); }
+            });
             Click(OpenBackups, () =>
             {
                 var folder = Path.Combine(Path.GetDirectoryName(_db.FilePath), "Backups");
