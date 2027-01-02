@@ -1,17 +1,17 @@
-APK size: 8.8M
-sha256: c3e815c5f0b044093d7aef57185b47132507ac1429d7888b2342f354da754a4e
+APK size: 9.0M
+sha256: c737a9086f20e2e393752e50f3a5115682a862e48560b399df76c0c8f68fe4ae
 --- الملفات الأساسية داخل الـ APK:
  18137772  1981-01-01 01:01   classes.dex
-    34464  1981-01-01 01:01   classes2.dex
-   316568  1981-01-01 01:01   classes3.dex
-    76540  1981-01-01 01:01   classes4.dex
+    34268  1981-01-01 01:01   classes2.dex
+   321556  1981-01-01 01:01   classes3.dex
+    91308  1981-01-01 01:01   classes4.dex
   5422776  1981-01-01 01:01   classes5.dex
-     5656  1981-01-01 01:01   AndroidManifest.xml
-    30620  1981-01-01 01:01   resources.arsc
+     5652  1981-01-01 01:01   AndroidManifest.xml
+    31336  1981-01-01 01:01   resources.arsc
 --- badging:
-package: name='eg.kontrol.attendance' versionCode='3' versionName='3.0' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
+package: name='eg.kontrol.mycontrol' versionCode='4' versionName='4.0' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
 minSdkVersion:'26'
 targetSdkVersion:'35'
-uses-permission: name='eg.kontrol.attendance.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
+uses-permission: name='eg.kontrol.mycontrol.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
 application-label:'MYcontrol'
 application-label-ar:'MYcontrol'
