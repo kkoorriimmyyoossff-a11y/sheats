@@ -12,17 +12,29 @@ android {
         applicationId = "eg.kontrol.attendance"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0"
+        versionCode = 3
+        versionName = "3.0"
         resourceConfigurations += listOf("ar", "en")
     }
 
+    // مفتاح توقيع ثابت داخل المشروع: كل بناء يوقَّع بنفس المفتاح،
+    // فيُثبَّت التحديث فوق النسخة القديمة بلا رسالة تعارض الحزم.
+    signingConfigs {
+        create("update") {
+            storeFile = file("kontrol-release.p12")
+            storePassword = "kontrol2027"
+            keyAlias = "kontrol"
+            keyPassword = "kontrol2027"
+            storeType = "PKCS12"
+        }
+    }
+
     buildTypes {
+        debug { signingConfig = signingConfigs.getByName("update") }
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // نسخة الإصدار موقّعة بمفتاح التطوير حتى تُثبَّت مباشرة على الموبايل
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("update")
         }
     }
 

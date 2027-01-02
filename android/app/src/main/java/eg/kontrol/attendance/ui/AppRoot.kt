@@ -1,6 +1,7 @@
 package eg.kontrol.attendance.ui
 
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -40,10 +41,11 @@ fun AppRoot(context: Context) {
     var message by remember { mutableStateOf("") }
     var tab by remember { mutableStateOf(0) }
     var grade by remember { mutableStateOf(1) }
+    var studentDetail by remember { mutableStateOf<Long?>(null) }
+    var detailGrade by remember { mutableStateOf(1) }
     val scope = rememberCoroutineScope()
     val file = remember { File(context.filesDir, "snapshot.json") }
 
-    // اللقطة الأخيرة تُفتح تلقائياً عند تشغيل التطبيق (قراءة فقط، بلا إنترنت).
     LaunchedEffect(Unit) {
         val loaded = withContext(Dispatchers.IO) {
             runCatching { Snapshot.parse(file.readText(Charsets.UTF_8)) }.getOrNull()
@@ -69,36 +71,34 @@ fun AppRoot(context: Context) {
                 snapshot = snap
                 tab = 0
                 grade = 1
-                message = "تم تحميل لقطة ${snap.school.school.ifBlank { "المدرسة" }} — عرض فقط"
+                studentDetail = null
+                message = "تم تحميل نسخة ${snap.school.school.ifBlank { "المدرسة" }} — عرض فقط"
             } else {
                 message = "تعذر قراءة الملف: ${loaded.exceptionOrNull()?.message ?: "خطأ غير معروف"}"
             }
         }
     }
     val onImport: () -> Unit = { launcher.launch("*/*") }
+    val onOpenStudent: (Long) -> Unit = { id -> detailGrade = grade; studentDetail = id; message = "" }
+
+    BackHandler(enabled = studentDetail != null) { studentDetail = null }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Column {
-                        Text(
-                            snapshot?.school?.school?.ifBlank { "كنترول الامتحانات" } ?: "كنترول الامتحانات",
-                            style = MaterialTheme.typography.titleLarge
-                        )
+                        Text("MYcontrol", style = MaterialTheme.typography.titleLarge)
                         Text(
                             listOfNotNull(
-                                snapshot?.school?.administration?.takeIf { it.isNotBlank() },
+                                snapshot?.school?.school?.takeIf { it.isNotBlank() },
                                 snapshot?.school?.year?.takeIf { it.isNotBlank() }
                             ).joinToString(" • ").ifBlank { "عرض بيانات المدرسة والدرجات" },
                             style = MaterialTheme.typography.labelMedium
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = BrandDark,
-                    titleContentColor = Color.White
-                )
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = BrandDark, titleContentColor = Color.White)
             )
         },
         containerColor = AppBackground
@@ -106,44 +106,40 @@ fun AppRoot(context: Context) {
         Column(Modifier.fillMaxSize().padding(padding)) {
             val snap = snapshot
             if (snap == null) {
-                InfoBanner(message.ifBlank { "حمّل ملف JSON الصادر من شاشة «النسخ والبيانات» في برنامج الكمبيوتر." })
+                InfoBanner(message.ifBlank { "حمّل نسخة لتطبيق الهاتف الصادرة من شاشة «النسخ والبيانات» في برنامج الكمبيوتر." })
                 BackupScreen(null, onImport, message)
-            } else {
-                if (message.isNotBlank()) InfoBanner(message)
-                ScrollableTabRow(
-                    selectedTabIndex = tab,
-                    edgePadding = 8.dp,
-                    containerColor = Color.White,
-                    contentColor = BrandDark
-                ) {
-                    DesktopTabs.forEachIndexed { index, name ->
-                        Tab(
-                            selected = tab == index,
-                            onClick = { tab = index; message = "" },
-                            text = { Text(name, maxLines = 1) }
-                        )
-                    }
-                }
-                // شريط الصفوف مثل شريط الصفوف أعلى برنامج الكمبيوتر
-                if (tab in 1..5) {
-                    ChoiceRow(
-                        labels = (1..6).map { gradeShort(it) },
-                        selected = grade - 1,
-                        onSelect = { grade = it + 1 }
-                    )
-                }
+                return@Column
+            }
+            val detail = studentDetail
+            if (detail != null) {
                 Box(Modifier.weight(1f)) {
-                    when (tab) {
-                        0 -> HomeScreen(snap, onImport)
-                        1 -> StudentsScreen(snap, grade)
-                        2 -> MarksScreen(snap, grade)
-                        3 -> SheetScreen(snap, grade)
-                        4 -> PrintScreen(snap, grade)
-                        5 -> CommitteesScreen(snap, grade)
-                        6 -> BackupScreen(snap, onImport, message)
-                        7 -> SettingsScreen(snap)
-                        else -> SupportScreen(snap)
-                    }
+                    StudentDetailScreen(snap, detailGrade, detail) { studentDetail = null }
+                }
+                return@Column
+            }
+            if (message.isNotBlank()) InfoBanner(message)
+            ScrollableTabRow(
+                selectedTabIndex = tab, edgePadding = 8.dp,
+                containerColor = Color.White, contentColor = BrandDark
+            ) {
+                DesktopTabs.forEachIndexed { index, name ->
+                    Tab(selected = tab == index, onClick = { tab = index; message = "" },
+                        text = { Text(name, maxLines = 1) })
+                }
+            }
+            if (tab in 1..4) {
+                DropdownSelector("الصف", (1..6).map { gradeShort(it) }, grade - 1) { grade = it + 1 }
+            }
+            Box(Modifier.weight(1f)) {
+                when (tab) {
+                    0 -> HomeScreen(snap, onImport)
+                    1 -> StudentsScreen(snap, grade, onOpenStudent)
+                    2 -> MarksScreen(snap, grade, onOpenStudent)
+                    3 -> PrintScreen(snap, grade)
+                    4 -> CommitteesScreen(snap, grade, onOpenStudent)
+                    5 -> BackupScreen(snap, onImport, message)
+                    6 -> SettingsScreen(snap)
+                    else -> SupportScreen(snap)
                 }
             }
         }

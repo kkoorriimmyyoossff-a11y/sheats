@@ -408,12 +408,12 @@
                                 <Border Style="{StaticResource Card}" Margin="0,0,12,0">
                                     <StackPanel>
                                         <TextBlock Text="النسخ الاحتياطي" FontSize="16" FontWeight="Bold"/>
-                                        <TextBlock Text="تؤخذ نسخة تلقائية عند الإغلاق. احفظ نسخة على فلاشة من وقت لآخر. وملف JSON لتطبيق الهاتف لعرض البيانات والدرجات فقط." Foreground="{DynamicResource Muted}" Margin="0,2,0,8" TextWrapping="Wrap"/>
+                                        <TextBlock Text="تؤخذ نسخة تلقائية عند الإغلاق. احفظ نسخة على فلاشة من وقت لآخر. وزر «نسخة لتطبيق الهاتف» لعرض البيانات والدرجات فقط." Foreground="{DynamicResource Muted}" Margin="0,2,0,8" TextWrapping="Wrap"/>
                                         <WrapPanel Margin="-4,0">
                                             <Button x:Name="Backup" Content="حفظ نسخة احتياطية" Style="{StaticResource PrimaryButton}"/>
                                             <Button x:Name="Restore" Content="استرجاع نسخة"/>
                                             <Button x:Name="OpenBackups" Content="مجلد النسخ التلقائية"/>
-                                            <Button x:Name="ExportPhoneJson" Content="ملف JSON لتطبيق الهاتف" Style="{StaticResource AccentButton}"
+                                            <Button x:Name="ExportPhoneJson" Content="نسخة لتطبيق الهاتف" Style="{StaticResource AccentButton}"
                                                     ToolTip="لقطة كاملة بكل البيانات والرصد الخام للعرض فقط على الموبايل"/>
                                         </WrapPanel>
                                     </StackPanel>

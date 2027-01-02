@@ -121,7 +121,7 @@ object Json {
             while (i < s.length && s[i].isWhitespace()) i++
         }
 
-        private fun error(why: String) = IllegalArgumentException("خطأ في JSON عند $i: $why")
+        private fun error(why: String) = IllegalArgumentException("خطأ في النسخة عند $i: $why")
     }
 }
 

@@ -99,11 +99,12 @@ class SnapshotTest {
 
     @Test
     fun tabNamesAreTheDesktopNames() {
-        assertEquals(9, DesktopTabs.size)
+        assertEquals(8, DesktopTabs.size)
         assertEquals("الرئيسية", DesktopTabs[0])
         assertEquals("رصد الدرجات", DesktopTabs[2])
-        assertEquals("الجلوس واللجان", DesktopTabs[5])
-        assertEquals("النسخ والبيانات", DesktopTabs[6])
+        assertEquals("الجلوس واللجان", DesktopTabs[4])
+        assertEquals("النسخ والبيانات", DesktopTabs[5])
+        assertEquals(false, DesktopTabs.contains("الشيت"))
         assertEquals("الصف السادس", gradeShort(6))
         assertNotEquals("غياب الكنترول", DesktopTabs[0])
     }

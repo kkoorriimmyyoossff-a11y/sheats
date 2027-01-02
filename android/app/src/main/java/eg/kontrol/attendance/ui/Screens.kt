@@ -1,19 +1,22 @@
 package eg.kontrol.attendance.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -27,84 +30,81 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import eg.kontrol.attendance.data.ComponentDef
 import eg.kontrol.attendance.data.Counter
 import eg.kontrol.attendance.data.GradeData
 import eg.kontrol.attendance.data.Snapshot
 import eg.kontrol.attendance.data.Student
 import eg.kontrol.attendance.data.committeeLabel
 import eg.kontrol.attendance.data.gradeShort
+import eg.kontrol.attendance.data.levelStats
 import eg.kontrol.attendance.data.maxText
 import eg.kontrol.attendance.data.outcomeStats
 import eg.kontrol.attendance.data.percentText
 import eg.kontrol.attendance.data.periodLabel
 import eg.kontrol.attendance.data.progress
-import eg.kontrol.attendance.data.levelStats
 import eg.kontrol.attendance.data.termLabel
 
 private val Periods = listOf("mid", "annual", "second")
-
 private val ScreenModifier: Modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)
 
-/** الرئيسية: داش بورد «إيه اللي اترصد وإيه اللي لسه» + أعداد التلاميذ واللجان. */
+/** الرئيسية: أرقام موسومة وشرح واضح، وتقدّم الرصد داخل قوائم قابلة للطي. */
 @Composable
 fun HomeScreen(snap: Snapshot, onImport: () -> Unit) {
+    val allProgress = remember(snap) { snap.grades.map { it to it.progress() } }
+    val totalDone = allProgress.sumOf { it.second.total.done }
+    val totalExpected = allProgress.sumOf { it.second.total.expected }
     LazyColumn(modifier = ScreenModifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        item { InfoBanner("MYcontrol — عرض فقط: لا تعديل ولا إضافة ولا رصد ولا طباعة سجلات من الهاتف.") }
         item {
-            Row(Modifier.fillMaxWidth()) {
-                StatTile("التلاميذ", snap.studentCount.toString(), Modifier.weight(1f))
-                StatTile("اللجان", snap.committeeCount.toString(), Modifier.weight(1f))
-                StatTile("خانات الرصد", snap.scoreCount.toString(), Modifier.weight(1f))
-            }
-        }
-        item { InfoBanner("عرض فقط: لا تعديل ولا إضافة ولا رصد ولا طباعة سجلات من الهاتف.") }
-        item {
-            SectionCard("ما اترصد وما لسه", "تقدّم رصد الدرجات الخام لكل صف") {
+            SectionCard("ملخص المدرسة", "الأرقام التالية من النسخة المحمّلة على الهاتف") {
                 Column {
-                    snap.grades.forEach { g ->
-                        val p = g.progress()
-                        Text(g.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                        Text("تم رصد ${p.total.done} من ${p.total.expected} • المتبقي ${p.total.remaining} • ${p.total.percent}٪",
-                            style = MaterialTheme.typography.labelMedium, color = MutedInk)
-                        ProgressLine(p.total.done, p.total.expected)
-                        Spacer(Modifier.height(8.dp))
-                    }
-                }
-            }
-        }
-        item {
-            val terms = listOf(1, 2, 3)
-            SectionCard("تقدّم الفترات", "الفصل الأول والفصل الثاني والدور الثاني") {
-                Column {
-                    terms.forEach { term ->
-                        val c = snap.grades.fold(Counter()) { acc, g ->
-                            val part = g.progress().byTerm[term] ?: Counter()
-                            acc.done += part.done
-                            acc.expected += part.expected
-                            acc
-                        }
-                        Text(termLabel(term), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                        ProgressLine(c.done, c.expected)
-                        Spacer(Modifier.height(6.dp))
-                    }
-                }
-            }
-        }
-        item {
-            SectionCard("أعداد التلاميذ واللجان", "لكل صف على حدة، افتح التاب المطلوب للتفاصيل") {
-                Column {
-                    snap.grades.forEach { g ->
-                        KeyValue(g.name, "${g.students.size} تلميذ • ${g.committees.size} لجنة")
-                    }
-                }
-            }
-        }
-        item {
-            SectionCard("بيانات اللقطة", "الملف الذي صُدِّر من برنامج الكمبيوتر") {
-                Column {
-                    KeyValue("تاريخ الإنشاء", snap.generatedAt)
+                    LabeledNumber("عدد التلاميذ", snap.studentCount.toString(), "إجمالي التلاميذ في كل الصفوف الستة")
+                    LabeledNumber("عدد اللجان", snap.committeeCount.toString(), "لجان الجلوس الموزّعة فعلياً")
+                    LabeledNumber("عدد الصفوف", snap.grades.size.toString())
+                    LabeledNumber("الدرجات المرصودة", snap.scoreCount.toString(), "عدد خانات الرصد الخام المملوءة في النسخة")
                     KeyValue("المدرسة", snap.school.school)
-                    KeyValue("العام الدراسي", snap.school.year)
-                    KeyValue("الإدارة", snap.school.administration)
+                    KeyValue("تاريخ النسخة", snap.generatedAt)
+                }
+            }
+        }
+        item {
+            SectionCard("ما اترصد وما لسه", "كل خانة رصد متوقعة = تلميذ × مكوّن مادة × فصل") {
+                ProgressBlock("إجمالي المدرسة", totalDone, totalExpected,
+                    "النسبة تقيس استكمال رصد الدرجات، وليست نسبة نجاح التلاميذ")
+            }
+        }
+        item {
+            SectionCard("تقدّم الصفوف", "افتح أي صف لرؤية تفصيل الفصول والمواد") {
+                Column {
+                    allProgress.forEach { (g, p) ->
+                        ExpandableSection(
+                            title = g.name,
+                            subtitle = "استكمال الرصد ${p.total.percent}٪ • ${g.students.size} تلميذ"
+                        ) {
+                            Column {
+                                ProgressBlock("إجمالي ${gradeShort(g.grade)}", p.total.done, p.total.expected)
+                                Text("الفصول", fontWeight = FontWeight.Bold, color = BrandDark)
+                                listOf(1, 2, 3).forEach { t ->
+                                    val c = p.byTerm[t] ?: Counter()
+                                    KeyValue(termLabel(t), "مرصود ${c.done} من ${c.expected} • ${c.percent}٪")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            SectionCard("تقدّم الفترات", "مجموع خانات كل فصل في كل الصفوف") {
+                Column {
+                    listOf(1, 2, 3).forEach { t ->
+                        val c = allProgress.fold(Counter()) { acc, pair ->
+                            val part = pair.second.byTerm[t] ?: Counter()
+                            acc.done += part.done; acc.expected += part.expected; acc
+                        }
+                        ProgressBlock(termLabel(t), c.done, c.expected)
+                    }
                 }
             }
         }
@@ -112,107 +112,100 @@ fun HomeScreen(snap: Snapshot, onImport: () -> Unit) {
     }
 }
 
-/** التلاميذ: تجميع بلجنة وصف، مع بحث سريع — عرض فقط. */
+/** التلاميذ: قائمة منسدلة للجان + بحث + مجموعات قابلة للطي، واختيار التلميذ يفتح جدول درجاته. */
 @Composable
-fun StudentsScreen(snap: Snapshot, grade: Int) {
+fun StudentsScreen(snap: Snapshot, grade: Int, onOpenStudent: (Long) -> Unit) {
     val g = snap.grade(grade)
+    if (g == null) { EmptyHint("لا توجد بيانات لهذا الصف في النسخة"); return }
     var query by remember { mutableStateOf("") }
-    if (g == null) { EmptyHint("لا توجد بيانات لهذا الصف في اللقطة"); return }
-    val filtered = g.students.filter {
-        query.isBlank() || it.name.contains(query) || it.displayName.contains(query) ||
-            it.seat.toString().contains(query) || it.committee.toString().contains(query)
+    var committee by remember { mutableStateOf(0) } // 0 = كل اللجان
+    val committeeLabels = listOf("كل اللجان") + g.committees.map { committeeLabel(it.number) } + listOf("بدون لجنة")
+    val withoutCommitteeIndex = committeeLabels.size - 1
+    val filtered = g.students.filter { st ->
+        val wanted = when {
+            committee == 0 -> true
+            committee == withoutCommitteeIndex -> st.committee <= 0
+            else -> st.committee == g.committees.getOrNull(committee - 1)?.number
+        }
+        wanted && (query.isBlank() || st.name.contains(query) || st.seat.toString().contains(query))
     }
     val groups = filtered.groupBy { it.committee }.toList().sortedBy { it.first }
-    LazyColumn(modifier = ScreenModifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(modifier = ScreenModifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                DropdownSelector("اللجنة", committeeLabels, committee) { committee = it }
+            }
+        }
         item {
             OutlinedTextField(
                 value = query, onValueChange = { query = it },
-                label = { Text("بحث بالاسم أو رقم الجلوس أو اللجنة") },
+                label = { Text("بحث بالاسم أو رقم الجلوس") },
                 singleLine = true, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
             )
         }
-        item { InfoBanner("${g.name}: ${g.students.size} تلميذ • ${g.committees.size} لجنة • ${filtered.size} ظاهر") }
-        groups.forEach { (committee, students) ->
+        item { InfoBanner("${g.name}: ${g.students.size} تلميذ • ظاهر الآن ${filtered.size} تلميذ • اضغط على التلميذ لعرض جدول درجاته") }
+        groups.forEach { (committeeNumber, students) ->
             item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    NumberBadge(committeeLabel(committee))
-                    Spacer(Modifier.width(8.dp))
-                    Text("${students.size} تلميذ", style = MaterialTheme.typography.labelLarge, color = MutedInk)
+                ExpandableSection(committeeLabel(committeeNumber), "${students.size} تلميذ", startExpanded = true) {
+                    Column { students.sortedBy { it.seat }.forEach { StudentLine(it, onOpenStudent) } }
                 }
             }
-            items(students) { StudentLine(it) }
         }
-        if (filtered.isEmpty()) item { EmptyHint("لا يوجد تلاميذ مطابقون للبحث") }
+        if (filtered.isEmpty()) item { EmptyHint("لا يوجد تلاميذ مطابقون للاختيار") }
         item { Spacer(Modifier.height(12.dp)) }
     }
 }
 
 @Composable
-private fun StudentLine(student: Student) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color.White)
+private fun StudentLine(student: Student, onOpen: (Long) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onOpen(student.id) }.padding(vertical = 9.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (student.seat > 0) NumberBadge(student.seat.toString())
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text(student.displayName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                Text(
-                    listOfNotNull(
-                        student.className.takeIf { it.isNotBlank() },
-                        student.gender.takeIf { it.isNotBlank() },
-                        student.status.takeIf { it.isNotBlank() },
-                        committeeLabel(student.committee)
-                    ).joinToString(" • "),
-                    style = MaterialTheme.typography.labelMedium, color = MutedInk
-                )
-            }
+        if (student.seat > 0) NumberBadge(student.seat.toString())
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(student.displayName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            Text(
+                listOfNotNull(student.className.takeIf { it.isNotBlank() }, student.gender.takeIf { it.isNotBlank() },
+                    committeeLabel(student.committee)).joinToString(" • "),
+                style = MaterialTheme.typography.labelSmall, color = MutedInk
+            )
         }
+        Text("الدرجات ◂", style = MaterialTheme.typography.labelMedium, color = Brand)
     }
 }
 
-/** رصد الدرجات: الرصد الخام بمكوناته لكل مادة وفصل، بلا أي إدخال. */
+/** رصد الدرجات: قوائم منسدلة للفصل والمادة واللجنة، وملخص واضح بدل قوائم فوق بعضها. */
 @Composable
-fun MarksScreen(snap: Snapshot, grade: Int) {
+fun MarksScreen(snap: Snapshot, grade: Int, onOpenStudent: (Long) -> Unit) {
     val g = snap.grade(grade)
-    if (g == null) { EmptyHint("لا توجد بيانات لهذا الصف في اللقطة"); return }
+    if (g == null) { EmptyHint("لا توجد بيانات لهذا الصف في النسخة"); return }
     var term by remember { mutableStateOf(1) }
     var subjectIndex by remember { mutableStateOf(0) }
     val subject = g.subjects.getOrNull(subjectIndex)
     val components = subject?.components?.filter { it.term == term } ?: emptyList()
-    // الدور الثاني يخص تلاميذ الدور الثاني فقط
     val secondRoundIds = (g.resultsOf("annual").filter { it.outcome == "دور ثان" }.map { it.student } +
         g.scores.filter { it.term == 3 }.map { it.student }).toSet()
-    val shownStudents = if (term == 3) g.students.filter { it.id in secondRoundIds } else g.students
-    LazyColumn(modifier = ScreenModifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        item { InfoBanner("رصد الدرجات كما صُدِّر من الكمبيوتر — عرض فقط بلا تعديل أو رصد.") }
-        item { ChoiceRow(listOf(termLabel(1), termLabel(2), termLabel(3)), term - 1) { term = it + 1 } }
-        item { ChoiceRow(g.subjects.map { it.name }, subjectIndex) { subjectIndex = it } }
+    val shown = if (term == 3) g.students.filter { it.id in secondRoundIds } else g.students
+    val done = shown.sumOf { st -> components.count { c -> g.score(st.id, subject?.key ?: "", c.term, c.key).isNotEmpty() } }
+    LazyColumn(modifier = ScreenModifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        item { InfoBanner("رصد الدرجات كما في النسخة — عرض فقط. اختر تلميذاً لعرض جدول درجاته الكامل.") }
+        item { DropdownSelector("الفصل", listOf(termLabel(1), termLabel(2), termLabel(3)), term - 1) { term = it + 1 } }
+        item { DropdownSelector("المادة", g.subjects.map { it.name }, subjectIndex) { subjectIndex = it } }
         item {
-            SectionCard(subject?.name ?: "لا توجد مواد", "النهاية العظمى ${subject?.let { maxText(it.maxTotal) } ?: "—"} • النجاح ${subject?.let { maxText(it.passMark) } ?: "—"}") {
+            SectionCard(subject?.name ?: "لا توجد مواد", "النهاية العظمى ${subject?.let { maxText(it.maxTotal) } ?: "—"} • حد النجاح ${subject?.let { maxText(it.passMark) } ?: "—"}") {
                 Column {
-                    val done = shownStudents.sumOf { st ->
-                        components.count { c -> g.score(st.id, subject?.key ?: "", c.term, c.key).isNotEmpty() }
-                    }
-                    ProgressLine(done, shownStudents.size * components.size)
+                    ProgressBlock("رصد ${subject?.name ?: ""} في ${termLabel(term)}", done, shown.size * components.size)
                     components.forEach { c -> KeyValue(c.name, "من ${maxText(c.max)}") }
                 }
             }
         }
-        items(shownStudents) { st ->
-            Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                Column(Modifier.padding(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (st.seat > 0) NumberBadge(st.seat.toString())
-                        Spacer(Modifier.width(8.dp))
-                        Text(st.displayName, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text(committeeLabel(st.committee), style = MaterialTheme.typography.labelSmall, color = MutedInk)
-                    }
-                    components.forEach { c ->
-                        val value = g.score(st.id, subject?.key ?: "", c.term, c.key)
-                        KeyValue(c.name, if (value.isEmpty()) "لم يُرصد" else "$value / ${maxText(c.max)}")
-                    }
+        item {
+            ExpandableSection("تلاميذ ${termLabel(term)}", "${shown.size} تلميذ", startExpanded = false) {
+                Column {
+                    shown.sortedBy { it.seat }.forEach { StudentLine(it, onOpenStudent) }
+                    if (shown.isEmpty()) EmptyHint("لا يوجد تلاميذ في هذا الفصل")
                 }
             }
         }
@@ -220,82 +213,135 @@ fun MarksScreen(snap: Snapshot, grade: Int) {
     }
 }
 
-/** الشيت: نتائج الفترات الثلاث كما حسبها الكمبيوتر، للقراءة فقط. */
+/** جدول درجات تلميذ واحد: صفوف = المواد، أعمدة = مكوّنات الفصل المختار. */
 @Composable
-fun SheetScreen(snap: Snapshot, grade: Int) {
+fun StudentDetailScreen(snap: Snapshot, grade: Int, studentId: Long, onBack: () -> Unit) {
     val g = snap.grade(grade)
-    if (g == null) { EmptyHint("لا توجد بيانات لهذا الصف في اللقطة"); return }
-    var periodIndex by remember { mutableStateOf(1) }
-    val period = Periods[periodIndex]
-    val rows = g.resultsOf(period)
-    LazyColumn(modifier = ScreenModifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        item { ChoiceRow(Periods.map { periodLabel(it) }, periodIndex) { periodIndex = it } }
-        item { InfoBanner("${g.name} • ${periodLabel(period)} • ${rows.size} تلميذ — جدول نتائج للعرض فقط") }
-        items(rows) { r ->
-            val st = g.student(r.student)
-            Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                Column(Modifier.padding(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (r.rank > 0) NumberBadge(r.rank.toString(), Brand)
-                        Spacer(Modifier.width(8.dp))
-                        Text(st?.displayName ?: "تلميذ", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text(r.outcome, color = if (r.outcome == "ناجح") SuccessGreen else DangerRed, fontWeight = FontWeight.Bold)
+    val st = g?.student(studentId)
+    if (g == null || st == null) { EmptyHint("لا توجد بيانات لهذا التلميذ"); return }
+    var term by remember { mutableStateOf(1) }
+    val columns: List<ComponentDef> = g.subjects.flatMap { it.components.filter { c -> c.term == term } }
+        .distinctBy { it.key }
+    LazyColumn(modifier = ScreenModifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        item {
+            SectionCard(st.displayName, "${g.name} • ${committeeLabel(st.committee)} • رقم الجلوس ${st.seat}") {
+                Column {
+                    KeyValue("الفصل", st.className)
+                    KeyValue("النوع", st.gender)
+                    KeyValue("الديانة", st.religion)
+                    KeyValue("حالة القيد", st.status)
+                    Button(onClick = onBack, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        Text("رجوع إلى التلاميذ")
                     }
-                    KeyValue("المجموع", "${r.total.ifBlank { "—" }} / ${maxText(r.totalMax)}")
-                    KeyValue("التقدير العام", r.level.ifBlank { "—" })
-                    KeyValue("نسبة الحضور", percentText(r.attendance))
-                    if (r.finalDecision.isNotBlank()) KeyValue("القرار النهائي", r.finalDecision)
-                    if (r.subjects.isNotEmpty()) {
-                        Spacer(Modifier.height(6.dp))
-                        Text("درجات المواد", style = MaterialTheme.typography.labelLarge, color = BrandDark, fontWeight = FontWeight.Bold)
-                        r.subjects.forEach { sr ->
-                            KeyValue(g.subject(sr.key)?.name ?: sr.key,
-                                "${sr.score.ifBlank { "—" }} • ${sr.level.ifBlank { "—" }}")
+                }
+            }
+        }
+        item { ChoiceRow(listOf(termLabel(1), termLabel(2), termLabel(3)), term - 1) { term = it + 1 } }
+        item { InfoBanner("جدول درجات ${st.name} في ${termLabel(term)} — القيمة كما رُصدت، والشرطة تعني «لم يُرصد».") }
+        item {
+            SectionCard("جدول الدرجات", "اسحب الجدول أفقياً لرؤية كل المكوّنات") {
+                Box(Modifier.horizontalScroll(rememberScrollState())) {
+                    Column {
+                        Row {
+                            TableCell("المادة", 120.dp, header = true)
+                            columns.forEach { TableCell(it.name, 78.dp, header = true) }
+                        }
+                        g.subjects.forEach { subject ->
+                            Row {
+                                TableCell(subject.name, 120.dp)
+                                columns.forEach { c ->
+                                    val value = g.score(st.id, subject.key, term, c.key)
+                                    TableCell(if (value.isEmpty()) "—" else number(value), 78.dp)
+                                }
+                            }
                         }
                     }
                 }
             }
         }
-        if (rows.isEmpty()) item { EmptyHint("لا توجد نتائج لهذه الفترة") }
+        item {
+            SectionCard("النتيجة", "كما حسبها برنامج الكمبيوتر") {
+                Column {
+                    Periods.forEach { period ->
+                        val r = g.resultsOf(period).firstOrNull { it.student == st.id }
+                        if (r != null) {
+                            Text(periodLabel(period), fontWeight = FontWeight.Bold, color = BrandDark)
+                            KeyValue("المجموع", "${r.total.ifBlank { "—" }} من ${maxText(r.totalMax)}")
+                            KeyValue("التقدير العام", r.level.ifBlank { "—" })
+                            KeyValue("النتيجة", r.outcome.ifBlank { "غير مكتمل" })
+                            KeyValue("الترتيب", if (r.rank > 0) r.rank.toString() else "—")
+                            KeyValue("نسبة الحضور", percentText(r.attendance))
+                            if (r.finalDecision.isNotBlank()) KeyValue("القرار النهائي", r.finalDecision)
+                            Spacer(Modifier.height(8.dp))
+                        }
+                    }
+                }
+            }
+        }
         item { Spacer(Modifier.height(12.dp)) }
     }
 }
 
-/** الطباعة: «الإحصاءات والنتائج» للعرض فقط، بلا أي زر طباعة أو سجلات. */
+@Composable
+private fun TableCell(text: String, width: androidx.compose.ui.unit.Dp, header: Boolean = false) {
+    Box(
+        Modifier.width(width).padding(1.dp)
+            .background(if (header) BrandLight else Color.White, RoundedCornerShape(4.dp))
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, style = if (header) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyMedium,
+            fontWeight = if (header) FontWeight.Bold else FontWeight.Normal, color = if (header) BrandDark else Color(0xFF14202B))
+    }
+}
+
+/** الطباعة: إحصاءات موسومة ومفسّرة، بلا أرقام كبيرة مبهمة ولا أي طباعة. */
 @Composable
 fun PrintScreen(snap: Snapshot, grade: Int) {
     val g = snap.grade(grade)
-    if (g == null) { EmptyHint("لا توجد بيانات لهذا الصف في اللقطة"); return }
+    if (g == null) { EmptyHint("لا توجد بيانات لهذا الصف في النسخة"); return }
     var periodIndex by remember { mutableStateOf(1) }
     val period = Periods[periodIndex]
-    LazyColumn(modifier = ScreenModifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        item { ChoiceRow(Periods.map { periodLabel(it) }, periodIndex) { periodIndex = it } }
-        item { InfoBanner("الإحصاءات والنتائج — عرض فقط، لا طباعة سجلات من تطبيق الهاتف.") }
+    val outcomes = g.outcomeStats(period)
+    val levels = g.levelStats(period)
+    val p = remember(snap, grade) { g.progress() }
+    LazyColumn(modifier = ScreenModifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        item { DropdownSelector("الفترة", Periods.map { periodLabel(it) }, periodIndex) { periodIndex = it } }
+        item { InfoBanner("الإحصاءات والنتائج للعرض فقط — لا طباعة سجلات من الهاتف.") }
         item {
-            SectionCard("إحصاءات النتائج", "${g.name} • ${periodLabel(period)}") {
+            SectionCard("شرح الأرقام", "${g.name} • ${periodLabel(period)}") {
                 Column {
-                    g.outcomeStats(period).forEach { KeyValue(it.label, it.count.toString()) }
-                    if (g.outcomeStats(period).isEmpty()) Text("لا توجد نتائج بعد", color = MutedInk)
+                    Text("عدد التلاميذ الذين ظهرت لهم نتيجة في هذه الفترة، موزّعين حسب النتيجة والتقدير.", color = MutedInk)
+                    LabeledNumber("عدد النتائج المعروضة", g.resultsOf(period).size.toString())
+                    LabeledNumber("عدد المواد", g.subjects.size.toString())
+                    LabeledNumber("استكمال الرصد", "${p.total.percent}٪", "نسبة خانات الرصد المملوءة إلى المتوقع")
                 }
             }
         }
         item {
-            SectionCard("التقديرات", "توزيع التقدير العام") {
+            SectionCard("توزيع النتائج", "كم تلميذاً في كل نتيجة") {
                 Column {
-                    g.levelStats(period).forEach { KeyValue(it.label, it.count.toString()) }
-                    if (g.levelStats(period).isEmpty()) Text("لا توجد تقديرات بعد", color = MutedInk)
+                    if (outcomes.isEmpty()) Text("لا توجد نتائج بعد", color = MutedInk)
+                    outcomes.forEach { LabeledNumber(it.label, it.count.toString(), "تلميذ") }
                 }
             }
         }
         item {
-            SectionCard("ما اترصد من الدرجات", "نسبة استكمال الرصد الخام لكل مادة") {
+            SectionCard("توزيع التقديرات", "التقدير العام للمجموع") {
                 Column {
-                    val p = g.progress()
+                    if (levels.isEmpty()) Text("لا توجد تقديرات بعد", color = MutedInk)
+                    levels.forEach { LabeledNumber(it.label, it.count.toString(), "تلميذ") }
+                }
+            }
+        }
+        item {
+            SectionCard("استكمال رصد كل مادة", "الخانات المرصودة ÷ الخانات المتوقعة") {
+                Column {
                     g.subjects.forEach { s ->
                         val c = p.bySubject[s.key] ?: Counter()
-                        Text(s.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                        ProgressLine(c.done, c.expected)
-                        Spacer(Modifier.height(6.dp))
+                        ExpandableSection(s.name, "استكمال ${c.percent}٪") {
+                            ProgressBlock(s.name, c.done, c.expected)
+                        }
                     }
                 }
             }
@@ -304,32 +350,32 @@ fun PrintScreen(snap: Snapshot, grade: Int) {
     }
 }
 
-/** الجلوس واللجان: اللجان بأعدادها وأدراجها وتلاميذها. */
+/** الجلوس واللجان: قائمة منسدلة للجنة المطلوبة، وكل لجنة مجموعة قابلة للطي. */
 @Composable
-fun CommitteesScreen(snap: Snapshot, grade: Int) {
+fun CommitteesScreen(snap: Snapshot, grade: Int, onOpenStudent: (Long) -> Unit) {
     val g = snap.grade(grade)
-    if (g == null) { EmptyHint("لا توجد بيانات لهذا الصف في اللقطة"); return }
-    LazyColumn(modifier = ScreenModifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        item { InfoBanner("${g.name}: ${g.committees.size} لجنة • ${g.students.size} تلميذ — عرض فقط") }
-        if (g.committees.isEmpty()) item { EmptyHint("لم تُوزَّع اللجان بعد في هذه اللقطة") }
-        g.committees.forEach { c ->
+    if (g == null) { EmptyHint("لا توجد بيانات لهذا الصف في النسخة"); return }
+    var committee by remember { mutableStateOf(0) } // 0 = كل اللجان
+    val labels = listOf("كل اللجان") + g.committees.map { committeeLabel(it.number) }
+    val chosen = if (committee > 0) g.committees.getOrNull(committee - 1) else null
+    val shown = if (chosen == null) g.committees else listOf(chosen)
+    LazyColumn(modifier = ScreenModifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        item { DropdownSelector("اللجنة", labels, committee) { committee = it } }
+        item { InfoBanner("${g.name}: ${g.committees.size} لجنة • ${g.students.size} تلميذ — العرض فقط") }
+        if (g.committees.isEmpty()) item { EmptyHint("لم تُوزَّع اللجان بعد في هذه النسخة") }
+        shown.forEach { c ->
             item {
-                SectionCard(committeeLabel(c.number), "${c.count} تلميذ • ${c.desks} درج") {
-                    Column {
-                        g.students.filter { it.committee == c.number }
-                            .sortedBy { it.seat }
-                            .forEach { st ->
-                                KeyValue(if (st.seat > 0) "رقم الجلوس ${st.seat}" else "بدون رقم جلوس", st.displayName)
-                            }
-                    }
+                val members = g.students.filter { it.committee == c.number }.sortedBy { it.seat }
+                ExpandableSection(committeeLabel(c.number), "${c.count} تلميذ • ${c.desks} درج", startExpanded = chosen != null) {
+                    Column { members.forEach { StudentLine(it, onOpenStudent) } }
                 }
             }
         }
         val without = g.students.filter { it.committee <= 0 }
-        if (without.isNotEmpty()) {
+        if (without.isNotEmpty() && chosen == null) {
             item {
-                SectionCard("بدون لجنة", "${without.size} تلميذ") {
-                    Column { without.forEach { KeyValue(it.displayName, it.seat.toString()) } }
+                ExpandableSection("بدون لجنة", "${without.size} تلميذ") {
+                    Column { without.forEach { StudentLine(it, onOpenStudent) } }
                 }
             }
         }
@@ -337,34 +383,32 @@ fun CommitteesScreen(snap: Snapshot, grade: Int) {
     }
 }
 
-/** النسخ والبيانات: استيراد لقطة JSON فقط مع بيان حالة الملف. */
+/** النسخ والبيانات: تحميل النسخة مع بيان حالتها بلا أي كلمة تقنية في الواجهة. */
 @Composable
 fun BackupScreen(snap: Snapshot?, onImport: () -> Unit, message: String, modifier: Modifier = Modifier) {
-    LazyColumn(modifier = modifier.then(ScreenModifier), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(modifier = modifier.then(ScreenModifier), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item {
-            SectionCard("النسخ والبيانات", "ملف JSON واحد فيه كل بيانات المدرسة والدرجات") {
+            SectionCard("النسخ والبيانات", "نسخة واحدة فيها كل بيانات المدرسة والدرجات") {
                 Column {
-                    if (snap == null) {
-                        Text("لا توجد لقطة محمّلة على الهاتف.", color = MutedInk)
-                    } else {
+                    if (snap == null) Text("لا توجد نسخة محمّلة على الهاتف.", color = MutedInk)
+                    else {
                         KeyValue("المدرسة", snap.school.school)
                         KeyValue("العام الدراسي", snap.school.year)
-                        KeyValue("تاريخ اللقطة", snap.generatedAt)
-                        KeyValue("التلاميذ", snap.studentCount.toString())
-                        KeyValue("خانات الرصد الخام", snap.scoreCount.toString())
-                        KeyValue("إصدار اللقطة", snap.version.toString())
+                        KeyValue("تاريخ النسخة", snap.generatedAt)
+                        LabeledNumber("عدد التلاميذ", snap.studentCount.toString())
+                        LabeledNumber("الدرجات المرصودة", snap.scoreCount.toString(), "خانات الرصد الخام المملوءة")
                     }
                 }
             }
         }
         item {
             Button(onClick = onImport, modifier = Modifier.fillMaxWidth()) {
-                Text(if (snap == null) "استيراد ملف JSON" else "استبدال اللقطة بملف JSON أحدث")
+                Text(if (snap == null) "تحميل نسخة لتطبيق الهاتف" else "تحديث النسخة بنسخة أحدث")
             }
         }
         item {
             InfoBanner(
-                "من الكمبيوتر: تاب «النسخ والبيانات» ← «ملف JSON لتطبيق الهاتف» ← انقل الملف للموبايل واختياره هنا. " +
+                "من الكمبيوتر: تاب «النسخ والبيانات» ← «نسخة لتطبيق الهاتف» ← انقل الملف للموبايل واختره هنا. " +
                     "التطبيق للعرض فقط: لا تعديل ولا إضافة ولا رصد ولا طباعة سجلات."
             )
         }
@@ -373,46 +417,39 @@ fun BackupScreen(snap: Snapshot?, onImport: () -> Unit, message: String, modifie
     }
 }
 
-/** الإعدادات: بيانات المدرسة والمواد كما في إعدادات الكمبيوتر، للقراءة فقط. */
+/** الإعدادات: مجموعات قابلة للطي بدل قائمة طويلة فوق بعضها. */
 @Composable
 fun SettingsScreen(snap: Snapshot) {
     val s = snap.school
-    LazyColumn(modifier = ScreenModifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(modifier = ScreenModifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item {
-            SectionCard("بيانات المدرسة", "تظهر هذه البيانات في رأس كل مطبوعة على الكمبيوتر") {
+            ExpandableSection("بيانات المدرسة", "تظهر في رأس كل مطبوعة على الكمبيوتر", startExpanded = true) {
                 Column {
-                    KeyValue("المحافظة", s.governorate)
-                    KeyValue("المديرية", s.directorate)
-                    KeyValue("الإدارة", s.administration)
-                    KeyValue("المدرسة", s.school)
-                    KeyValue("العام الدراسي", s.year)
-                    KeyValue("مدير المدرسة", s.manager)
-                    KeyValue("رئيس الكنترول", s.controlHead)
-                    KeyValue("مسئول الحاسب الآلي", s.computerTeacher)
-                    KeyValue("رئيس لجان الامتحانات", s.committeesHead)
-                    KeyValue("مقر اللجنة", s.committeeLocation)
+                    KeyValue("المحافظة", s.governorate); KeyValue("المديرية", s.directorate)
+                    KeyValue("الإدارة", s.administration); KeyValue("المدرسة", s.school)
+                    KeyValue("العام الدراسي", s.year); KeyValue("مدير المدرسة", s.manager)
+                    KeyValue("رئيس الكنترول", s.controlHead); KeyValue("مسئول الحاسب الآلي", s.computerTeacher)
+                    KeyValue("رئيس لجان الامتحانات", s.committeesHead); KeyValue("مقر اللجنة", s.committeeLocation)
                 }
             }
         }
         item {
-            SectionCard("المواد والنهايات العظمى", snap.grades.joinToString(" • ") { "${gradeShort(it.grade)}: ${it.subjects.size} مادة" }) {
+            ExpandableSection("المواد والنهايات العظمى", "${snap.grades.size} صفوف") {
                 Column {
                     snap.grades.forEach { g ->
-                        Text(g.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = BrandDark)
-                        g.subjects.forEach { sub -> KeyValue(sub.name, "النهاية ${maxText(sub.maxTotal)} • النجاح ${maxText(sub.passMark)}") }
+                        ExpandableSection(g.name, "${g.subjects.size} مادة") {
+                            Column { g.subjects.forEach { sub -> KeyValue(sub.name, "النهاية ${maxText(sub.maxTotal)} • النجاح ${maxText(sub.passMark)}") } }
+                        }
                     }
                 }
             }
         }
         item {
-            SectionCard("فريق الكنترول", "أسماء محفوظة في اللقطة") {
+            ExpandableSection("فريق الكنترول", "أسماء محفوظة في النسخة") {
                 Column {
-                    Text("أعضاء لجنة الكنترول", fontWeight = FontWeight.Bold)
-                    s.controlMembers.forEach { KeyValue("•", it) }
-                    Text("الملاحظون", fontWeight = FontWeight.Bold)
-                    s.observers.forEach { KeyValue("•", it) }
-                    Text("مراقبو الأدوار", fontWeight = FontWeight.Bold)
-                    s.floorSupervisors.forEach { KeyValue("•", it) }
+                    Text("أعضاء لجنة الكنترول", fontWeight = FontWeight.Bold); s.controlMembers.forEach { KeyValue("•", it) }
+                    Text("الملاحظون", fontWeight = FontWeight.Bold); s.observers.forEach { KeyValue("•", it) }
+                    Text("مراقبو الأدوار", fontWeight = FontWeight.Bold); s.floorSupervisors.forEach { KeyValue("•", it) }
                 }
             }
         }
@@ -420,22 +457,21 @@ fun SettingsScreen(snap: Snapshot) {
     }
 }
 
-/** التفعيل والدعم: هوية البرنامج وتنبيه «عرض فقط». */
+/** التفعيل والدعم: هوية MYcontrol. */
 @Composable
 fun SupportScreen(snap: Snapshot) {
-    LazyColumn(modifier = ScreenModifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(modifier = ScreenModifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item {
-            SectionCard("التفعيل والدعم", snap.app) {
+            SectionCard("MYcontrol — التفعيل والدعم", snap.app) {
                 Column {
                     KeyValue("المطور", snap.developer)
                     KeyValue("رقم التواصل", snap.phone)
-                    KeyValue("إصدار اللقطة", snap.version.toString())
                     KeyValue("المدرسة", snap.school.school)
                     Text(snap.school.credit, style = MaterialTheme.typography.bodySmall, color = MutedInk)
                 }
             }
         }
-        item { InfoBanner("هذا التطبيق شبيه ببرنامج الكمبيوتر في الأسماء والتبويبات، لكنه للعرض فقط.") }
+        item { InfoBanner("MYcontrol شبيه ببرنامج الكمبيوتر في الأسماء والتبويبات، لكنه للعرض فقط.") }
         item { Spacer(Modifier.height(12.dp)) }
     }
 }

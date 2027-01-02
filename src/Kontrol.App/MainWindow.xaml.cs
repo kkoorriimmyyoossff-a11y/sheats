@@ -581,12 +581,12 @@ namespace Kontrol.App
             });
             Click(ExportPhoneJson, () =>
             {
-                var path = Ui.SavePath($"kontrol-mobile-{DateTime.Now:yyyyMMdd-HHmm}.json", "ملف تطبيق الهاتف|*.json");
+                var path = Ui.SavePath($"kontrol-mobile-{DateTime.Now:yyyyMMdd-HHmm}.json", "نسخة لتطبيق الهاتف|*.json");
                 if (path == null) return;
                 try
                 {
                     Core.MobileExport.Save(_db, path);
-                    _db.Log("تصدير ملف JSON لتطبيق الهاتف (عرض فقط)");
+                    _db.Log("تصدير نسخة لتطبيق الهاتف (عرض فقط)");
                     Notify("تم إنشاء ملف الهاتف. انقله للموبايل وافتحه من «النسخ والبيانات».");
                     LoadAudit();
                 }
