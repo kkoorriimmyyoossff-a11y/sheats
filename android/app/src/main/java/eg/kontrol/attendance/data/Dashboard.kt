@@ -24,8 +24,7 @@ fun GradeData.progress(): Progress {
     val componentCounts = linkedMapOf<String, Counter>()
     // خانات الدور الثاني متوقعة لتلاميذ الدور الثاني فقط، لا لكل التلاميذ،
     // حتى لا يظهر «ما لم يُرصد» مضخّماً في الداش بورد.
-    val secondRound = (resultsOf("annual").filter { it.outcome == "دور ثان" }.map { it.student } +
-        scores.filter { it.term == 3 }.map { it.student }).toSet()
+    val secondRound = secondRoundIds()
     for (subject in subjects) {
         for (component in subject.components) {
             val byTerm = terms.getOrPut(component.term) { Counter() }
@@ -48,6 +47,11 @@ fun GradeData.progress(): Progress {
     }
     return Progress(total, terms, subjectCounts, componentCounts)
 }
+
+/** تلاميذ الدور الثاني: من نتيجة آخر العام أو من درجات الترم ٣ المرصودة. */
+fun GradeData.secondRoundIds(): Set<Long> =
+    (resultsOf("annual").filter { it.outcome == "دور ثان" }.map { it.student } +
+        scores.filter { it.term == 3 }.map { it.student }).toSet()
 
 /** إحصاءات النتائج للعرض فقط (بدون أي طباعة). */
 data class OutcomeStat(val label: String, val count: Int)

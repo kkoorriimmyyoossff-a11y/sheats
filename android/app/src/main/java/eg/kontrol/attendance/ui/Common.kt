@@ -2,8 +2,6 @@ package eg.kontrol.attendance.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,14 +9,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -30,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -40,100 +43,85 @@ fun number(value: Any): String = "\u200E$value"
 fun SectionCard(title: String, subtitle: String? = null, content: @Composable () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Column(Modifier.padding(14.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BrandDark)
-            if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MutedInk)
-            Spacer(Modifier.height(6.dp))
+        Column(Modifier.padding(16.dp)) {
+            if (title.isNotBlank()) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BrandDark)
+            }
+            if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.labelMedium, color = MutedInk)
+            if (title.isNotBlank() || !subtitle.isNullOrBlank()) Spacer(Modifier.height(8.dp))
             content()
         }
     }
 }
 
-/** رقم صغير بجانب شرح واضح، بدل أرقام كبيرة بلا معنى. */
+/** كرت رئيسي يفتح شاشة كاملة، عليه أيقونة واسم ورقم واحد معبّر. */
 @Composable
-fun LabeledNumber(label: String, value: String, note: String? = null) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = MutedInk, modifier = Modifier.weight(1f))
-            Text(number(value), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BrandDark)
-        }
-        if (!note.isNullOrBlank()) Text(note, style = MaterialTheme.typography.labelSmall, color = MutedInk)
-    }
-}
-
-@Composable
-fun ProgressBar(fraction: Float) {
-    Box(
-        Modifier.fillMaxWidth().height(8.dp)
-            .background(Color(0xFFE6EBEE), RoundedCornerShape(5.dp))
-    ) {
-        Box(
-            Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(8.dp)
-                .background(if (fraction >= 1f) SuccessGreen else Brand, RoundedCornerShape(5.dp))
-        )
-    }
-}
-
-/** كتلة تقدّم بأرقام موسومة وشرح، بلا صيغة «س / ص» التي تختلط في العربي. */
-@Composable
-fun ProgressBlock(title: String, done: Int, expected: Int, note: String? = null) {
-    val percent = if (expected == 0) 100 else done * 100 / expected
-    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-        if (!note.isNullOrBlank()) Text(note, style = MaterialTheme.typography.labelSmall, color = MutedInk)
-        Spacer(Modifier.height(4.dp))
-        LabeledNumber("خانات مرصودة", done.toString())
-        LabeledNumber("إجمالي الخانات المتوقعة", expected.toString())
-        LabeledNumber("المتبقي", ((expected - done).coerceAtLeast(0)).toString())
-        LabeledNumber("نسبة الاستكمال", "$percent٪")
-        Spacer(Modifier.height(6.dp))
-        ProgressBar(if (expected == 0) 1f else done.toFloat() / expected)
-    }
-}
-
-/** قائمة منسدلة/قابلة للطي: العنوان ظاهر والمحتوى لا يظهر إلا عند الفتح. */
-@Composable
-fun ExpandableSection(
-    title: String,
-    subtitle: String? = null,
-    startExpanded: Boolean = false,
-    content: @Composable () -> Unit
-) {
-    var expanded by remember { mutableStateOf(startExpanded) }
+fun NavCard(icon: ImageVector, title: String, value: String, onClick: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White)
+        modifier = Modifier.fillMaxWidth().padding(6.dp).clickable { onClick() },
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Row(
-            Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(42.dp).background(BrandLight, RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = BrandDark, modifier = Modifier.size(24.dp))
+            }
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = BrandDark)
-                if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                Text(number(value), style = MaterialTheme.typography.titleSmall, color = Brand)
             }
-            Text(if (expanded) "▲" else "▼", color = Brand)
-        }
-        if (expanded) {
-            Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { content() }
-            Spacer(Modifier.height(8.dp))
         }
     }
 }
 
-/** اختيار من قائمة منسدلة حقيقية (الصفوف / اللجان / الفترات / المواد). */
+/** ترويسة الشاشة الداخلية: رجوع + اسم الشاشة. */
 @Composable
-fun DropdownSelector(
-    label: String,
-    items: List<String>,
-    selected: Int,
-    onSelect: (Int) -> Unit
-) {
+fun ScreenHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (onBack != null) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = BrandDark)
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = BrandDark)
+            if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.labelMedium, color = MutedInk)
+        }
+    }
+}
+
+/** رقم صغير بجانب تسميته، في شبكة من عمودين. */
+@Composable
+fun LabeledNumber(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MutedInk, modifier = Modifier.weight(1f))
+        Text(number(value), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BrandDark)
+    }
+}
+
+@Composable
+fun StatPair(leftLabel: String, leftValue: String, rightLabel: String, rightValue: String) {
+    Row(Modifier.fillMaxWidth()) {
+        Box(Modifier.weight(1f)) { LabeledNumber(leftLabel, leftValue) }
+        Spacer(Modifier.width(12.dp))
+        Box(Modifier.weight(1f)) { LabeledNumber(rightLabel, rightValue) }
+    }
+}
+
+@Composable
+fun DropdownSelector(label: String, items: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box(Modifier.padding(vertical = 4.dp)) {
         OutlinedButton(
@@ -187,23 +175,5 @@ fun EmptyHint(text: String) {
     }
 }
 
-/** شريط اختيار قصير للفترات فقط (بقية الاختيارات قوائم منسدلة). */
 @Composable
-fun ChoiceRow(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        labels.forEachIndexed { index, label ->
-            val active = index == selected
-            OutlinedButton(
-                onClick = { onSelect(index) },
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = if (active) BrandDark else Color.White,
-                    contentColor = if (active) Color.White else BrandDark
-                ),
-                shape = RoundedCornerShape(10.dp)
-            ) { Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal) }
-        }
-    }
-}
+fun VerticalGap(size: Int = 8) = Spacer(Modifier.height(size.dp))

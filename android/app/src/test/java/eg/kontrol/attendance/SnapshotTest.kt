@@ -1,6 +1,7 @@
 package eg.kontrol.attendance
 
-import eg.kontrol.attendance.data.DesktopTabs
+import eg.kontrol.attendance.data.ScreenTitles
+import eg.kontrol.attendance.data.overview
 import eg.kontrol.attendance.data.Snapshot
 import eg.kontrol.attendance.data.gradeShort
 import eg.kontrol.attendance.data.outcomeStats
@@ -99,14 +100,14 @@ class SnapshotTest {
 
     @Test
     fun tabNamesAreTheDesktopNames() {
-        assertEquals(8, DesktopTabs.size)
-        assertEquals("الرئيسية", DesktopTabs[0])
-        assertEquals("رصد الدرجات", DesktopTabs[2])
-        assertEquals("الجلوس واللجان", DesktopTabs[4])
-        assertEquals("النسخ والبيانات", DesktopTabs[5])
-        assertEquals(false, DesktopTabs.contains("الشيت"))
+        assertEquals(7, ScreenTitles.size)
+        assertEquals("الرئيسية", ScreenTitles[0])
+        assertEquals("رصد الدرجات", ScreenTitles[2])
+        assertEquals("الجلوس واللجان", ScreenTitles[4])
+        assertEquals("النسخ والبيانات", ScreenTitles[5])
+        assertEquals(false, ScreenTitles.contains("الشيت"))
         assertEquals("الصف السادس", gradeShort(6))
-        assertNotEquals("غياب الكنترول", DesktopTabs[0])
+        assertNotEquals("غياب الكنترول", ScreenTitles[0])
     }
 
     @Test
@@ -117,5 +118,23 @@ class SnapshotTest {
         } catch (e: IllegalArgumentException) {
             assertEquals(true, e.message!!.contains("لقطة كنترول"))
         }
+    }
+
+    @Test
+    fun statisticsAreAboutStudentsAndSubjectsNotCells() {
+        val snap = Snapshot.parse(sample)
+        val o = snap.overview()
+        // 3 درجات مرصودة: للتلميذ الأول درجتان وللثاني درجة ⇒ التلميذان رصد جزئي
+        assertEquals(2, o.students.total)
+        assertEquals(0, o.students.complete)
+        assertEquals(2, o.students.partial)
+        assertEquals(0, o.students.none)
+        assertEquals(3, o.students.recordedGrades)
+        assertEquals(1, o.subjects.total)
+        assertEquals(0, o.subjects.complete)
+        assertEquals(1, o.subjects.partial)
+        assertEquals(1, o.committees)
+        assertEquals(1, o.grades.size)
+        assertEquals("ناجح", o.outcomes[0].label)
     }
 }

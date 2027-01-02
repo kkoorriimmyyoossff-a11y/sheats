@@ -9,16 +9,17 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "eg.kontrol.attendance"
+        applicationId = "eg.kontrol.mycontrol"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "3.0"
+        versionCode = 4
+        versionName = "4.0"
         resourceConfigurations += listOf("ar", "en")
     }
 
-    // مفتاح توقيع ثابت داخل المشروع: كل بناء يوقَّع بنفس المفتاح،
-    // فيُثبَّت التحديث فوق النسخة القديمة بلا رسالة تعارض الحزم.
+    // معرّف حزمة جديد + مفتاح توقيع ثابت داخل المشروع:
+    // النسخة الجديدة تُثبَّت بلا تعارض مع الإصدارات القديمة،
+    // وكل بناء لاحق يُوقَّع بنفس المفتاح فيُثبَّت كتحديث فوقها.
     signingConfigs {
         create("update") {
             storeFile = file("kontrol-release.p12")
