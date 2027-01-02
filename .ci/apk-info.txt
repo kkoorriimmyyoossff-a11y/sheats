@@ -1,15 +1,15 @@
 APK size: 9.0M
-sha256: c737a9086f20e2e393752e50f3a5115682a862e48560b399df76c0c8f68fe4ae
+sha256: f929121ac03b9c64ca8f07f0ed5b9cd4377ae77812201177866959320487fc54
 --- الملفات الأساسية داخل الـ APK:
  18137772  1981-01-01 01:01   classes.dex
     34268  1981-01-01 01:01   classes2.dex
-   321556  1981-01-01 01:01   classes3.dex
-    91308  1981-01-01 01:01   classes4.dex
+   264652  1981-01-01 01:01   classes3.dex
+    91740  1981-01-01 01:01   classes4.dex
   5422776  1981-01-01 01:01   classes5.dex
-     5652  1981-01-01 01:01   AndroidManifest.xml
+     8568  1981-01-01 01:01   AndroidManifest.xml
     31336  1981-01-01 01:01   resources.arsc
 --- badging:
-package: name='eg.kontrol.mycontrol' versionCode='4' versionName='4.0' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
+package: name='eg.kontrol.mycontrol' versionCode='5' versionName='5.0' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
 minSdkVersion:'26'
 targetSdkVersion:'35'
 uses-permission: name='eg.kontrol.mycontrol.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
