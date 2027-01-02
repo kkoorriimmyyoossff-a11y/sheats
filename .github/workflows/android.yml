@@ -45,7 +45,7 @@ jobs:
           set -o pipefail
           cp app/build/outputs/apk/debug/app-debug.apk ../KontrolAttendance.apk
           {
-            gh release view android-apk || gh release create android-apk --prerelease --target "$GITHUB_SHA" --title "MYcontrol (أندرويد) — عرض فقط" --notes "ثبّت KontrolAttendance.apk ثم حمّل نسخة لتطبيق الهاتف من شاشة النسخ والبيانات بالكمبيوتر."
+            gh release view android-apk || gh release create android-apk --prerelease --target "$GITHUB_SHA" --title "MYcontrol (أندرويد)" --notes "ثبّت KontrolAttendance.apk ثم حمّل نسخة لتطبيق الهاتف من شاشة النسخ والبيانات بالكمبيوتر."
             for attempt in 1 2 3; do
               if gh release upload android-apk ../KontrolAttendance.apk --clobber; then break; fi
               echo "محاولة الرفع $attempt فشلت — إعادة المحاولة…"
