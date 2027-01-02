@@ -172,7 +172,10 @@ namespace Kontrol.Tests
                     ("assessment-mid", Pdf.AssessmentCertificates(school, 3, Period.MidYear, Results.Build(db, 3, Period.MidYear).Take(2).ToList())),
                     ("assessment-year", Pdf.AssessmentCertificates(school, 3, Period.Annual, Results.Build(db, 3, Period.Annual).Take(2).ToList())),
                     ("ministerial-mid", Pdf.MinisterialCertificates(school, 3, Period.MidYear, Results.Build(db, 3, Period.MidYear).Take(2).ToList())),
-                    ("ministerial-year", Pdf.MinisterialCertificates(school, 3, Period.Annual, Results.Build(db, 3, Period.Annual).Take(2).ToList()))
+                    ("ministerial-year", Pdf.MinisterialCertificates(school, 3, Period.Annual, Results.Build(db, 3, Period.Annual).Take(2).ToList())),
+                    // شهادة نصف العام «مجموع كلي» للصفوف العليا ٤–٥: ١١ مادة ومجموع ٥٠٠ كما في صورة الصف الخامس
+                    ("assessment-mid-g4", Pdf.AssessmentCertificates(school, 4, Period.MidYear, Results.Build(db, 4, Period.MidYear).Take(2).ToList())),
+                    ("assessment-mid-g5", Pdf.AssessmentCertificates(school, 5, Period.MidYear, Results.Build(db, 5, Period.MidYear).Take(2).ToList()))
                 };
                 foreach (var (name, document) in documents)
                 {
@@ -341,7 +344,7 @@ namespace Kontrol.Tests
                         // اسم كل شريط داخل الشريط الداكن نفسه (في وسطه)، يتحرك معه ولا يثبت على الشاشة
                         AssertStripLabel(main, SheetLayout.BandCounted);
                         AssertStripLabel(main, SheetLayout.BandOther);
-                        // شهادات المرحلة الأولى: للصفوف ١–٣ فقط، وكل نوع يظهر في فصله المختار
+                        // شهادات التلاميذ: أسماء الشريط، وكل نوع يظهر حسب الصف والفترة
                         var gradeBar = (System.Windows.Controls.ListBox)main.FindName("GradeBar");
                         Visibility Cert(string name) => ((System.Windows.UIElement)main.FindName(name)).Visibility;
                         gradeBar.SelectedIndex = 2;   // الصف الثالث
@@ -357,9 +360,21 @@ namespace Kontrol.Tests
                         Assert.Equal(Visibility.Visible, Cert("RepMinisterialAnnual"));
                         periods.SelectedIndex = 2;    // الدور الثاني: شهاداته في مرحلة لاحقة
                         Assert.Equal(Visibility.Collapsed, Cert("CertificateKindsCard"));
-                        gradeBar.SelectedIndex = 3;   // الصف الرابع
+                        gradeBar.SelectedIndex = 3;   // الصف الرابع: شهادة نصف العام «مجموع كلي»
                         periods.SelectedIndex = 0;
+                        Assert.Equal(Visibility.Visible, Cert("CertificateKindsCard"));
+                        Assert.Equal(Visibility.Visible, Cert("RepAssessmentMid"));
+                        Assert.Equal(Visibility.Collapsed, Cert("RepMinisterialMid"));
+                        Assert.Equal(Visibility.Collapsed, Cert("RepAssessmentAnnual"));
+                        Assert.Equal(Visibility.Collapsed, Cert("RepMinisterialAnnual"));
+                        gradeBar.SelectedIndex = 4;   // الصف الخامس: نفس النوع
+                        Assert.Equal(Visibility.Visible, Cert("RepAssessmentMid"));
+                        periods.SelectedIndex = 1;    // آخر العام للصفوف العليا: بانتظار السكرين شوت
                         Assert.Equal(Visibility.Collapsed, Cert("CertificateKindsCard"));
+                        gradeBar.SelectedIndex = 5;   // الصف السادس: خارج نطاق الصورة الحالية
+                        Assert.Equal(Visibility.Collapsed, Cert("CertificateKindsCard"));
+                        gradeBar.SelectedIndex = 3;
+                        periods.SelectedIndex = 0;
                         // السجلات الـ27 كما هي لم تُمسّ
                         Assert.Equal(27, ((System.Windows.Controls.Panel)main.FindName("RegistersPanel")).Children.Count);
                         // تاب «الدور الثاني»: زرار شيت الدور الثاني + نفس التعريف المدمج (أعمدة قليلة)

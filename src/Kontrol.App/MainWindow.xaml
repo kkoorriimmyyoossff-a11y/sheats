@@ -310,12 +310,12 @@
                                             </Border>
                                             <Border x:Name="CertificateKindsCard" Style="{StaticResource Card}" Padding="14" Margin="0,0,0,12" Visibility="Collapsed">
                                                 <StackPanel>
-                                                    <TextBlock Text="شهادات الصفوف الأولى (١–٣)" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Primary}"/>
-                                                    <TextBlock Text="استمارة التقييم وشهادة الفصل الدراسي وفق القرار الوزاري ١٥١ لسنة ٢٠٢٦ — كل شهادتين على ورقة A4 للتلاميذ المحددين" Foreground="{DynamicResource Muted}" Margin="0,2,0,8"/>
+                                                    <TextBlock Text="شهادات التلاميذ" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Primary}"/>
+                                                    <TextBlock Text="شهادات التلاميذ نصف العام / آخر العام وشهادة الفصل الدراسي وفق القرار الوزاري ١٥١ لسنة ٢٠٢٦ — كل شهادتين على ورقة A4 للتلاميذ المحددين" Foreground="{DynamicResource Muted}" Margin="0,2,0,8"/>
                                                     <WrapPanel>
-                                                        <Button x:Name="RepAssessmentMid" Content="استمارة تقييم نصف العام" Style="{StaticResource PrimaryButton}" Visibility="Collapsed"/>
+                                                        <Button x:Name="RepAssessmentMid" Content="شهادات التلاميذ نصف العام" Style="{StaticResource PrimaryButton}" Visibility="Collapsed"/>
                                                         <Button x:Name="RepMinisterialMid" Content="شهادة الفصل الأول (الوزارة)" Visibility="Collapsed"/>
-                                                        <Button x:Name="RepAssessmentAnnual" Content="استمارة تقييم آخر العام" Style="{StaticResource PrimaryButton}" Visibility="Collapsed"/>
+                                                        <Button x:Name="RepAssessmentAnnual" Content="شهادات التلاميذ آخر العام" Style="{StaticResource PrimaryButton}" Visibility="Collapsed"/>
                                                         <Button x:Name="RepMinisterialAnnual" Content="شهادة الفصل الثاني (الوزارة)" Visibility="Collapsed"/>
                                                     </WrapPanel>
                                                 </StackPanel>

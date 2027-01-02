@@ -346,7 +346,7 @@ namespace Kontrol.App
             {
                 var selected = SelectedCertificateStudents();
                 if (selected == null) return;
-                ExportPdf($"استمارة تقييم {(period == Period.MidYear ? "نصف العام" : "آخر العام")} - {Grades.Name(Grade)}",
+                ExportPdf($"شهادات التلاميذ {(period == Period.MidYear ? "نصف العام" : "آخر العام")} - {Grades.Name(Grade)}",
                     Pdf.AssessmentCertificates(_db.School, Grade, period, selected, _db.SubjectConfigs(Grade)));
             }
             void PrintMinisterialCertificates(Period period)
@@ -919,17 +919,24 @@ namespace Kontrol.App
         private List<ResultRow> CurrentResults() => Results.Build(_db, Grade, CurrentPeriod);
 
 
-        /// <summary>أزرار شهادات المرحلة الأولى: تظهر للصفوف ١–٣ فقط، وكل نوع يظهر في فصلَه المختار.</summary>
+        /// <summary>
+        /// أزرار الشهادات حسب الشريط والصف والفترة: «شهادات التلاميذ نصف العام» للصفوف ١–٥
+        /// (وللصفوف ٤–٥ بترتيب مواد المجموع الكلي ١١ مادة و٥٠٠ درجة كما في صورة الصف الخامس)،
+        /// و«شهادات التلاميذ آخر العام» وشهادتا الفصل الوزاريتان للصفوف ١–٣ حالياً.
+        /// </summary>
         private void SyncCertificateButtons()
         {
             Visibility V(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
             var lower = Grade <= 3;
+            var upper = Grade == 4 || Grade == 5;
             var mid = CurrentPeriod == Period.MidYear;
             var annual = CurrentPeriod == Period.Annual;
-            CertificateKindsCard.Visibility = V(lower && (mid || annual));
-            RepAssessmentMid.Visibility = V(lower && mid);
+            var studentMid = (lower || upper) && mid;
+            var studentAnnual = lower && annual; // بانتظار سكرين شوت آخر العام للصفوف ٤–٥
+            CertificateKindsCard.Visibility = V(studentMid || studentAnnual);
+            RepAssessmentMid.Visibility = V(studentMid);
+            RepAssessmentAnnual.Visibility = V(studentAnnual);
             RepMinisterialMid.Visibility = V(lower && mid);
-            RepAssessmentAnnual.Visibility = V(lower && annual);
             RepMinisterialAnnual.Visibility = V(lower && annual);
         }
 
